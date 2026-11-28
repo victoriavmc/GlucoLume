@@ -208,7 +208,7 @@ export function PatientsPage() {
       {page === null ? (
         <SkeletonList rows={6} label="Cargando pacientes…" />
       ) : page.items.length === 0 ? (
-        <EmptyState icon={Users} headingLevel={0}
+        <EmptyState variant="framed" icon={Users} headingLevel={0}
           title={filters.busqueda || filters.idResponsable || filters.venceEnDias
             ? 'No hay pacientes que coincidan con la búsqueda.'
             : filters.estado === 'BAJA' ? 'No hay pacientes dados de baja.'

@@ -23,6 +23,8 @@ const GROUP = {
   idOperadorAnterior: 'op-old', operadorAnterior: 'Laura Díaz', fechaDesvinculacion: '2026-10-10T09:30:00', pendientes: 2, completadas: 0, canceladas: 0, estado: 'PENDIENTE',
 };
 const OVERVIEW = { pendientes: 2, operadoresDisponibles: 1, grupos: [GROUP] };
+// Respuesta vacía del indicador de Pacientes (sin operador asignado), que se pide antes que la pantalla.
+const NO_PENDING = { pendientes: 0, sinRegularizar: 0, operadoresDisponibles: 1, grupos: [], gruposSinRegularizar: [] };
 const ITEMS = {
   total: 2,
   items: [
@@ -152,13 +154,13 @@ describe('Pacientes pendientes de reasignación', () => {
 
   it('el moderador elige el operador, reasigna a varios pacientes juntos y ve el resultado', async () => {
     const { calls } = routes('MODERADOR', {
-      [`GET ${BASE}/reassignments`]: [jsonResponse(200, OVERVIEW), jsonResponse(200, { pendientes: 0, operadoresDisponibles: 1, grupos: [{ ...GROUP, pendientes: 0, completadas: 2, estado: 'RESUELTA' }] })],
+      [`GET ${BASE}/reassignments`]: [jsonResponse(200, NO_PENDING), jsonResponse(200, OVERVIEW), jsonResponse(200, { pendientes: 0, operadoresDisponibles: 1, grupos: [{ ...GROUP, pendientes: 0, completadas: 2, estado: 'RESUELTA' }] })],
       [`GET ${BASE}/reassignments/items`]: jsonResponse(200, ITEMS),
       [`POST ${BASE}/reassignments/assign`]: jsonResponse(200, { reasignados: 2, resultados: [
         { idReasignacionPaciente: 'r-1', resultado: 'REASIGNADO' }, { idReasignacionPaciente: 'r-2', resultado: 'REASIGNADO' }] }),
     });
     renderAt(`/app/instituciones/${ID}/pacientes/reasignaciones`);
-    expect(await screen.findByRole('link', { name: 'Pendientes de reasignación' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes/reasignaciones`);
+    expect(await screen.findByRole('link', { name: 'Sin operador asignado' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes/reasignaciones`);
     expect(await screen.findByText('Laura Díaz')).toBeInTheDocument();
     expect(screen.getByText(/Desvinculado el 10\/10\/2026 09:30/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Gestionar transferencia' }));
@@ -177,7 +179,7 @@ describe('Pacientes pendientes de reasignación', () => {
 
   it('la reasignación individual envía solo el paciente seleccionado', async () => {
     const { calls } = routes('MODERADOR', {
-      [`GET ${BASE}/reassignments`]: [jsonResponse(200, OVERVIEW), jsonResponse(200, OVERVIEW)],
+      [`GET ${BASE}/reassignments`]: [jsonResponse(200, NO_PENDING), jsonResponse(200, OVERVIEW), jsonResponse(200, OVERVIEW)],
       [`GET ${BASE}/reassignments/items`]: jsonResponse(200, ITEMS),
       [`POST ${BASE}/reassignments/assign`]: jsonResponse(200, { reasignados: 1, resultados: [{ idReasignacionPaciente: 'r-2', resultado: 'REASIGNADO' }] }),
     });
@@ -219,7 +221,7 @@ describe('Asignaciones por regularizar (operadores desvinculados antes de la rea
 
   it('informa cuántos pacientes necesitan responsable y regulariza solo a pedido, sin reasignar nada', async () => {
     const { calls } = routes('MODERADOR', {
-      [`GET ${BASE}/reassignments`]: [jsonResponse(200, ORPHANS), jsonResponse(200, { ...OVERVIEW, pendientes: 3, grupos: [{ ...GROUP, pendientes: 3 }], sinRegularizar: 0, gruposSinRegularizar: [] })],
+      [`GET ${BASE}/reassignments`]: [jsonResponse(200, NO_PENDING), jsonResponse(200, ORPHANS), jsonResponse(200, { ...OVERVIEW, pendientes: 3, grupos: [{ ...GROUP, pendientes: 3 }], sinRegularizar: 0, gruposSinRegularizar: [] })],
       [`POST ${BASE}/reassignments/regularize`]: jsonResponse(200, { pacientesPendientes: 3 }),
     });
     renderAt(`/app/instituciones/${ID}/pacientes/reasignaciones`);

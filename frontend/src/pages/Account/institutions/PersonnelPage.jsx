@@ -13,7 +13,7 @@ import * as institutionsApi from '../../../api/institutionsApi.js';
 import { Badge, toneFromClass } from '../../../components/Badge.jsx';
 import { EmptyState } from '../../../components/EmptyState.jsx';
 import { Alert, SelectField, TextField } from '../../../components/FormControls.jsx';
-import { Kpi, KpiGrid } from '../../../components/dashboard.jsx';
+import { IndicatorStrip, number } from './institutionIndicators.jsx';
 import { AddMemberForm, CONFIG } from './PersonnelForms.jsx';
 import { QuotaLine } from './QuotaSection.jsx';
 import { ROLE_LABELS, can, personName } from './institutionFormat.js';
@@ -88,6 +88,7 @@ export function PersonnelPage({ rol }) {
   const config = CONFIG[rol] ?? null;
   // Exportar: lo ve quien consulta el equipo (propietario y moderador). La API lo vuelve a validar en cada pedido.
   const canExport = can(institution, 'CONSULTAR_EQUIPO');
+  const personnelBase = `/app/instituciones/${institution.idInstitucion}/personal`;
   const selectedIds = [...selected];
   const pageIds = page?.items.map((person) => person.idInstitucionUsuario) ?? [];
   const allOnPageSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
@@ -150,7 +151,7 @@ export function PersonnelPage({ rol }) {
           <div className="panel-title">
             <span className="panel-icon is-lg" aria-hidden="true"><Users size={26} /></span>
             <div>
-              <h2 id="personal-resumen">{TITLES[rol]}</h2>
+              <h2 id="personal-resumen">Personal</h2>
               <p>{config?.description ?? 'Quiénes trabajan en la institución, con su rol, su información laboral y su estado.'}</p>
             </div>
           </div>
@@ -166,13 +167,16 @@ export function PersonnelPage({ rol }) {
           )}
         </div>
         {summary ? (
-          <KpiGrid label="Indicadores del personal" compact>
-            <Kpi icon={UsersRound} label="Integrantes activos" value={summary.totalActivos} />
-            <Kpi icon={UserCheck} tone="warn" label="Moderadores activos" value={summary.moderadoresActivos} />
-            <Kpi icon={Users} tone="ok" label="Operadores activos" value={summary.operadoresActivos} />
-            <Kpi icon={UserMinus} tone="muted" label="Personal dado de baja" value={summary.bajas} />
-            <Kpi icon={MailPlus} tone="blue" label="Invitaciones pendientes" value={summary.invitacionesPendientes} />
-          </KpiGrid>
+          <>
+            <IndicatorStrip label="Indicadores del personal" items={[
+              { icon: UsersRound, label: 'Personal activo', value: number(summary.totalActivos) },
+              { icon: UserCheck, label: 'Moderadores activos', value: number(summary.moderadoresActivos), to: `${personnelBase}/moderadores` },
+              { icon: Users, label: 'Operadores activos', value: number(summary.operadoresActivos), to: `${personnelBase}/operadores` },
+            ]} />
+            <p className="field-hint personnel-secondary">
+              <UserMinus size={14} aria-hidden="true" /> {number(summary.bajas)} dados de baja · <MailPlus size={14} aria-hidden="true" /> {number(summary.invitacionesPendientes)} invitaciones pendientes
+            </p>
+          </>
         ) : page === null ? <p className="field-hint" role="status">Cargando indicadores…</p> : null}
         {!rol && <QuotaLine institution={institution} refreshKey={`${version}-${summary?.totalActivos ?? ''}-${summary?.invitacionesPendientes ?? ''}`} />}
       </section>
@@ -191,7 +195,7 @@ export function PersonnelPage({ rol }) {
 
       <section className="panel" aria-labelledby="personal-listado">
         <div className="panel-head">
-          <h2 id="personal-listado">{rol ? TITLES[rol] : 'Todo el personal'}</h2>
+          <h2 id="personal-listado" className="sr-only">{TITLES[rol]}</h2>
           {page && page.total > 0 && <span className="audit-count">{page.total.toLocaleString('es-AR')} {page.total === 1 ? 'persona' : 'personas'}</span>}
           {canExport && page && page.total > 0 && (
             <div className="export-toolbar export-toolbar--end">
@@ -234,7 +238,7 @@ export function PersonnelPage({ rol }) {
         {page === null ? (
           <p className="field-hint" role="status">Cargando personal…</p>
         ) : page.items.length === 0 ? (
-          <EmptyState icon={Users} headingLevel={0}
+          <EmptyState variant="framed" icon={Users} headingLevel={0}
             title={filtersActive ? 'No hay personal que coincida con los filtros.' : (config?.empty ?? 'Todavía no hay personal en esta institución.')}
             description={filtersActive ? 'Probá con otra búsqueda o limpiá los filtros.' : undefined} />
         ) : (

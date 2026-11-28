@@ -1206,3 +1206,21 @@ a.activity-link:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Indicadores de Personal y Pacientes: la tarjeta con pendientes se marca en rojo institucional. */
+.exec-kpi.is-warn {
+  border-color: var(--red-100);
+  background: var(--red-50);
+}
+
+.exec-kpi.is-warn .exec-kpi-value {
+  color: var(--red-600);
+}
+
+.personnel-secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+}

@@ -40,6 +40,13 @@ function transfer(overrides = {}) {
 }
 
 const list = (items) => jsonResponse(200, { items, total: items.length, pagina: 1, tamanioPagina: 10 });
+// Las llamadas del listado de la pantalla (sin la del indicador de Pacientes, que pide una sola fila).
+const listCalls = (calls) => calls.filter((call) => call.key === `GET ${BASE}/transfers` && !/tamanioPagina=1(&|$)/.test(call.url));
+// Las respuestas en orden para la lista de la pantalla; el indicador de Pacientes (tamanioPagina=1) recibe siempre una lista vacía.
+const transferQueue = (...responses) => {
+  let index = 0;
+  return (options, url) => (url.includes('tamanioPagina=1&') || url.endsWith('tamanioPagina=1') ? list([]) : responses[Math.min(index++, responses.length - 1)]);
+};
 
 // Con todos los archivos en paralelo, 1 s por defecto no siempre alcanza para que las pantallas carguen.
 configure({ asyncUtilTimeout: 5000 });
@@ -137,10 +144,10 @@ describe('Solicitar la transferencia', () => {
 describe('Transferencias recibidas', () => {
   it('muestra la solicitud sin datos identificatorios y permite aceptarla con confirmación', async () => {
     const { calls } = routes('OPERADOR', {
-      [`GET ${BASE}/transfers`]: [
+      [`GET ${BASE}/transfers`]: transferQueue(
         list([transfer(), transfer({ idTransferenciaPerfil: 't-0', estado: 'RECHAZADA', puedeAceptar: false, puedeRechazar: false })]),
         list([transfer({ estado: 'ACEPTADA', fechaTransferencia: '2026-10-08T10:00:00', puedeAceptar: false, puedeRechazar: false })]),
-      ],
+      ),
       [`POST ${BASE}/transfers/t-1/accept`]: jsonResponse(200, transfer({ estado: 'ACEPTADA' })),
     });
     const user = userEvent.setup();
@@ -157,13 +164,13 @@ describe('Transferencias recibidas', () => {
     expect(calls.some((call) => call.key.startsWith('POST'))).toBe(false);
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
     expect(await screen.findByText(/el paciente ya está a tu cargo/)).toBeInTheDocument();
-    expect(calls.filter((call) => call.key === `GET ${BASE}/transfers`)).toHaveLength(2); // se recarga el listado
+    expect(listCalls(calls)).toHaveLength(2); // se recarga el listado
     expect(await screen.findByText('Aceptada')).toBeInTheDocument();
   });
 
   it('rechazar no cambia al responsable', async () => {
     const { calls } = routes('OPERADOR', {
-      [`GET ${BASE}/transfers`]: [list([transfer()]), list([transfer({ estado: 'RECHAZADA', puedeAceptar: false, puedeRechazar: false })])],
+      [`GET ${BASE}/transfers`]: [list([]), list([transfer()]), list([transfer({ estado: 'RECHAZADA', puedeAceptar: false, puedeRechazar: false })])],
       [`POST ${BASE}/transfers/t-1/reject`]: jsonResponse(200, transfer({ estado: 'RECHAZADA' })),
     });
     const user = userEvent.setup();
@@ -176,7 +183,7 @@ describe('Transferencias recibidas', () => {
 
   it('una solicitud que perdió vigencia se informa y no deja la pantalla desactualizada', async () => {
     const { calls } = routes('OPERADOR', {
-      [`GET ${BASE}/transfers`]: [list([transfer()]), list([transfer({ estado: 'CANCELADA', puedeAceptar: false, puedeRechazar: false })])],
+      [`GET ${BASE}/transfers`]: transferQueue(list([transfer()]), list([transfer({ estado: 'CANCELADA', puedeAceptar: false, puedeRechazar: false })])),
       [`POST ${BASE}/transfers/t-1/accept`]: jsonResponse(409, {
         codigo: 'TRANSFERENCIA_OBSOLETA', detail: 'El paciente ya no está a cargo de quien lo transfería, por lo que la solicitud perdió vigencia.',
       }),
@@ -187,7 +194,7 @@ describe('Transferencias recibidas', () => {
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
     expect(await screen.findByText(/perdió vigencia/)).toBeInTheDocument();
     expect(await screen.findByText('Cancelada')).toBeInTheDocument();
-    expect(calls.filter((call) => call.key === `GET ${BASE}/transfers`)).toHaveLength(2);
+    expect(listCalls(calls)).toHaveLength(2);
   });
 });
 
@@ -195,7 +202,7 @@ describe('Transferencias enviadas e historial', () => {
   it('el solicitante cancela una pendiente', async () => {
     const sent = transfer({ esRecibida: false, esEnviada: true, puedeAceptar: false, puedeRechazar: false, puedeCancelar: true });
     const { calls } = routes('OPERADOR', {
-      [`GET ${BASE}/transfers`]: [list([]), list([sent]), list([{ ...sent, estado: 'CANCELADA', puedeCancelar: false }])],
+      [`GET ${BASE}/transfers`]: transferQueue(list([]), list([sent]), list([{ ...sent, estado: 'CANCELADA', puedeCancelar: false }])),
       [`POST ${BASE}/transfers/t-1/cancel`]: jsonResponse(200, { ...sent, estado: 'CANCELADA', puedeCancelar: false }),
     });
     const user = userEvent.setup();
@@ -209,7 +216,7 @@ describe('Transferencias enviadas e historial', () => {
     await user.click(screen.getByRole('button', { name: 'Confirmar' }));
     expect(await screen.findByText('Cancelaste la solicitud de transferencia.')).toBeInTheDocument();
     expect(calls.some((call) => call.key === `POST ${BASE}/transfers/t-1/cancel`)).toBe(true);
-    const sentCall = calls.filter((call) => call.key === `GET ${BASE}/transfers`)[1];
+    const sentCall = listCalls(calls)[1];
     expect(new URL(sentCall.url).searchParams.get('direccion')).toBe('enviadas');
   });
 

@@ -98,10 +98,11 @@ describe("Personal: vista general", () => {
     expect(within(tabs).getByRole("link", { name: "Todos" })).toHaveAttribute("aria-current", "page"); // NavTabs: la ruta actual se anuncia
     expect(within(tabs).getByRole("link", { name: "Moderadores" })).not.toHaveAttribute("aria-current");
     const kpis = screen.getByLabelText("Indicadores del personal");
-    for (const label of ["Integrantes activos", "Moderadores activos", "Operadores activos", "Personal dado de baja", "Invitaciones pendientes"]) {
+    for (const label of ["Personal activo", "Moderadores activos", "Operadores activos"]) {
       expect(within(kpis).getByText(label)).toBeInTheDocument();
     }
     expect(kpis).toHaveTextContent("3");
+    expect(screen.getByText(/dados de baja · .* invitaciones pendientes/)).toBeInTheDocument(); // dato secundario
   });
 
   it("cada fila lleva data-label para mostrarse como tarjeta en pantallas chicas", async () => {
