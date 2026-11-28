@@ -23,11 +23,11 @@ from app.services.csvExport import csvDate
 SIN_LIMITE = "Sin límite"
 _EXTENSIONES = {"xlsx": ".xlsx", "pdf": ".pdf"}
 _ANCHOS_RESUMEN = (2, 30, 80, 2)  # columnas de la hoja Resumen (caracteres de Excel)
-_ANCHOS_MATRIZ = (34, 12, 24, 12, 13, 13, 34, 44, 13, 14, 12, 12, 20, 16, 16, 16, 16)  # una por columna de MATRIX_EXPORT_COLUMNS
+_ANCHOS_MATRIZ = (34, 12, 24, 12, 34, 44, 44, 12, 13, 13, 18, 20, 13, 14, 12, 12, 20, 16, 16, 16, 16)  # una por columna de MATRIX_EXPORT_COLUMNS
 _FORMATO_GLUCOSA = "0.00"
 _FORMATO_NUMERO = "0"
 _ANCHOS_REGLAS = (84, 84, 66, 66, 118, 86, 86, 86, 86)  # se escalan al ancho útil
-_ANCHOS_DATOS = (110, 290, 110, 252)
+_ANCHOS_DATOS = (150, 470)
 _DOCUMENTO = "Matriz de referencia de glucosa"
 
 
@@ -42,6 +42,10 @@ class MatrixHeader:
     vigenciaHasta: date | None
     referenciaBase: str
     urlReferencia: str
+    descripcion: str
+    cantidadReglas: int
+    creada: str
+    modificada: str
 
 
 @dataclass(frozen=True)
@@ -109,8 +113,10 @@ def _hojaResumen(hoja, titulo: str, header: MatrixHeader, rules: list[MatrixRule
     fila = tpl.bannerResumenExcel(hoja, titulo, _subtitulo(header, rules, generado), _ANCHOS_RESUMEN)
     datos = [
         ("Origen / alcance", header.origen), ("Versión", header.version), ("Estado", header.estado),
-        ("Vigencia desde", _fecha(header.vigenciaDesde)), ("Vigencia hasta", _fecha(header.vigenciaHasta)),
-        ("Referencia base", header.referenciaBase), ("URL de referencia", header.urlReferencia or "Sin URL"),
+        ("Referencia base", header.referenciaBase), ("Descripción", header.descripcion or "Sin descripción"),
+        ("URL de referencia", header.urlReferencia or "Sin URL"), ("Cantidad de reglas", header.cantidadReglas),
+        ("Inicio de vigencia", _fecha(header.vigenciaDesde)), ("Fin de vigencia", _fecha(header.vigenciaHasta)),
+        ("Creada", header.creada), ("Última modificación", header.modificada),
     ]
     for etiqueta, valor in datos:
         fila = tpl.etiquetaValorExcel(hoja, fila, etiqueta, valor)
@@ -140,8 +146,8 @@ def _filasMatriz(header: MatrixHeader, rules: list[MatrixRuleRow]) -> list[list[
     """Cada fila: (valor, formato numérico). Los datos de la matriz se repiten en cada regla para poder filtrar."""
     comun = [
         (header.nombre, None), (header.version, None), (header.origen, None), (header.estado, None),
-        _valorFecha(header.vigenciaDesde), _valorFecha(header.vigenciaHasta),
-        (header.referenciaBase, None), (header.urlReferencia, None),
+        (header.referenciaBase, None), (header.descripcion, None), (header.urlReferencia, None), (header.cantidadReglas, _FORMATO_NUMERO),
+        _valorFecha(header.vigenciaDesde), _valorFecha(header.vigenciaHasta), (header.creada, None), (header.modificada, None),
     ]
     if not rules:
         return [comun + [(None, None)] * 9]
@@ -201,20 +207,23 @@ def _tablaReglas(rules: list[MatrixRuleRow], estilos) -> Table:
 
 
 def _datos(header: MatrixHeader, estilos) -> Table:
-    """Datos de la matriz que no son tarjetas: referencia, versión, vigencia y URL de la fuente."""
+    """Datos de la matriz como lista vertical etiqueta-valor, en el mismo orden que la hoja Resumen del Excel."""
     etiqueta = lambda texto: Paragraph(escape(texto), estilos["etiqueta"])  # noqa: E731
-    filas = [
-        [etiqueta("Referencia base"), tpl.texto(header.referenciaBase, estilos["celda"]), etiqueta("Versión"),
-         tpl.texto(header.version, estilos["celda"])],
-        [etiqueta("Vigencia desde"), tpl.texto(_fecha(header.vigenciaDesde), estilos["celda"]), etiqueta("Vigencia hasta"),
-         tpl.texto(_fecha(header.vigenciaHasta), estilos["celda"])],
-        [etiqueta("URL de referencia"), tpl.texto(header.urlReferencia or "Sin URL", estilos["celda"]), "", ""],
+    valor = lambda texto: tpl.texto(texto, estilos["celda"])  # noqa: E731
+    datos = [
+        ("Origen / alcance", header.origen), ("Versión", header.version), ("Estado", header.estado),
+        ("Referencia base", header.referenciaBase), ("Descripción", header.descripcion or "Sin descripción"),
+        ("URL de referencia", header.urlReferencia or "Sin URL"), ("Cantidad de reglas", str(header.cantidadReglas)),
+        ("Inicio de vigencia", _fecha(header.vigenciaDesde)), ("Fin de vigencia", _fecha(header.vigenciaHasta)),
+        ("Creada", header.creada), ("Última modificación", header.modificada),
     ]
+    filas = [[etiqueta(nombre), valor(texto)] for nombre, texto in datos]
     tabla = Table(filas, colWidths=tpl.escalar(_ANCHOS_DATOS))
     tabla.setStyle(TableStyle([
-        ("SPAN", (1, 2), (3, 2)), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor(tpl.brand.GRIS_LINEA)),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]))
     return tabla
 
@@ -228,7 +237,7 @@ def _pdf(titulo: str, header: MatrixHeader, rules: list[MatrixRuleRow], generado
         tpl.tarjetas([
             ("Registros exportados", str(len(rules)), True),
             ("Reglas de la matriz", str(len(rules)), True),
-            ("Vigencia desde", _fecha(header.vigenciaDesde), False),
+            ("Inicio de vigencia", _fecha(header.vigenciaDesde), False),
             ("Origen / alcance", header.origen, False),
             ("Condiciones de comida contempladas", _condiciones(rules), False),
         ], estilos),

@@ -14,6 +14,7 @@ import { Alert, SelectField, SubmitButton, TextField } from '../../../components
 import { saveBlob } from '../../../utils/downloadFile.js';
 import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
 import '../institutions/exportControls.css';
+import './Matrices.css';
 import { RuleEditor } from './RuleEditor.jsx';
 import { RulesTable } from './MatrixRules.jsx';
 import {
@@ -220,7 +221,7 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
 
   return (
     <>
-      <section className="panel" aria-labelledby="matriz-titulo">
+      <section className="panel matrix-hero" aria-labelledby="matriz-titulo">
         <div className="panel-head">
           <div className="panel-title">
             <span className="panel-icon"><ShieldCheck size={22} aria-hidden="true" /></span>
@@ -235,14 +236,15 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
         </div>
         {notice && <Alert kind="success">{notice}</Alert>}
         {error && <Alert>{error}</Alert>}
-        <dl className="data-list">
-          <div><dt>Vigencia</dt><dd>{formatDate(matrix.fechaVigenciaDesde)}{matrix.fechaVigenciaHasta ? ` al ${formatDate(matrix.fechaVigenciaHasta)}` : ' en adelante'}</dd></div>
-          <div><dt>Descripción</dt><dd className={matrix.descripcion ? undefined : 'is-empty'}>{matrix.descripcion || 'Sin descripción'}</dd></div>
+        <dl className="matrix-tiles">
           <div><dt>Referencia base</dt><dd>{matrix.referenciaBase || 'Sin registrar'}</dd></div>
+          <div><dt>Descripción</dt><dd className={matrix.descripcion ? undefined : 'is-empty'}>{matrix.descripcion || 'Sin descripción'}</dd></div>
           <div><dt>Enlace de la referencia</dt><dd className={matrix.urlReferencia ? undefined : 'is-empty'}>
             {matrix.urlReferencia ? <a href={matrix.urlReferencia} target="_blank" rel="noopener noreferrer">{matrix.urlReferencia}</a> : 'Sin enlace'}
           </dd></div>
           <div><dt>Reglas</dt><dd>{matrix.cantidadReglas}</dd></div>
+          <div><dt>Inicio de vigencia</dt><dd>{formatDate(matrix.fechaVigenciaDesde)}</dd></div>
+          <div><dt>Fin de vigencia</dt><dd className={matrix.fechaVigenciaHasta ? undefined : 'is-empty'}>{matrix.fechaVigenciaHasta ? formatDate(matrix.fechaVigenciaHasta) : 'Sin fecha de fin'}</dd></div>
           <div><dt>Creada</dt><dd>{formatDateTime(matrix.fechaCreacion)}{matrix.creadaPor?.por ? ` · ${matrix.creadaPor.por}` : ''}</dd></div>
           {matrix.ultimaModificacion && (
             <div><dt>Última modificación</dt><dd>{formatDateTime(matrix.ultimaModificacion.fecha)}{matrix.ultimaModificacion.por ? ` · ${matrix.ultimaModificacion.por}` : ''}</dd></div>
@@ -256,74 +258,104 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
         {matrix.estado !== 'BORRADOR' && (
           <p className="field-hint">Una versión activada no se edita. Para cambiarla, creá una versión nueva.</p>
         )}
-        {permisos.puedeCambiarAvisoVencimiento && (
-          <p className="field-hint" role="status">
-            Avisos de vencimiento: {matrix.avisoVencimientoSilenciado ? 'desactivados (no te llegará ningún aviso de esta matriz)' : 'activados (te avisamos a 10, 5, 3, 2 y 1 día antes, el día del vencimiento y, si ya venció, cada 24 horas)'}.
-          </p>
-        )}
+      </section>
 
-        <div className="form-actions" aria-label="Acciones de la matriz">
-          {confirming ? (
-            <>
-              <span className="field-hint">{CONFIRMS[confirming].text}</span>
+      <section className="panel matrix-admin" aria-labelledby="matriz-admin">
+        <div className="panel-head">
+          <h2 id="matriz-admin">Administración de la versión</h2>
+        </div>
+        {confirming ? (
+          <div className="matrix-confirm">
+            <span className="field-hint">{CONFIRMS[confirming].text}</span>
+            <div className="matrix-compact-actions">
               <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setConfirming(null)}>Volver</button>
               <button type="button" className="btn btn-primary" disabled={busy} onClick={CONFIRMS[confirming].run}>
                 {busy && <span className="spinner" aria-hidden="true" />} Confirmar
               </button>
-            </>
-          ) : (
-            <>
-              {permisos.puedeEditar || permisos.puedeActivar || permisos.puedeDesactivar ? (
-                <button type="button" className="btn btn-ghost" disabled={busy} onClick={validate}>
-                  <CheckCircle2 size={16} aria-hidden="true" /> Validar reglas
-                </button>
-              ) : null}
-              {permisos.puedeActivar && (
-                <button type="button" className="btn btn-primary" onClick={() => setConfirming('activate')}>
-                  <Play size={16} aria-hidden="true" /> Activar
-                </button>
-              )}
-              {permisos.puedeDesactivar && (
-                <button type="button" className="btn btn-outline" onClick={() => setConfirming('deactivate')}>
-                  <PowerOff size={16} aria-hidden="true" /> Desactivar
-                </button>
-              )}
-              {permisos.puedeCrearVersion && (
-                <button type="button" className="btn btn-outline" onClick={() => setConfirming('version')}>
-                  <CopyPlus size={16} aria-hidden="true" /> Crear nueva versión
-                </button>
-              )}
-              {permisos.puedeArchivar && (
-                <button type="button" className="btn btn-ghost" onClick={() => setConfirming('archive')}>
-                  <Archive size={16} aria-hidden="true" /> Archivar
-                </button>
-              )}
-              {permisos.puedeEliminar && (
-                <button type="button" className="btn btn-ghost" onClick={() => setConfirming('delete')}>
-                  <Trash2 size={16} aria-hidden="true" /> Borrar versión
-                </button>
-              )}
-              {permisos.puedeCambiarAvisoVencimiento && (
-                <button type="button" className="btn btn-ghost" disabled={busy} onClick={toggleExpiryAlert}>
-                  {matrix.avisoVencimientoSilenciado ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}
-                  {matrix.avisoVencimientoSilenciado ? ' Recibir avisos de vencimiento' : ' Dejar de recibir avisos de vencimiento'}
-                </button>
-              )}
-              <div className="export-toolbar">
-                <SelectField label="Formato" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)} options={EXPORT_FORMATS} />
-                <button type="button" className="btn btn-outline" disabled={exporting} onClick={exportRules}>
-                  <Download size={16} aria-hidden="true" /> Exportar matriz y reglas
-                </button>
-              </div>
-              {permisos.puedeVerAuditoria && (
-                <button type="button" className="btn btn-ghost" onClick={toggleAudit}>
-                  <History size={16} aria-hidden="true" /> {audit ? 'Ocultar auditoría' : 'Ver auditoría'}
-                </button>
-              )}
-            </>
-          )}
-        </div>
+            </div>
+          </div>
+        ) : (
+          <div className="matrix-compact-actions" aria-label="Acciones de la versión">
+            {permisos.puedeActivar && (
+              <button type="button" className="btn btn-primary" onClick={() => setConfirming('activate')}>
+                <Play size={16} aria-hidden="true" /> Activar
+              </button>
+            )}
+            {permisos.puedeCrearVersion && (
+              <button type="button" className="btn btn-outline" onClick={() => setConfirming('version')}>
+                <CopyPlus size={16} aria-hidden="true" /> Crear nueva versión
+              </button>
+            )}
+            {permisos.puedeDesactivar && (
+              <button type="button" className="btn btn-outline" onClick={() => setConfirming('deactivate')}>
+                <PowerOff size={16} aria-hidden="true" /> Desactivar
+              </button>
+            )}
+            {permisos.puedeArchivar && (
+              <button type="button" className="btn btn-ghost" onClick={() => setConfirming('archive')}>
+                <Archive size={16} aria-hidden="true" /> Archivar
+              </button>
+            )}
+            {permisos.puedeVerAuditoria && (
+              <button type="button" className="btn btn-ghost" onClick={toggleAudit}>
+                <History size={16} aria-hidden="true" /> {audit ? 'Ocultar auditoría' : 'Ver auditoría'}
+              </button>
+            )}
+            {permisos.puedeEliminar && (
+              <button type="button" className="btn btn-danger-outline" onClick={() => setConfirming('delete')}>
+                <Trash2 size={16} aria-hidden="true" /> Borrar versión
+              </button>
+            )}
+          </div>
+        )}
 
+        {permisos.puedeCambiarAvisoVencimiento && (
+          <div className="matrix-subblock">
+            <div className="matrix-subblock-text">
+              <b>Avisos de vencimiento</b>
+              <span className="field-hint" role="status">
+                {matrix.avisoVencimientoSilenciado
+                  ? 'Desactivados: no te llega ningún aviso de esta matriz.'
+                  : 'Activados: avisos a 10, 5, 3, 2 y 1 día antes, el día del vencimiento y, si ya venció, cada 24 horas.'}
+              </span>
+            </div>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={toggleExpiryAlert}>
+              {matrix.avisoVencimientoSilenciado ? <Bell size={16} aria-hidden="true" /> : <BellOff size={16} aria-hidden="true" />}
+              {matrix.avisoVencimientoSilenciado ? ' Recibir avisos' : ' Dejar de recibir avisos'}
+            </button>
+          </div>
+        )}
+
+        <div className="matrix-subblock">
+          <div className="matrix-subblock-text">
+            <b>Exportar</b>
+            <span className="field-hint">Descarga la matriz y sus reglas en el formato elegido.</span>
+          </div>
+          <div className="export-toolbar matrix-export">
+            <SelectField label="Formato" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)} options={EXPORT_FORMATS} />
+            <button type="button" className="btn btn-outline" disabled={exporting} onClick={exportRules}>
+              <Download size={16} aria-hidden="true" /> Exportar matriz y reglas
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {permisos.puedeEditar && <DraftForm key={matrix.idMatriz} matrix={matrix} onSaved={(updated) => adopt(updated, 'Guardamos los datos del borrador.')} handleOperationError={handleOperationError} />}
+
+      <section className="panel" aria-labelledby="matriz-reglas">
+        <div className="panel-head">
+          <h2 id="matriz-reglas">Reglas <span className="matrix-count">{matrix.reglas.length}</span></h2>
+          <div className="matrix-compact-actions">
+            {(permisos.puedeEditar || permisos.puedeActivar || permisos.puedeDesactivar) && (
+              <button type="button" className="btn btn-ghost" disabled={busy} onClick={validate}>
+                <CheckCircle2 size={16} aria-hidden="true" /> Validar reglas
+              </button>
+            )}
+            {permisos.puedeEditar && editingRule === null && (
+              <button type="button" className="btn btn-primary" onClick={() => setEditingRule('new')}>Agregar regla</button>
+            )}
+          </div>
+        </div>
         {validation?.advertencias?.length > 0 && (
           <Alert kind="info">
             <b>Para tener en cuenta (no impide activar):</b>
@@ -340,17 +372,6 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
             </Alert>
           )
         )}
-      </section>
-
-      {permisos.puedeEditar && <DraftForm key={matrix.idMatriz} matrix={matrix} onSaved={(updated) => adopt(updated, 'Guardamos los datos del borrador.')} handleOperationError={handleOperationError} />}
-
-      <section className="panel" aria-labelledby="matriz-reglas">
-        <div className="panel-head">
-          <h2 id="matriz-reglas">Reglas</h2>
-          {permisos.puedeEditar && editingRule === null && (
-            <button type="button" className="btn btn-primary" onClick={() => setEditingRule('new')}>Agregar regla</button>
-          )}
-        </div>
         <p className="field-hint">
           Los límites de glucosa son valores de referencia de la configuración, no un algoritmo: seleccionar una regla no
           calcula ninguna glucosa.

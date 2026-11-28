@@ -295,3 +295,150 @@
     flex-direction: column;
   }
 }
+
+/* Detalle de matriz: encabezado, datos en tarjetas y barra de acciones agrupada (escritorio y móvil) */
+.matrix-hero {
+  position: relative;
+  overflow: hidden;
+  border-left: 4px solid var(--red-700, #b3121c);
+  background: linear-gradient(120deg, #fff5f5 0%, #fff 65%);
+}
+
+.matrix-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.matrix-tiles > div {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border, #e6e8ee);
+  border-radius: 14px;
+  background: #fff;
+}
+
+.matrix-tiles dt {
+  color: var(--ink-500);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.matrix-tiles dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.matrix-tiles dd.is-empty {
+  color: var(--ink-500);
+  font-weight: 400;
+}
+
+
+/* Acciones compactas: botones más bajos que los globales, sin alargar la pantalla */
+.matrix-compact-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.matrix-compact-actions .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  gap: 6px;
+  font-size: 14px;
+}
+
+.btn-danger-outline {
+  border: 1.5px solid #e8a0a6;
+  background: #fff;
+  color: var(--red-700, #b3121c);
+  font-weight: 600;
+}
+
+.btn-danger-outline:hover {
+  background: var(--red-50, #fdecec);
+}
+
+.matrix-admin .panel-head h2 {
+  margin: 0;
+}
+
+.matrix-subblock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border, #e6e8ee);
+}
+
+.matrix-subblock-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.matrix-subblock-text .field-hint {
+  margin: 0;
+}
+
+.matrix-subblock .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.matrix-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--red-50, #fdecec);
+}
+
+.matrix-export {
+  margin-left: auto;
+}
+
+.matrix-export .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.matrix-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 26px;
+  height: 26px;
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--red-50, #fdecec);
+  color: var(--red-700, #b3121c);
+  font-size: 14px;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+@media (max-width: 600px) {
+  .matrix-compact-actions .btn,
+  .matrix-subblock .btn,
+  .matrix-export .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+  }
+
+  .matrix-export {
+    width: 100%;
+    margin-left: 0;
+  }
+}

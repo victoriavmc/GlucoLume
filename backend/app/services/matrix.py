@@ -786,7 +786,8 @@ def deleteVersion(db: Session, actor: User, idMatriz: uuid.UUID) -> None:
 
 EXPORT_TIPO_DATOS = "MATRIZ_REGLAS"
 MATRIX_EXPORT_COLUMNS = (
-    "Matriz", "Versión", "Origen", "Estado", "Vigencia desde", "Vigencia hasta", "Referencia base", "URL de referencia",
+    "Matriz", "Versión", "Origen", "Estado", "Referencia base", "Descripción", "URL de referencia", "Cantidad de reglas",
+    "Inicio de vigencia", "Fin de vigencia", "Creada", "Última modificación",
     "Código de regla", "Sexo", "Edad desde", "Edad hasta", "Condición de comida", "Minutos desde la comida (mín.)",
     "Minutos desde la comida (máx.)", "Glucosa mínima de referencia", "Glucosa máxima de referencia",
 )
@@ -815,11 +816,12 @@ def _origen(matrix: Matrix, institutionName: str | None) -> str:
     return "Global (GlucoLume)" if matrix.ambito == GLOBAL else (institutionName or "Institución")
 
 
-def _matrixHeader(matrix: Matrix, institutionName: str | None) -> MatrixHeader:
+def _matrixHeader(matrix: Matrix, institutionName: str | None, cantidadReglas: int, creada: str, modificada: str) -> MatrixHeader:
     return MatrixHeader(
         nombre=matrix.nombre, version=matrix.version, origen=_origen(matrix, institutionName),
         estado=_ESTADO_LABELS.get(matrix.estado, matrix.estado), vigenciaDesde=matrix.fechaVigenciaDesde,
         vigenciaHasta=matrix.fechaVigenciaHasta, referenciaBase=matrix.referenciaBase or "", urlReferencia=matrix.urlReferencia or "",
+        descripcion=matrix.descripcion or "", cantidadReglas=cantidadReglas, creada=creada, modificada=modificada,
     )
 
 
@@ -831,11 +833,12 @@ def _matrixRuleRows(rules: list[MatrixRule]) -> list[MatrixRuleRow]:
     ) for r in rules]
 
 
-def _matrixRows(matrix: Matrix, institutionName: str | None, rules: list[MatrixRule]) -> list[list[str]]:
+def _matrixRows(matrix: Matrix, institutionName: str | None, rules: list[MatrixRule], creada: str, modificada: str) -> list[list[str]]:
     origin = _origen(matrix, institutionName)
     common = [
         csvText(matrix.nombre), csvText(matrix.version), csvText(origin), csvText(_ESTADO_LABELS.get(matrix.estado, matrix.estado)),
-        csvDate(matrix.fechaVigenciaDesde), csvDate(matrix.fechaVigenciaHasta), csvText(matrix.referenciaBase), csvText(matrix.urlReferencia),
+        csvText(matrix.referenciaBase), csvText(matrix.descripcion), csvText(matrix.urlReferencia), str(len(rules)),
+        csvDate(matrix.fechaVigenciaDesde), csvDate(matrix.fechaVigenciaHasta), csvText(creada), csvText(modificada),
     ]
     if not rules:
         return [common + [""] * 9]
@@ -866,8 +869,11 @@ def exportMatrix(db: Session, actor: User, idMatriz: uuid.UUID, formato: str = "
         now = nowForDb()
         nombreBase = f"matriz-{_safeName(matrix.nombre)}-{_safeName(matrix.version)}-{now:%Y%m%d-%H%M}"
         institutionName = institution.nombre if institution else None
+        ultima = _modifier(db, matrix.idMatriz, False)
+        creada = csvDate(matrix.fechaCreacion)
+        modificada = csvDate(ultima.fecha) if ultima else "Sin modificaciones"
         if formato == "csv":
             return tableFile("csv", nombreBase, f"Matriz {matrix.nombre}", MATRIX_EXPORT_COLUMNS,
-                             _matrixRows(matrix, institutionName, rules), now)
+                             _matrixRows(matrix, institutionName, rules, creada, modificada), now)
         return matrixFile(formato, nombreBase, f"Matriz {matrix.nombre}", MATRIX_EXPORT_COLUMNS,
-                          _matrixHeader(matrix, institutionName), _matrixRuleRows(rules), now)
+                          _matrixHeader(matrix, institutionName, len(rules), creada, modificada), _matrixRuleRows(rules), now)
