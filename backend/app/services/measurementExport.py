@@ -63,6 +63,28 @@ def _rows(db: Session, found: list[Measurement]) -> list[report.ReportLine]:
     return [_line(m, codes.get(m.idDispositivo), measurements._semaphoreOf(db, m, preloaded)) for m in found]
 
 
+_SEXOS = {"FEMENINO": "Femenino", "MASCULINO": "Masculino", "OTRO": "Otro"}  # NO_INFORMADO/NO_INFORMADA quedan sin información
+
+
+def _persona(actor: User, profile) -> report.PersonaExport:
+    """Datos de la persona: el perfil de medición manda; si no tiene el dato, se usa el de la cuenta."""
+    nombre = (profile.nombre if profile else None) or actor.nombre
+    apellido = (profile.apellido if profile else None) or actor.apellido
+    nacimiento = (profile.fechaNacimiento if profile else None) or actor.fechaNacimiento
+    edad = profile.edadDeclarada if profile else None
+    if nacimiento is not None:
+        nacimientoOEdad = nacimiento.strftime("%d/%m/%Y")
+    elif edad is not None:
+        nacimientoOEdad = f"{edad} años"
+    else:
+        nacimientoOEdad = None
+    sexo = (profile.sexoModelo if profile else None) or actor.sexo
+    return report.PersonaExport(
+        nombre=nombre or None, apellido=apellido or None, correo=actor.correoElectronico or None,
+        nacimientoOEdad=nacimientoOEdad, genero=_SEXOS.get(sexo) if sexo else None,
+    )
+
+
 def _alcanceTexto(alcance: str, cantidad: int) -> str:
     return f"Mediciones seleccionadas ({cantidad})" if alcance == "SELECCION" else "Historial de mediciones"
 
@@ -115,4 +137,5 @@ def exportOwnMeasurements(db: Session, actor: User, *, alcance: str, ids: list[u
             periodo = report.periodoTexto(desde if isinstance(desde, date) else None, hasta if isinstance(hasta, date) else None)
             filtros = _filtrosTexto(modo, estado, origen, condicion)
         return report.measurementFile(formato, f"mis-mediciones-{now:%Y%m%d-%H%M}", rows, now,
-                                      alcance=_alcanceTexto(alcance, len(rows)), periodo=periodo, filtros=filtros)
+                                      alcance=_alcanceTexto(alcance, len(rows)), periodo=periodo, filtros=filtros,
+                                      persona=_persona(actor, profile))

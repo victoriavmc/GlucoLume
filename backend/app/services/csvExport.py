@@ -25,9 +25,13 @@ def csvDate(value: date | datetime | None) -> str:
     return value.strftime("%d/%m/%Y")
 
 
-def csvBytes(columns: tuple[str, ...], rows) -> bytes:
+def csvBytes(columns: tuple[str, ...], rows, preamble=()) -> bytes:
+    """CSV con BOM. `preamble` son filas previas al encabezado (p. ej. datos de la persona), separadas por una línea vacía."""
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
+    if preamble:
+        writer.writerows(preamble)
+        writer.writerow([])
     writer.writerow(columns)
     writer.writerows(rows)
     return ("﻿" + buffer.getvalue()).encode("utf-8")

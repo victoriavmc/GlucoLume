@@ -72,6 +72,27 @@ class ReportLine:
     observacion: str
 
 
+@dataclass(frozen=True)
+class PersonaExport:
+    """Datos de la persona de la exportación. `None` = no cargado: se muestra «Sin información»."""
+    nombre: str | None
+    apellido: str | None
+    correo: str | None
+    nacimientoOEdad: str | None  # fecha dd/mm/aaaa, o «N años» si solo hay edad declarada
+    genero: str | None
+
+
+_SIN_INFORMACION = "Sin información"
+_ETIQUETAS_PERSONA = ("Nombre", "Apellido", "Correo electrónico", "Fecha de nacimiento o edad", "Género")
+
+
+def _personaFilas(persona: PersonaExport | None) -> list[tuple[str, str]]:
+    """Etiqueta y valor de cada dato de la persona, en el orden fijo de la exportación."""
+    valores = (None, None, None, None, None) if persona is None else (
+        persona.nombre, persona.apellido, persona.correo, persona.nacimientoOEdad, persona.genero)
+    return [(etiqueta, valor or _SIN_INFORMACION) for etiqueta, valor in zip(_ETIQUETAS_PERSONA, valores)]
+
+
 def _numero(value: float | None, decimales: int) -> str:
     """Número con coma decimal (como en pantalla). Vacío si no hay dato."""
     return "" if value is None else f"{float(value):.{decimales}f}".replace(".", ",")
@@ -120,8 +141,9 @@ def _fecha(value: date | None) -> str:
 # --- CSV --------------------------------------------------------------------------------------------------------------
 
 
-def _csv(lines: list[ReportLine]) -> bytes:
-    return csvBytes(CSV_COLUMNS, [_csvFila(line) for line in lines])
+def _csv(lines: list[ReportLine], persona: PersonaExport | None) -> bytes:
+    preambulo = [[csvText(etiqueta), csvText(valor)] for etiqueta, valor in _personaFilas(persona)]
+    return csvBytes(CSV_COLUMNS, [_csvFila(line) for line in lines], preamble=preambulo)
 
 
 # --- Excel ------------------------------------------------------------------------------------------------------------
@@ -140,7 +162,8 @@ def _textoExcel(cell, value: str) -> None:
         cell.data_type = "s"
 
 
-def _xlsx(lines: list[ReportLine], generado: datetime, alcance: str, periodo: str, filtros: str) -> bytes:
+def _xlsx(lines: list[ReportLine], generado: datetime, alcance: str, periodo: str, filtros: str,
+          persona: PersonaExport | None) -> bytes:
     book = Workbook()
     book.properties.creator = "GlucoLume"
     book.properties.title = "Informe de mediciones"
@@ -148,10 +171,10 @@ def _xlsx(lines: list[ReportLine], generado: datetime, alcance: str, periodo: st
     resumen.title = "Resumen"
     resumen.sheet_properties.tabColor = _ROJO_HEX
     resumen.sheet_view.showGridLines = False
-    _hojaResumen(resumen, lines, generado, alcance, periodo, filtros)
+    _hojaResumen(resumen, lines, generado, alcance, periodo, filtros, persona)
     hoja = book.create_sheet("Mediciones")
     hoja.sheet_properties.tabColor = _ROJO_HEX
-    _hojaMediciones(hoja, lines)
+    _hojaMediciones(hoja, lines, persona)
     buffer = BytesIO()
     book.save(buffer)
     return buffer.getvalue()
@@ -172,7 +195,7 @@ def _columnaEnPx(px: int, anchos: tuple[float, ...]) -> tuple[int, int]:
     return len(anchos) - 1, 0
 
 
-def _hojaResumen(hoja, lines, generado, alcance, periodo, filtros) -> None:
+def _hojaResumen(hoja, lines, generado, alcance, periodo, filtros, persona: PersonaExport | None) -> None:
     anchos = (2, 34, 34, 3, 16, 16)
     for letter, width in zip("ABCDEF", anchos):
         hoja.column_dimensions[letter].width = width
@@ -203,9 +226,9 @@ def _hojaResumen(hoja, lines, generado, alcance, periodo, filtros) -> None:
     _textoExcel(hoja[f"B{fila}"], "Informe de mediciones")
     hoja[f"B{fila}"].font = Font(bold=True, size=14, color="1F1F23")
     fila += 2
-    datos = [
+    datos = _personaFilas(persona) + [
         ("Generado", None), ("Alcance", alcance), ("Período", periodo), ("Filtros", filtros),
-    ]
+    ]  # los datos de la persona van primero: es lo que se lee al abrir el archivo
     for etiqueta, valor in datos:
         _textoExcel(hoja[f"B{fila}"], etiqueta)
         hoja[f"B{fila}"].font = Font(bold=True, color="4A4A4F")
@@ -269,17 +292,26 @@ def _alturaFila(observacion: str, ancho: int) -> float:
     return max(16, 13.5 * lineas + 3)
 
 
-def _hojaMediciones(hoja, lines) -> None:
+def _hojaMediciones(hoja, lines, persona: PersonaExport | None) -> None:
+    # Datos de la persona arriba (etiqueta en A:B, valor en C:F); luego una fila vacía y el encabezado de la tabla.
+    filasPersona = _personaFilas(persona)
+    for indice, (etiqueta, valor) in enumerate(filasPersona, start=1):
+        _textoExcel(hoja[f"A{indice}"], etiqueta)
+        hoja[f"A{indice}"].font = Font(bold=True, color="4A4A4F")
+        _textoExcel(hoja[f"C{indice}"], valor)
+        hoja.merge_cells(f"A{indice}:B{indice}")
+        hoja.merge_cells(f"C{indice}:F{indice}")
+    encabezado = len(filasPersona) + 2
     for index, (titulo, ancho) in enumerate(zip(CSV_COLUMNS, _ANCHOS_EXCEL), start=1):
         letra = get_column_letter(index)
         hoja.column_dimensions[letra].width = ancho
-        celda = hoja[f"{letra}1"]
+        celda = hoja[f"{letra}{encabezado}"]
         _textoExcel(celda, titulo)
         celda.font = Font(bold=True, color="FFFFFF")
         celda.fill = _FILL_ENCABEZADO
         celda.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    hoja.row_dimensions[1].height = 34
-    for fila, line in enumerate(lines, start=2):
+    hoja.row_dimensions[encabezado].height = 34
+    for fila, line in enumerate(lines, start=encabezado + 1):
         valores = [
             (_naive(line.fecha) if line.fecha else None, _FORMATO_FECHA),
             (line.modo, None),
@@ -308,10 +340,10 @@ def _hojaMediciones(hoja, lines) -> None:
         if fila % 2 == 1:
             for index in range(1, 14):
                 hoja.cell(row=fila, column=index).fill = _FILL_ALTERNO
-    ultima = max(len(lines) + 1, 1)
-    hoja.freeze_panes = "A2"
-    hoja.auto_filter.ref = f"A1:M{ultima}"
-    rango = f"J2:J{ultima}"  # columna Semáforo
+    ultima = encabezado + max(len(lines), 1)
+    hoja.freeze_panes = f"A{encabezado + 1}"
+    hoja.auto_filter.ref = f"A{encabezado}:M{ultima}"
+    rango = f"J{encabezado + 1}:J{ultima}"  # columna Semáforo
     hoja.conditional_formatting.add(rango, CellIsRule(operator="equal", formula=['"Verde"'],
                                                       fill=PatternFill("solid", bgColor="E3F2E8"), font=Font(color="1E6B3F", bold=True)))
     hoja.conditional_formatting.add(rango, CellIsRule(operator="equal", formula=['"Amarillo"'],
@@ -323,7 +355,7 @@ def _hojaMediciones(hoja, lines) -> None:
     hoja.sheet_properties.pageSetUpPr = PageSetupProperties(fitToPage=True)
     hoja.page_setup.fitToWidth = 1
     hoja.page_setup.fitToHeight = 0
-    hoja.print_title_rows = "1:1"
+    hoja.print_title_rows = f"{encabezado}:{encabezado}"
     hoja.print_options.gridLines = False
     hoja.oddFooter.left.text = brand.AVISO_EXPERIMENTAL
     hoja.oddFooter.left.size = 8
@@ -534,7 +566,14 @@ def _marco(id: str, sangria_superior: float) -> Frame:
     )
 
 
-def _pdf(lines: list[ReportLine], generado: datetime, alcance: str, periodo: str, filtros: str) -> bytes:
+def _personaPdf(persona: PersonaExport | None, estilos) -> Paragraph:
+    """Datos de la persona en un bloque compacto de dos líneas (para no empujar la tabla de registros a otra hoja)."""
+    partes = [f"<b>{escape(etiqueta)}:</b> {escape(valor)}" for etiqueta, valor in _personaFilas(persona)]
+    return Paragraph("&nbsp;&nbsp;·&nbsp;&nbsp;".join(partes), estilos["celda"])
+
+
+def _pdf(lines: list[ReportLine], generado: datetime, alcance: str, periodo: str, filtros: str,
+         persona: PersonaExport | None) -> bytes:
     estilos = _estilos()
     cifras = _indicadores(lines)
     banner = brand.existing(brand.BANNER_PATH)
@@ -551,6 +590,8 @@ def _pdf(lines: list[ReportLine], generado: datetime, alcance: str, periodo: str
         Paragraph("Informe de mediciones", estilos["titulo"]),
         Paragraph(escape(f"{alcance} · Período: {periodo}"), estilos["subtitulo"]),
         Spacer(1, 8),
+        _personaPdf(persona, estilos),
+        Spacer(1, 10),
         _tarjetas([
             ("Registros exportados", str(cifras["total"]), None),
             ("Completadas", str(cifras["completadas"]), None),
@@ -618,14 +659,14 @@ def _pdf(lines: list[ReportLine], generado: datetime, alcance: str, periodo: str
 
 
 def measurementFile(formato: str, nombreBase: str, lines: list[ReportLine], generado: datetime, *, alcance: str, periodo: str,
-                    filtros: str) -> tuple[bytes, str]:
-    """(contenido, nombre del archivo) de mis mediciones en el formato pedido."""
+                    filtros: str, persona: PersonaExport | None = None) -> tuple[bytes, str]:
+    """(contenido, nombre del archivo) de mis mediciones en el formato pedido. Sin `persona`, todos sus datos salen «Sin información»."""
     if formato == "csv":
-        content = _csv(lines)
+        content = _csv(lines, persona)
     elif formato == "xlsx":
-        content = _xlsx(lines, generado, alcance, periodo, filtros)
+        content = _xlsx(lines, generado, alcance, periodo, filtros, persona)
     elif formato == "pdf":
-        content = _pdf(lines, generado, alcance, periodo, filtros)
+        content = _pdf(lines, generado, alcance, periodo, filtros, persona)
     else:
         raise ValueError(f"Formato de exportación desconocido: {formato}")
     return content, nombreBase + _EXTENSIONES[formato]

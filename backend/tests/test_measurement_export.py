@@ -12,6 +12,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.audit import Audit
+from app.models.measurementProfile import MeasurementProfile
 from app.services import measurement as measurements
 from app.services import measurementExport
 from tests.test_account_deletion import db, engine, mails, makeUser, reload  # noqa: F401 - fixtures
@@ -19,13 +20,22 @@ from tests.test_institutions import expectError, institutional, team  # noqa: F4
 from tests.test_measurements import completeOximetry, consumer, device, noEstimator, oximetry  # noqa: F401 - fixtures
 
 
-def rowsOf(content: bytes) -> list[dict[str, str]]:
+def _csvRows(content: bytes) -> list[list[str]]:
     text = content.decode("utf-8")
     assert text.startswith("﻿")
-    reader = csv.reader(io.StringIO(text[1:]), delimiter=";")
-    header = next(reader)
-    assert tuple(header) == measurementExport.EXPORT_COLUMNS
-    return [dict(zip(header, row)) for row in reader]
+    return list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+
+
+def rowsOf(content: bytes) -> list[dict[str, str]]:
+    rows = _csvRows(content)
+    indice = rows.index(list(measurementExport.EXPORT_COLUMNS))  # los datos de la persona van antes del encabezado
+    header = rows[indice]
+    return [dict(zip(header, row)) for row in rows[indice + 1:] if row]
+
+
+def personaOf(content: bytes) -> dict[str, str]:
+    rows = _csvRows(content)
+    return {fila[0]: fila[1] for fila in rows[:rows.index(list(measurementExport.EXPORT_COLUMNS))] if len(fila) == 2}
 
 
 def spo2Text(value) -> str:
@@ -102,3 +112,54 @@ def test_cada_exportacion_queda_auditada_con_la_cantidad_y_sin_valores(db, mails
     done = auditOf(db, "EXPORTACION_COMPLETADA")
     assert len(done) == 1 and "cantidadRegistros" in (done[0].datosNuevos or "") and "93" not in (done[0].datosNuevos or "")
     assert done[0].accion == "EXPORTACION_COMPLETADA" and done[0].idUsuario == user.idUsuario
+
+
+PERSONA_ETIQUETAS = ["Nombre", "Apellido", "Correo electrónico", "Fecha de nacimiento o edad", "Género"]
+
+
+def test_los_datos_de_la_persona_van_al_inicio_del_csv_y_sin_dato_dice_sin_informacion(db, mails, consumer):
+    user, profileId = consumer
+    profile = db.get(MeasurementProfile, profileId)
+    user.nombre = user.apellido = user.fechaNacimiento = user.sexo = None
+    profile.nombre = profile.apellido = profile.fechaNacimiento = profile.sexoModelo = profile.edadDeclarada = None
+    db.commit()
+    completeOximetry(db, user, profileId, device(db))
+    content, _ = measurementExport.exportOwnMeasurements(db, user, alcance="TODOS", formato="csv")
+    persona = personaOf(content)
+    assert list(persona) == PERSONA_ETIQUETAS
+    assert persona["Correo electrónico"] == user.correoElectronico
+    assert persona["Nombre"] == "Sin información" and persona["Género"] == "Sin información"
+    assert persona["Fecha de nacimiento o edad"] == "Sin información"
+    assert len(rowsOf(content)) == 1
+
+
+def test_el_csv_muestra_nombre_nacimiento_y_genero_cargados(db, mails, consumer):
+    user, profileId = consumer
+    profile = db.get(MeasurementProfile, profileId)
+    user.nombre, user.apellido = "Ana", "Pérez"
+    user.fechaNacimiento, user.sexo = date(1980, 5, 20), "FEMENINO"
+    profile.nombre, profile.apellido = "Ana", "Pérez"
+    profile.fechaNacimiento, profile.sexoModelo = date(1980, 5, 20), "FEMENINO"
+    db.commit()
+    completeOximetry(db, user, profileId, device(db))
+    content, _ = measurementExport.exportOwnMeasurements(db, user, alcance="TODOS", formato="csv")
+    persona = personaOf(content)
+    assert persona["Nombre"] == "Ana" and persona["Apellido"] == "Pérez"
+    assert persona["Fecha de nacimiento o edad"] == "20/05/1980" and persona["Género"] == "Femenino"
+
+
+def test_el_excel_muestra_los_datos_de_la_persona_antes_de_la_tabla(db, mails, consumer):
+    import io as _io
+    from openpyxl import load_workbook
+    user, profileId = consumer
+    profile = db.get(MeasurementProfile, profileId)
+    user.nombre = profile.nombre = "Ana"
+    user.apellido = profile.apellido = None  # sin apellido: la celda dice «Sin información»
+    db.commit()
+    completeOximetry(db, user, profileId, device(db))
+    content, _ = measurementExport.exportOwnMeasurements(db, user, alcance="TODOS", formato="xlsx")
+    hoja = load_workbook(_io.BytesIO(content))["Mediciones"]
+    assert [hoja[f"A{fila}"].value for fila in range(1, 6)] == PERSONA_ETIQUETAS
+    assert hoja["C1"].value == "Ana" and hoja["C2"].value == "Sin información"
+    assert hoja["A7"].value == "Fecha y hora" and hoja.freeze_panes == "A8"
+    assert hoja["A8"].value is not None

@@ -21,6 +21,9 @@ GENERADO = datetime(2026, 11, 27, 10, 30)
 OBSERVACION_LARGA = "Observación extensa de la medición. " * 14  # ~490 caracteres: el máximo que guarda la base (500)
 
 
+ENC = 7  # fila del encabezado de la tabla en la hoja Mediciones: 5 filas de datos de la persona, una vacía y el encabezado
+
+
 def linea(**cambios) -> report.ReportLine:
     base = dict(
         fecha=datetime(2026, 11, 26, 15, 35), modo="Glucosa (experimental)", estado="Completada", condicion="En ayunas",
@@ -44,7 +47,8 @@ def generar(formato: str, lineas, **extra):
 def csvFilas(content: bytes) -> list[list[str]]:
     texto = content.decode("utf-8")
     assert texto.startswith("﻿")  # BOM UTF-8: Excel en español lee bien las tildes
-    return list(csv.reader(io.StringIO(texto[1:]), delimiter=";"))
+    filas = list(csv.reader(io.StringIO(texto[1:]), delimiter=";"))
+    return filas[filas.index(list(report.CSV_COLUMNS)):]  # desde el encabezado: antes van los datos de la persona
 
 
 # --- CSV --------------------------------------------------------------------------------------------------------------
@@ -137,25 +141,25 @@ def test_los_indicadores_del_resumen_son_numeros_nativos():
 
 def test_la_hoja_mediciones_tiene_encabezado_rojo_filtros_y_paneles_congelados():
     hoja = libro(generar("xlsx", muestra(2))[0])["Mediciones"]
-    encabezado = hoja["A1"]
+    encabezado = hoja[f"A{ENC}"]
     assert encabezado.fill.fgColor.rgb.endswith("D90820") and encabezado.font.color.rgb.endswith("FFFFFF")
-    assert [c.value for c in hoja[1]] == list(report.CSV_COLUMNS)
-    assert hoja.freeze_panes == "A2"
-    assert hoja.auto_filter.ref == "A1:M3"
-    assert hoja.print_title_rows == "$1:$1"  # encabezado repetido al imprimir
+    assert [c.value for c in hoja[ENC]] == list(report.CSV_COLUMNS)
+    assert hoja.freeze_panes == f"A{ENC + 1}"
+    assert hoja.auto_filter.ref == f"A{ENC}:M{ENC + 2}"
+    assert hoja.print_title_rows == f"${ENC}:${ENC}"  # encabezado repetido al imprimir
     assert hoja.page_setup.orientation == "landscape"
 
 
 def test_los_datos_van_como_tipos_nativos_y_los_faltantes_quedan_vacios():
     hoja = libro(generar("xlsx", [linea(), linea(spo2=None, glucosa=None, frecuenciaCardiaca=None, ultimaComida=None,
                                               semaforo=None)])[0])["Mediciones"]
-    fila = [c for c in hoja[2]]
+    fila = [c for c in hoja[ENC + 1]]
     assert fila[0].value == datetime(2026, 11, 26, 15, 35) and fila[0].is_date
     assert fila[5].value == pytest.approx(98.7) and fila[5].data_type == "n"
     assert fila[6].value == 75 and fila[6].data_type == "n"
     assert fila[7].value == pytest.approx(131.2)
     assert fila[4].value == datetime(2026, 11, 26, 8, 0)
-    segunda = [c for c in hoja[3]]
+    segunda = [c for c in hoja[ENC + 2]]
     assert segunda[5].value is None and segunda[6].value is None and segunda[7].value is None  # vacío, no cero
     assert segunda[4].value == "Sin informar" and segunda[9].value is None
 
@@ -164,14 +168,14 @@ def test_el_semaforo_tiene_formato_condicional_solo_para_las_tres_clasificacione
     hoja = libro(generar("xlsx", muestra(2))[0])["Mediciones"]
     reglas = [regla.formula for rangos in hoja.conditional_formatting for regla in rangos.rules]
     assert sorted(f[0] for f in reglas) == ['"Amarillo"', '"Rojo"', '"Verde"']
-    assert all(str(rango.sqref) == "J2:J3" for rango in hoja.conditional_formatting)  # columna Semáforo
+    assert all(str(rango.sqref) == f"J{ENC + 1}:J{ENC + 2}" for rango in hoja.conditional_formatting)  # columna Semáforo
 
 
 def test_una_observacion_con_formula_queda_como_texto_y_la_extensa_no_se_corta():
     hoja = libro(generar("xlsx", [linea(observacion='=HYPERLINK("x")'), linea(observacion=OBSERVACION_LARGA)])[0])["Mediciones"]
-    assert hoja["M2"].value == '=HYPERLINK("x")' and hoja["M2"].data_type == "s"
-    assert hoja["M3"].value == OBSERVACION_LARGA
-    assert hoja.row_dimensions[3].height > 16  # la fila crece para mostrar la observación completa
+    assert hoja[f"M{ENC + 1}"].value == '=HYPERLINK("x")' and hoja[f"M{ENC + 1}"].data_type == "s"
+    assert hoja[f"M{ENC + 2}"].value == OBSERVACION_LARGA
+    assert hoja.row_dimensions[ENC + 2].height > 16  # la fila crece para mostrar la observación completa
 
 
 def test_la_impresion_del_excel_sale_en_a4_horizontal_con_pie_institucional():
