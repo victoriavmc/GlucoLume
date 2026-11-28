@@ -91,7 +91,7 @@ URL_SEGURIDAD = "/app/seguridad"
 URL_INSTITUCIONES = "/app/instituciones"
 URL_PLATAFORMA_TRANSFERENCIA = "/plataforma/transferencia"
 URL_PLATAFORMA_MODERADORES = "/plataforma/moderadores"
-URL_MATRICES = "/app/matrices"  # detalle de una matriz global (el administrador de la plataforma)
+URL_MATRICES = "/plataforma/matrices"  # detalle de una matriz global (el administrador de la plataforma)
 URLS_PERMITIDAS = (URL_MEDICIONES, URL_GRUPO, URL_SEGURIDAD, URL_INSTITUCIONES, URL_PLATAFORMA_TRANSFERENCIA, URL_PLATAFORMA_MODERADORES,
                    URL_MATRICES)
 INBOX_LIMIT = 20

@@ -373,7 +373,7 @@ def verifyEmail(db: Session, token: str) -> None:
         # La cuenta local queda creada recién al verificar el correo.
         _notify(
             EmailEventType.CUENTA_CREADA, user, apellido=user.apellido, fechaCreacion=user.fechaCreacion,
-            urlIngreso=emailService.frontendUrl("ingreso"), **accountGrace.welcomeContext(user),
+            urlIngreso=emailService.urlIngreso(user.tipoCuenta), **accountGrace.welcomeContext(user),
         )
         return
     db.commit()
@@ -944,7 +944,7 @@ def identifyGoogleUser(
     if outcome == GOOGLE_ACCOUNT_CREATED:
         _notify(
             EmailEventType.CUENTA_CREADA, user, apellido=user.apellido, fechaCreacion=user.fechaCreacion,
-            urlIngreso=emailService.frontendUrl("ingreso"), **accountGrace.welcomeContext(user),
+            urlIngreso=emailService.urlIngreso(user.tipoCuenta), **accountGrace.welcomeContext(user),
         )
     elif outcome == GOOGLE_ACCOUNT_LINKED:
         _notify(
@@ -1250,7 +1250,9 @@ def _emitirEnlaceLiberacion(db: Session, user: User, now: datetime) -> str | Non
         commitAccountToken(db, TipoTokenCuenta.LIBERAR_SESION)
     except SQLAlchemyError:
         return None
-    return f"{emailService.frontendUrl('liberarSesion')}?token={token}"
+    # Para cuentas de plataforma, la pantalla termina en el acceso administrativo (/plataforma/login) y no en el general.
+    acceso = "&acceso=plataforma" if user.tipoCuenta in emailService.TIPOS_PLATAFORMA else ""
+    return f"{emailService.frontendUrl('liberarSesion')}?token={token}{acceso}"
 
 
 def liberarSesionesActivas(db: Session, token: str) -> None:
@@ -1519,7 +1521,7 @@ def requestPasswordReset(db: Session, correo: str) -> None:
     commitAccountToken(db, TipoTokenCuenta.RECUPERACION_PASSWORD)
     _notify(
         EmailEventType.RECUPERACION_PASSWORD, user, fechaExpiracion=expires,
-        urlRestablecer=f"{emailService.frontendUrl('restablecerPassword')}?token={token}",
+        urlRestablecer=emailService.restablecerUrl(user.tipoCuenta, token),
     )
 
 

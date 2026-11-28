@@ -97,6 +97,17 @@ def frontendUrl(route: str) -> str:
     return getSettings().FRONTEND_URL.rstrip("/") + FRONTEND_ROUTES.get(route, route)
 
 
+def urlIngreso(tipoCuenta: str | None) -> str:
+    """Login al que apuntan los correos de bienvenida y de ingreso: el de /plataforma para cuentas de plataforma, el general para el resto."""
+    return frontendUrl("plataformaLogin" if tipoCuenta in TIPOS_PLATAFORMA else "ingreso")
+
+
+def restablecerUrl(tipoCuenta: str | None, token: str) -> str:
+    """Enlace para elegir la contraseña nueva: el de /plataforma para cuentas de plataforma, el general para el resto."""
+    route = "plataformaRestablecer" if tipoCuenta in TIPOS_PLATAFORMA else "restablecerPassword"
+    return f"{frontendUrl(route)}?token={token}"
+
+
 def apiUrl(path: str) -> str:
     return getSettings().API_BASE_URL.rstrip("/") + path
 

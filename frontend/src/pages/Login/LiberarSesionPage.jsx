@@ -12,10 +12,14 @@ import { friendlyError } from '../../auth/errorMessages.js';
 import { Alert, SubmitButton } from '../../components/FormControls.jsx';
 import { AuthShell } from './Login.jsx';
 
-function readToken() {
-  const token = new URLSearchParams(window.location.search).get('token');
+// `acceso=plataforma` lo pone el correo de las cuentas de la administración: entonces los accesos de abajo van a /plataforma.
+// Es solo para dirigir la pantalla; la prueba sigue siendo el token.
+function readParams() {
+  const params = new URLSearchParams(window.location.search);
+  const token = params.get('token');
+  const plataforma = params.get('acceso') === 'plataforma';
   if (token) window.history.replaceState(null, '', window.location.pathname);
-  return token;
+  return { token, plataforma };
 }
 
 // Errores que ya no se arreglan confirmando de nuevo: el enlace no sirve (usado, vencido o inventado). Textos propios: el mapa compartido de
@@ -26,8 +30,12 @@ const TEXTOS_FINALES = {
 };
 
 export default function LiberarSesionPage() {
-  const token = useRef(undefined);
-  if (token.current === undefined) token.current = readToken();
+  const params = useRef(undefined);
+  if (params.current === undefined) params.current = readParams();
+  const { token: tokenValue, plataforma } = params.current;
+  const token = useRef(tokenValue);
+  const loginPath = plataforma ? '/plataforma/login' : '/login';
+  const recuperarPath = plataforma ? '/plataforma/recuperar' : '/recuperar-contrasena';
 
   const [saving, setSaving] = useState(false);
   const [done, setDone] = useState(false);
@@ -61,14 +69,14 @@ export default function LiberarSesionPage() {
       {done ? (
         <div className="auth-form">
           <Alert kind="success">Listo. Cerramos las sesiones abiertas y levantamos el bloqueo. Ahora podés iniciar sesión con tu contraseña.</Alert>
-          <Link to="/login" className="btn btn-primary btn-block btn-lg">
+          <Link to={loginPath} className="btn btn-primary btn-block btn-lg">
             Ir a iniciar sesión <ArrowRight size={18} aria-hidden="true" />
           </Link>
         </div>
       ) : finalError ? (
         <div className="auth-form">
           <Alert>{error}</Alert>
-          <Link to="/login" className="btn btn-outline btn-block btn-lg">Ir a iniciar sesión</Link>
+          <Link to={loginPath} className="btn btn-outline btn-block btn-lg">Ir a iniciar sesión</Link>
         </div>
       ) : (
         <form className="auth-form" onSubmit={handleSubmit} noValidate>
@@ -80,7 +88,7 @@ export default function LiberarSesionPage() {
             Sí, fui yo
           </SubmitButton>
           <p className="auth-foot">
-            Si no fuiste vos, no confirmes. <Link to="/recuperar-contrasena">Restablecé tu contraseña</Link>: cierra todas las sesiones de tu cuenta.
+            Si no fuiste vos, no confirmes. <Link to={recuperarPath}>Restablecé tu contraseña</Link>: cierra todas las sesiones de tu cuenta.
           </p>
         </form>
       )}

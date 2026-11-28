@@ -35,7 +35,7 @@ ESTADO_ACTIVA = "ACTIVA"
 UMBRALES = (10, 5, 3, 2, 1)  # días antes del vencimiento (el 0 cae en el 1: «vence hoy»)
 VENTANA_DIAS = max(UMBRALES)
 REPETIR_CADA = timedelta(hours=24)  # matriz vencida: un aviso por día mientras el administrador los reciba
-URL_MATRIZ = "/app/matrices/{idMatriz}"
+URL_MATRIZ = "/plataforma/matrices/{idMatriz}"
 
 
 def umbralPara(diasRestantes: int) -> int | None:

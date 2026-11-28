@@ -76,7 +76,7 @@ def test_el_aviso_nombra_la_matriz_su_version_y_lleva_a_su_detalle(db, admin):
     alerts.run(db, atDay(0))
     [aviso] = avisos(db, admin)
     assert "Matriz de prueba" in aviso.mensaje and "versión 1" in aviso.mensaje and "activa" in aviso.mensaje
-    assert aviso.url == f"/app/matrices/{matrix.idMatriz}"
+    assert aviso.url == f"/plataforma/matrices/{matrix.idMatriz}"
 
 
 def test_si_la_pasada_se_retrasa_avisa_solo_el_umbral_mas_ajustado(db, admin):
@@ -159,6 +159,6 @@ def test_el_correo_al_administrador_lleva_al_detalle_de_la_matriz(db, admin, mai
     alerts.run(db, atDay(0))
     [correo] = [m for m in mails if m["to"] == admin.correoElectronico]
     assert correo["subject"] == "Una matriz de GlucoLume está por vencer"
-    assert f"/app/matrices/{matrix.idMatriz}" in correo["html"]
+    assert f"/plataforma/matrices/{matrix.idMatriz}" in correo["html"]
     assert "Matriz de prueba" in correo["html"]
     assert "crear una versión nueva" in correo["html"]
