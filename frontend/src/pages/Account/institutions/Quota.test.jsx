@@ -50,12 +50,12 @@ describe("Cupos institucionales en el dashboard", () => {
   it.each([["PROPIETARIO"], ["MODERADOR"]])("%s ve capacidad, activas, disponibles y utilización que vienen del backend", async (rol) => {
     const { calls } = routes(rol, quota(325));
     renderAt(`/app/instituciones/${ID}`);
-    const section = within((await screen.findByRole("heading", { name: "Cupos institucionales" })).closest("section"));
-    const kpis = within(await section.findByRole("list", { name: "Cupos institucionales" }));
-    expect(kpis.getByText("Capacidad máxima").closest("li")).toHaveTextContent("1.000");
-    expect(kpis.getByText("Cuentas activas").closest("li")).toHaveTextContent("325");
-    expect(kpis.getByText("Disponibles").closest("li")).toHaveTextContent("675");
-    expect(kpis.getByText("Utilización").closest("li")).toHaveTextContent("32,5 %");
+    const section = within((await screen.findByRole("heading", { name: "Capacidad institucional" })).closest("section"));
+    expect(await section.findByText("Capacidad máxima")).toBeInTheDocument();
+    expect(section.getByText("Capacidad máxima").closest("div")).toHaveTextContent("1.000");
+    expect(section.getByText("Cuentas activas").closest("div")).toHaveTextContent("325");
+    expect(section.getByText("Disponibles").closest("div")).toHaveTextContent("675");
+    expect(section.getByText("Utilización").closest("div")).toHaveTextContent("32,5 %");
     const bar = section.getByRole("progressbar", { name: "Utilización de cupos" });
     expect(bar).toHaveAttribute("aria-valuenow", "32.5");
     expect(section.getByText("Disponible")).toBeInTheDocument();
@@ -66,21 +66,19 @@ describe("Cupos institucionales en el dashboard", () => {
     routes("PROPIETARIO", quota(15, 10));
     renderAt(`/app/instituciones/${ID}`);
     expect(await screen.findByText("Límite excedido")).toBeInTheDocument();
-    expect(screen.getByText(/hay 5 cuentas activas por encima/)).toBeInTheDocument();
-    expect(screen.getByText(/Todas las cuentas se conservan/)).toBeInTheDocument();
+    expect(screen.getByText(/Límite excedido en 5/)).toBeInTheDocument();
   });
 
   it("muestra «Próximo al límite» desde el 80 % y la advertencia de «Capacidad completa» al 100 %", async () => {
     routes("PROPIETARIO", quota(850));
     const { unmount } = renderAt(`/app/instituciones/${ID}`);
     expect(await screen.findByText("Próximo al límite")).toBeInTheDocument();
-    expect(screen.getByText(/quedan 150 cupos/)).toBeInTheDocument();
     unmount();
     routes("PROPIETARIO", quota(1000));
     renderAt(`/app/instituciones/${ID}`);
     expect(await screen.findByText("Capacidad completa")).toBeInTheDocument();
-    expect(screen.getByText(/La institución alcanzó su capacidad máxima de cuentas activas/)).toBeInTheDocument();
-    expect(screen.getAllByText("1.000").length).toBeGreaterThan(0); // el número de integrantes activos sigue visible
+    expect(screen.getByText(/Sin cupos: para incorporar a otra persona/)).toBeInTheDocument();
+    expect(screen.getAllByText("1.000").length).toBeGreaterThan(0); // la capacidad máxima sigue visible
   });
 
   it("el operador no ve la sección de cupos ni la consulta", async () => {

@@ -430,7 +430,7 @@ const WITH_ADMIN = { ...INSTITUTION_DASHBOARD, administrativo: ADMIN, saludAgreg
 describe('Panel de supervisión institucional (moderador y propietario)', () => {
   it('muestra los indicadores administrativos, la actividad por fecha con canceladas, estados, modos y la carga por operador, sin pacientes', async () => {
     instRoutes('MODERADOR', { [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     const kpis = within(await screen.findByRole('list', { name: 'Indicadores administrativos' }));
     expect(kpis.getByText('Pacientes activos').closest('li')).toHaveTextContent(/3.*4 registrados/);
     expect(kpis.getByText('Pacientes sin operador').closest('li')).toHaveTextContent('1');
@@ -465,7 +465,7 @@ describe('Panel de supervisión institucional (moderador y propietario)', () => 
           demo: withoutGroup('DEMO', 'SIN_DATOS', 'No hay mediciones DEMO completadas con estos filtros.') } }),
       [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }),
     });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     const kpis = within(await screen.findByRole('list', { name: 'Indicadores administrativos' }));
     expect(kpis.getByText('Mediciones en el período').closest('li')).toHaveTextContent('1'); // N = 1: se muestra
     expect(kpis.getByText('Canceladas o inválidas').closest('li')).toHaveTextContent(/1.*1 canceladas/);
@@ -487,14 +487,14 @@ describe('Panel de supervisión institucional (moderador y propietario)', () => 
         saludAgregada: { ...HEALTH, experimentales: withoutGroup('EXPERIMENTAL', 'SIN_DATOS', 'No hay mediciones experimentales completadas con estos filtros.'), demo: null } }),
       [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }),
     });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     expect(await screen.findByText(/No hay mediciones experimentales completadas con estos filtros/)).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Indicadores administrativos' })).getByText('Mediciones en el período').closest('li')).toHaveTextContent('25');
   });
 
   it('los filtros se envían al backend y por defecto incluyen DEMO', async () => {
     const { calls } = instRoutes('MODERADOR', { [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     await screen.findByRole('list', { name: 'Indicadores administrativos' });
     expect(new URL(calls.find((call) => call.key === `GET ${IBASE}/dashboard`).url).searchParams.get('origen')).toBe('TODOS');
     expect(screen.getByRole('heading', { name: 'Resultados de salud agregados' })).toBeInTheDocument();
@@ -512,7 +512,7 @@ describe('Panel de supervisión institucional (moderador y propietario)', () => 
 describe('Resultados de salud agregados (moderador y propietario)', () => {
   const open = (health, rol = 'MODERADOR') => {
     instRoutes(rol, { [`GET ${IBASE}/dashboard`]: jsonResponse(200, { ...WITH_ADMIN, saludAgregada: health }), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     return screen.findByRole('heading', { name: 'Resultados de salud agregados' });
   };
 
@@ -592,7 +592,7 @@ describe('Resultados de salud agregados (moderador y propietario)', () => {
 describe('Varias mediciones por paciente en el dashboard institucional', () => {
   it('distingue pacientes únicos de mediciones y muestra origen, pacientes con mediciones y alimentación', async () => {
     instRoutes('MODERADOR', { [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     const kpis = within(await screen.findByRole('list', { name: 'Indicadores administrativos' }));
     expect(kpis.getByText('Pacientes con mediciones').closest('li')).toHaveTextContent(/3.*pacientes distintos · 25 mediciones/); // 3 personas, 25 mediciones
     expect(kpis.getByText('Mediciones en el período').closest('li')).toHaveTextContent('25');
@@ -617,7 +617,7 @@ describe('Dashboard institucional general', () => {
         transferencias: { recibidas: 0, recibidasPendientes: 0, enviadas: 0, enviadasPendientes: 0 }, dispositivosDisponibles: 0, dispositivos: [], esPropio: true,
       }),
     });
-    renderAt(`/app/instituciones/${IID}`);
+    renderAt(`/app/instituciones/${IID}/supervision`);
     expect(await screen.findByRole('heading', { name: 'Mi dashboard de trabajo' })).toBeInTheDocument();
     expect(calls.some((call) => call.key === `GET ${IBASE}/dashboard`)).toBe(false);
   });

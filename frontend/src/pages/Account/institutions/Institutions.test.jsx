@@ -334,8 +334,8 @@ describe('Panel según el rol', () => {
     renderAt(`/app/instituciones/${ID}`);
     const nav = await screen.findByRole('navigation', { name: 'Navegación de la institución' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(tabs);
-    expect(await screen.findByRole('link', { name: 'Pacientes: 5 activos' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Operadores: 2 activos' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: /Pacientes activos/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Personal activo/ })).toHaveTextContent('3'); // 1 moderador + 2 operadores
   });
 
   it('el operador tiene un panel de trabajo propio: sin menú de administración, inventario, estadísticas generales ni accesos que no puede usar', async () => {

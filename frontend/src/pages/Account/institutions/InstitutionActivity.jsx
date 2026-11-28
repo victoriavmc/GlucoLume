@@ -29,7 +29,7 @@ function activityWhen(value) {
  * backend a partir de la auditoría; cada actividad enlaza a su pantalla cuando el rol puede abrirla. «Ver toda la actividad» lleva a la
  * página Actividad (no a Auditoría, que es la trazabilidad técnica y solo la consulta el propietario).
  */
-export function InstitutionActivity({ institution, full = false }) {
+export function InstitutionActivity({ institution, full = false, compact = false, link = null }) {
   const own = institution.rolInstitucion === 'OPERADOR'; // el operador ve solo su propia actividad (el backend la filtra por su usuario)
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -48,14 +48,18 @@ export function InstitutionActivity({ institution, full = false }) {
     <section className="panel" aria-labelledby="inst-actividad">
       <div className="panel-head">
         <div className="panel-title">
-          <span className="panel-icon is-lg" aria-hidden="true"><Activity size={26} /></span>
+          {!compact && <span className="panel-icon is-lg" aria-hidden="true"><Activity size={26} /></span>}
           <div>
             <h2 id="inst-actividad">{own ? (full ? 'Mi actividad' : 'Mi actividad reciente') : (full ? 'Actividad' : 'Actividad reciente')}</h2>
-            <p>{own ? 'Lo que hiciste y lo que te asignaron en la institución: tus mediciones, tus pacientes y tus transferencias.'
-              : full ? 'Lo último que pasó en la institución: resumen administrativo y operativo. El detalle técnico está en Auditoría.' : 'Lo último que pasó en la institución.'}</p>
+            {!compact && <p>{own ? 'Lo que hiciste y lo que te asignaron en la institución: tus mediciones, tus pacientes y tus transferencias.'
+              : full ? 'Lo último que pasó en la institución: resumen administrativo y operativo. El detalle técnico está en Auditoría.' : 'Lo último que pasó en la institución.'}</p>}
           </div>
         </div>
-        {!full && (
+        {link ? (
+          <Link to={link.to} className="summary-link">
+            {link.label} <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        ) : !full && (
           <Link to="actividad" className="summary-link">
             Ver toda la actividad <ArrowRight size={16} aria-hidden="true" />
           </Link>

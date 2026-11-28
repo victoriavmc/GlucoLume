@@ -134,20 +134,20 @@ describe('Eliminar mi cuenta', () => {
 
 describe('Pacientes pendientes de reasignación', () => {
   it('el panel del moderador muestra la cantidad, las bajas y el acceso para gestionar', async () => {
-    routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, OVERVIEW) });
+    routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, OVERVIEW), [`GET ${BASE}/transfers`]: jsonResponse(200, { items: [], total: 1, pagina: 1, tamanioPagina: 1 }) });
     renderAt(`/app/instituciones/${ID}`);
-    const section = within((await screen.findByRole('heading', { name: 'Pacientes pendientes de reasignación' })).closest('section'));
-    expect(section.getByText(/2 pacientes esperan un nuevo operador responsable/)).toBeInTheDocument();
-    expect(section.getByText(/1 transferencia pendiente/)).toBeInTheDocument();
-    expect(section.getByText('Laura Díaz')).toBeInTheDocument();
-    expect(section.getByRole('link', { name: 'Gestionar transferencia' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes/reasignaciones`);
+    const section = within((await screen.findByRole('heading', { name: 'Pendientes de gestión' })).closest('section'));
+    expect(await section.findByRole('link', { name: /Pacientes sin operador asignado/ })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes/reasignaciones`);
+    expect(section.getByRole('link', { name: /Pacientes sin operador asignado/ })).toHaveTextContent('2');
+    expect(section.getByRole('link', { name: /Transferencias pendientes/ })).toHaveTextContent('1');
   });
 
   it('sin pendientes el panel no muestra la sección', async () => {
-    routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, { pendientes: 0, operadoresDisponibles: 1, grupos: [] }) });
+    routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, { pendientes: 0, operadoresDisponibles: 1, grupos: [] }),
+      [`GET ${BASE}/transfers`]: jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 1 }) });
     renderAt(`/app/instituciones/${ID}`);
     await screen.findByRole('heading', { name: 'Prueba' });
-    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Pacientes pendientes de reasignación' })).not.toBeInTheDocument());
+    expect(await screen.findByText('Sin pendientes de gestión.')).toBeInTheDocument();
   });
 
   it('el moderador elige el operador, reasigna a varios pacientes juntos y ve el resultado', async () => {

@@ -3,13 +3,10 @@
 // estados visuales (disponible, próximo al límite desde el 80 %, completa) son solo informativos: el límite real lo aplica FastAPI al
 // incorporar. Lo ven propietario y moderador; el operador no.
 
-import { Gauge, TriangleAlert, UsersRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import * as institutionsApi from '../../../api/institutionsApi.js';
 import { Badge, toneFromClass } from '../../../components/Badge.jsx';
-import { Alert } from '../../../components/FormControls.jsx';
-import { Kpi, KpiGrid } from '../../../components/dashboard.jsx';
 import './Quota.css';
 
 export const QUOTA_STATES = {
@@ -47,51 +44,6 @@ export function QuotaBar({ quota }) {
       </div>
       <Badge tone={toneFromClass(state.tone)}>{state.label}</Badge>
     </div>
-  );
-}
-
-/** Sección «Cupos institucionales» del dashboard (propietario y moderador). */
-export function QuotaSection({ institution }) {
-  const { quota, failed } = useQuota(institution);
-  return (
-    <section className="panel quota-panel" aria-labelledby="inst-cupos">
-      <div className="panel-title">
-        <span className="panel-icon is-lg" aria-hidden="true"><Gauge size={26} /></span>
-        <div>
-          <h2 id="inst-cupos">Cupos institucionales</h2>
-          <p>Cuentas institucionales activas frente a la capacidad máxima de esta institución.</p>
-        </div>
-      </div>
-      {failed && <Alert>No pudimos cargar los cupos ahora.</Alert>}
-      {!quota && !failed && <p className="field-hint" role="status">Cargando cupos…</p>}
-      {quota && (
-        <>
-          <KpiGrid label="Cupos institucionales" compact>
-            <Kpi icon={Gauge} label="Capacidad máxima" value={number(quota.capacidadMaximaUsuarios)} />
-            <Kpi icon={UsersRound} label="Cuentas activas" value={number(quota.usuariosActivos)} />
-            <Kpi icon={UsersRound} tone="ok" label="Disponibles" value={number(quota.cuposDisponibles)} />
-            <Kpi icon={Gauge} tone={quota.estado === 'DISPONIBLE' ? undefined : 'warn'} label="Utilización" value={percent(quota.porcentajeUtilizacion)} />
-          </KpiGrid>
-          <QuotaBar quota={quota} />
-          {quota.estado === 'COMPLETA' && (
-            <Alert kind="info">
-              <TriangleAlert size={16} aria-hidden="true" /> La institución alcanzó su capacidad máxima de cuentas activas. Para incorporar a otra persona,
-              es necesario liberar un cupo o ampliar la capacidad. Las invitaciones pendientes no consumen cupo y se podrán aceptar cuando haya disponibilidad.
-            </Alert>
-          )}
-          {quota.estado === 'EXCEDIDA' && (
-            <Alert kind="info">
-              <TriangleAlert size={16} aria-hidden="true" /> La administración de GlucoLume redujo el límite de cuentas: hay {number(quota.excedente)}{' '}
-              {quota.excedente === 1 ? 'cuenta activa' : 'cuentas activas'} por encima. Todas las cuentas se conservan, pero no se pueden incorporar nuevas
-              personas hasta liberar cupos o que se amplíe el límite.
-            </Alert>
-          )}
-          {quota.estado === 'PROXIMO_AL_LIMITE' && (
-            <p className="field-hint">La institución está cerca de su capacidad: quedan {number(quota.cuposDisponibles)} cupos.</p>
-          )}
-        </>
-      )}
-    </section>
   );
 }
 
