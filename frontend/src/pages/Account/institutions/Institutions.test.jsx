@@ -327,12 +327,12 @@ const OPERATOR_PANEL = {
 
 describe('Panel según el rol', () => {
   it.each([
-    ['PROPIETARIO', ['Panel', 'Personal', 'Pacientes', 'Administración']],
-    ['MODERADOR', ['Panel', 'Personal', 'Pacientes', 'Administración']],
+    ['PROPIETARIO', ['Resumen', 'Personal', 'Pacientes', 'Supervisión']],
+    ['MODERADOR', ['Resumen', 'Personal', 'Pacientes', 'Supervisión']],
   ])('%s ve solo las secciones que su rol permite', async (rol, tabs) => {
     routes({ [`GET ${BASE}`]: jsonResponse(200, detail(rol)) });
     renderAt(`/app/instituciones/${ID}`);
-    const nav = await screen.findByRole('navigation', { name: 'Secciones de la institución' });
+    const nav = await screen.findByRole('navigation', { name: 'Navegación de la institución' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(tabs);
     expect(await screen.findByRole('link', { name: 'Pacientes: 5 activos' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Operadores: 2 activos' })).toBeInTheDocument();
@@ -342,15 +342,15 @@ describe('Panel según el rol', () => {
     routes({ [`GET ${BASE}`]: jsonResponse(200, detail('OPERADOR')), [`GET ${BASE}/operators/me/dashboard/graficos`]: jsonResponse(200, null), [`GET ${BASE}/operators/me/dashboard`]: jsonResponse(200, OPERATOR_PANEL),
       [`GET ${BASE}/activity`]: jsonResponse(200, { items: [] }) });
     renderAt(`/app/instituciones/${ID}`);
-    const nav = await screen.findByRole('navigation', { name: 'Secciones de la institución' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Panel', 'Pacientes']);
-    const quick = within(await screen.findByRole('region', { name: 'Accesos rápidos' }));
-    expect(quick.getAllByRole('link').map((link) => link.textContent.trim())).toEqual(['Administrar mis pacientes', 'Nueva medición']);
-    expect(quick.getByRole('link', { name: /Administrar mis pacientes/ })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes?mios=1`);
+    const nav = await screen.findByRole('navigation', { name: 'Navegación de la institución' });
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Resumen', 'Pacientes', 'Recursos', 'Nueva medición']);
+    expect(within(nav).getByRole('link', { name: 'Pacientes' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes?mios=1`);
+    expect(within(nav).getByRole('link', { name: 'Nueva medición' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes?mios=1&medir=1`);
+    expect(screen.queryByRole('region', { name: 'Accesos rápidos' })).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Mi dashboard de trabajo' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Mi actividad reciente' })).toBeInTheDocument();
     for (const forbidden of [/Administrar personal/, /Administrar matrices/, /Ver inventario/, /Administrar moderadores/, /Auditoría/,
-      /Administración institucional/, /Moderadores/, /Operadores/]) {
+      /Administración institucional/, /Moderadores/, /Operadores/, /Supervisión/, /Personal/]) {
       expect(screen.queryByRole('link', { name: forbidden })).not.toBeInTheDocument();
     }
     expect(screen.queryByRole('region', { name: 'Resumen de la institución' })).not.toBeInTheDocument();

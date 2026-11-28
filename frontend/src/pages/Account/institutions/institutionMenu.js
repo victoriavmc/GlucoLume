@@ -33,6 +33,39 @@ export function institutionSections(institution) {
   return sections;
 }
 
+/**
+ * Navegación horizontal del encabezado: seis secciones fijas. Cada una aparece si el rol tiene al menos una de sus funciones;
+ * las funciones concretas (pestañas dentro de la sección) las decide cada página con los mismos permisos de siempre.
+ * `to` es relativo a /app/instituciones/:id; `match` son los primeros segmentos de ruta que la marcan como activa.
+ */
+export function institutionTabs(institution) {
+  if (!institution) return [];
+  const operator = institution.rolInstitucion === 'OPERADOR';
+  const tabs = [{ key: 'resumen', label: 'Resumen', to: '', match: ['', 'panel'] }];
+  if (can(institution, 'GESTIONAR_MODERADORES') || can(institution, 'ADMINISTRAR_OPERADORES')) {
+    tabs.push({ key: 'personal', label: 'Personal', to: 'personal', match: ['personal'] });
+  }
+  if (can(institution, 'CONSULTAR_PACIENTES')) {
+    // El operador entra a «Mis pacientes», la vista de su trabajo diario (antes era un acceso rápido del panel).
+    tabs.push({ key: 'pacientes', label: 'Pacientes', to: operator ? 'pacientes?mios=1' : 'pacientes', match: ['pacientes'] });
+  }
+  // Supervisión: la actividad de la institución (propietario y moderador). El operador ve la suya en su panel.
+  if (can(institution, 'CONSULTAR_EQUIPO')) tabs.push({ key: 'supervision', label: 'Supervisión', to: 'actividad', match: ['actividad'] });
+  const resources = [];
+  if (can(institution, 'GESTIONAR_DISPOSITIVOS')) resources.push('dispositivos');
+  if (can(institution, 'GESTIONAR_MATRICES')) resources.push('matrices');
+  if (operator) resources.push('conectar-dispositivo');
+  if (resources.length) tabs.push({ key: 'recursos', label: 'Recursos', to: resources[0], match: ['dispositivos', 'matrices', 'conectar-dispositivo'] });
+  if (can(institution, 'CONSULTAR_AUDITORIA')) tabs.push({ key: 'auditoria', label: 'Auditoría', to: 'auditoria', match: ['auditoria'] });
+  return tabs;
+}
+
+/** Clave de la sección activa según la ruta (`pathname`) de la institución `idInstitucion`; undefined si no hay ninguna (p. ej. Configuración). */
+export function activeTabKey(tabs, pathname, idInstitucion) {
+  const [first = ''] = (pathname.split(`/${idInstitucion}`)[1] ?? '').split('/').filter(Boolean);
+  return tabs.find((tab) => tab.match.includes(first))?.key;
+}
+
 /** Institución abierta: la registra InstitutionLayout y la lee el sidebar para mostrar el submenú. */
 export const InstitutionNavContext = createContext({ current: null, setCurrent: () => {} });
 

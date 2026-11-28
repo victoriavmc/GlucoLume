@@ -42,3 +42,15 @@ export function PersonnelLayout() {
   return <Outlet context={{ ...context, personnelTabs }} />;
 }
 
+
+/** Recursos: Dispositivos, Matrices y Conectar dispositivo (cada una según el permiso o el rol). Va en las páginas de lista, como las pestañas de Pacientes. */
+export function ResourcesTabs() {
+  const { institution } = useOutletContext();
+  const base = `/app/instituciones/${institution.idInstitucion}`;
+  const tabs = [];
+  if (can(institution, 'GESTIONAR_DISPOSITIVOS')) tabs.push({ to: `${base}/dispositivos`, label: 'Dispositivos', end: false });
+  if (can(institution, 'GESTIONAR_MATRICES')) tabs.push({ to: `${base}/matrices`, label: 'Matrices', end: false });
+  if (institution.rolInstitucion === 'OPERADOR') tabs.push({ to: `${base}/conectar-dispositivo`, label: 'Conectar dispositivo', end: false });
+  // Con una sola función no hacen falta pestañas: la sección ya lleva a esa pantalla.
+  return tabs.length > 1 ? <SubTabs label="Secciones de recursos" tabs={tabs} /> : null;
+}

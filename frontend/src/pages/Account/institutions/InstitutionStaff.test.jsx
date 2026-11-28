@@ -333,14 +333,14 @@ describe("Moderadores (propietario)", () => {
 });
 
 describe("Separación de roles y de pacientes", () => {
-  it("los accesos rápidos del propietario llevan a personal, pacientes e inventario según sus permisos", async () => {
+  it("la navegación del propietario lleva a personal y pacientes; los recursos sin permiso no aparecen", async () => {
     routes("PROPIETARIO");
     renderAt(`/app/instituciones/${ID}`);
-    const quick = within(await screen.findByRole("region", { name: "Accesos rápidos" }));
-    expect(quick.getByRole("link", { name: /Administrar personal/ })).toHaveAttribute("href", `/app/instituciones/${ID}/personal`);
-    expect(quick.getByRole("link", { name: /Administrar paciente/ })).toHaveAttribute("href", `/app/instituciones/${ID}/pacientes`);
-    expect(quick.queryByRole("link", { name: /Administrar matrices glucosa/ })).not.toBeInTheDocument(); // sin permiso GESTIONAR_MATRICES
-    expect(quick.queryByRole("link", { name: /Agregar/ })).not.toBeInTheDocument();
+    const nav = within(await screen.findByRole("navigation", { name: "Navegación de la institución" }));
+    expect(nav.getByRole("link", { name: "Personal" })).toHaveAttribute("href", `/app/instituciones/${ID}/personal`);
+    expect(nav.getByRole("link", { name: "Pacientes" })).toHaveAttribute("href", `/app/instituciones/${ID}/pacientes`);
+    expect(nav.queryByRole("link", { name: "Recursos" })).not.toBeInTheDocument(); // sin permiso GESTIONAR_MATRICES ni GESTIONAR_DISPOSITIVOS
+    expect(nav.queryByRole("link", { name: "Nueva medición" })).not.toBeInTheDocument();
   });
 
   it("el propietario supervisa operadores pero no los incorpora", async () => {
@@ -372,7 +372,7 @@ describe("Separación de roles y de pacientes", () => {
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}`);
     await user.click(
-      await screen.findByRole("link", { name: /Administrar personal/ }),
+      within(await screen.findByRole("navigation", { name: "Navegación de la institución" })).getByRole("link", { name: "Personal" }),
     );
     await user.click(
       (await screen.findAllByRole("button", { name: /Agregar operador/ }))[0],

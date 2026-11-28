@@ -906,3 +906,142 @@ a.activity-link:focus-visible {
 .hl-summary dt { font-size: 13px; color: var(--ink-500); }
 .hl-summary dd { margin: 2px 0 0; font-size: 14.5px; font-weight: 600; }
 @media (max-width: 900px) { .hl-cards { grid-template-columns: minmax(0, 1fr); } .hl-cards > .hl-card:last-child:nth-child(odd) .hl-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Encabezado compacto y navegación institucional: Resumen, Personal, Pacientes, Supervisión, Recursos y Auditoría.
+   El rojo institucional (--red-600) marca la sección activa; sin sombras ni fondos extra. */
+.institution-head {
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 16px;
+  box-shadow: none;
+}
+
+.institution-head-main {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.institution-head .icon-button {
+  width: 40px;
+  height: 40px;
+}
+
+.institution-head .panel-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.institution-head h1 {
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(19px, 2vw, 23px);
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.institution-head-text {
+  min-width: 0;
+}
+
+.institution-head-text p.institution-chips {
+  margin: 4px 0 0;
+}
+
+.institution-config {
+  position: relative;
+  z-index: 1;
+  flex: 0 0 auto;
+  min-height: 40px;
+}
+
+.inst-nav {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.inst-nav-list {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+}
+
+.inst-nav-list li {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+}
+
+.inst-nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0 14px;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-700);
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.inst-nav-link:hover {
+  color: var(--red-700);
+}
+
+.inst-nav-link:focus-visible {
+  outline: 2px solid var(--red-600);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.inst-nav-link.is-active {
+  border-bottom-color: var(--red-600);
+  color: var(--red-600);
+}
+
+.inst-nav-action {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding-bottom: 6px;
+}
+
+@media (max-width: 720px) {
+  .inst-nav-link {
+    padding: 0 12px;
+  }
+}
+
+@media (max-width: 520px) {
+  .institution-config span {
+    display: none;
+  }
+
+  .institution-config {
+    width: 40px;
+    min-height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .inst-nav-action .btn {
+    min-height: 40px;
+  }
+}

@@ -2,7 +2,7 @@
 // el backend y muestra solo las secciones que el rol permite. Cualquier 403/404 en una operación vuelve a
 // cargar el detalle: si el rol cambió o la institución se eliminó, la interfaz no conserva permisos obsoletos.
 
-import { ArrowLeft, Building2, Crown, Tag } from 'lucide-react';
+import { ArrowLeft, Building2, Crown, Play, Settings2, Tag } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, Outlet, useLocation, useParams } from 'react-router-dom';
 
@@ -11,8 +11,9 @@ import { useAuth } from '../../../auth/AuthContext.jsx';
 import { friendlyError } from '../../../auth/errorMessages.js';
 import { Badge } from '../../../components/Badge.jsx';
 import { Alert } from '../../../components/FormControls.jsx';
-import { ROLE_LABELS, typeLabel } from './institutionFormat.js';
-import { SECTION_LABELS, useInstitutionNav } from './institutionMenu.js';
+import { InstitutionNav } from './InstitutionNav.jsx';
+import { ROLE_LABELS, can, typeLabel } from './institutionFormat.js';
+import { SECTION_LABELS, activeTabKey, institutionTabs, useInstitutionNav } from './institutionMenu.js';
 import './InstitutionPanel.css';
 
 const STATE_LABELS = { ACTIVA: 'Activa', INACTIVA: 'Inactiva', CERRADA: 'Cerrada' };
@@ -103,7 +104,10 @@ export default function InstitutionLayout() {
   }
 
   const crumbs = breadcrumbs(location.pathname, idInstitucion);
+  const tabs = institutionTabs(institution);
   const onPanel = /^\/app\/instituciones\/[^/]+(\/panel)?\/?$/.test(location.pathname);
+  // «Nueva medición» se ofrece desde el panel y la lista de pacientes (donde se elige a quién medir), no dentro de la ficha de un paciente.
+  const onMeasureEntry = /^\/app\/instituciones\/[^/]+(\/panel|\/pacientes)?\/?$/.test(location.pathname);
 
   return (
     <div className="page institution-page">
@@ -119,21 +123,41 @@ export default function InstitutionLayout() {
         </ol>
       </nav>
       <header className="institution-head">
-        {/* Dentro de una sección vuelve al panel de la institución (no la deja); solo desde el panel vuelve a la lista de instituciones. */}
-        <Link to={onPanel ? '/app/instituciones' : `/app/instituciones/${idInstitucion}`} className="icon-button"
-          aria-label={onPanel ? 'Volver a instituciones' : 'Volver al panel'}>
-          <ArrowLeft size={18} aria-hidden="true" />
-        </Link>
-        <span className="panel-icon is-lg" aria-hidden="true"><Building2 size={28} /></span>
-        <div className="institution-head-text">
-          <h1 title={institution.nombre}>{institution.nombre}</h1>
-          <p className="institution-chips">
-            <Badge tone="neutral" size="sm" icon={Tag}>{typeLabel(institution.tipoInstitucion)}</Badge>
-            <Badge tone="brand" size="sm" icon={Crown}>{ROLE_LABELS[institution.rolInstitucion]}</Badge>
-            <Badge tone={institution.estado === 'ACTIVA' ? 'success' : 'warning'} size="sm" dot>{STATE_LABELS[institution.estado] ?? institution.estado}</Badge>
-          </p>
+        <div className="institution-head-main">
+          {/* Dentro de una sección vuelve al panel de la institución (no la deja); solo desde el panel vuelve a la lista de instituciones. */}
+          <Link to={onPanel ? '/app/instituciones' : `/app/instituciones/${idInstitucion}`} className="icon-button"
+            aria-label={onPanel ? 'Volver a instituciones' : 'Volver al panel'}>
+            <ArrowLeft size={18} aria-hidden="true" />
+          </Link>
+          <span className="panel-icon" aria-hidden="true"><Building2 size={22} /></span>
+          <div className="institution-head-text">
+            <h1 title={institution.nombre}>{institution.nombre}</h1>
+            <p className="institution-chips">
+              <Badge tone="neutral" size="sm" icon={Tag}>{typeLabel(institution.tipoInstitucion)}</Badge>
+              <Badge tone="brand" size="sm" icon={Crown}>{ROLE_LABELS[institution.rolInstitucion]}</Badge>
+              <Badge tone={institution.estado === 'ACTIVA' ? 'success' : 'warning'} size="sm" dot>{STATE_LABELS[institution.estado] ?? institution.estado}</Badge>
+            </p>
+          </div>
         </div>
+        {/* Configuración institucional (datos y ajustes): la muestra solo quien puede verla (la misma guardia que la sección). */}
+        {can(institution, 'CONSULTAR_EQUIPO') && (
+          <Link to={`/app/instituciones/${idInstitucion}/administracion/datos`} className="btn btn-outline institution-config"
+            aria-label="Configuración institucional" title="Configuración institucional">
+            <Settings2 size={18} aria-hidden="true" /> <span>Configuración</span>
+          </Link>
+        )}
       </header>
+      <InstitutionNav
+        base={`/app/instituciones/${idInstitucion}`}
+        tabs={tabs}
+        activeKey={activeTabKey(tabs, location.pathname, idInstitucion)}
+        action={institution.rolInstitucion === 'OPERADOR' && can(institution, 'GESTIONAR_PACIENTES') && onMeasureEntry ? (
+          <Link to={`/app/instituciones/${idInstitucion}/pacientes?mios=1&medir=1`} className="btn btn-primary">
+            <Play size={16} aria-hidden="true" />
+            Nueva medición
+          </Link>
+        ) : null}
+      />
 
       {location.state?.notice && <Alert kind="success">{location.state.notice}</Alert>}
 

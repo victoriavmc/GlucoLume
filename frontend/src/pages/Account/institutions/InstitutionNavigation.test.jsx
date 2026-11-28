@@ -96,3 +96,40 @@ describe('Lista de instituciones', () => {
     expect(screen.getAllByRole('button', { name: /Crear otra institución/ })).toHaveLength(1); // ya no está al final de la página
   });
 });
+
+describe('Encabezado y navegación institucional', () => {
+  it('marca con aria-current la sección de la ruta actual, también con la URL directa', async () => {
+    open('/personal/moderadores');
+    const nav = within(await screen.findByRole('navigation', { name: 'Navegación de la institución' }));
+    expect(nav.getByRole('link', { name: 'Personal' })).toHaveAttribute('aria-current', 'page');
+    expect(nav.getByRole('link', { name: 'Resumen' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('el resumen marca «Resumen» como activo', async () => {
+    open('');
+    const nav = within(await screen.findByRole('navigation', { name: 'Navegación de la institución' }));
+    expect(nav.getByRole('link', { name: 'Resumen' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('la configuración institucional está en el encabezado, y no la ve quien no puede ver el equipo', async () => {
+    open('');
+    expect(await screen.findByRole('link', { name: 'Configuración institucional' })).toHaveAttribute('href', `${PANEL}/administracion/datos`);
+  });
+
+  it('el operador no ve la configuración institucional ni Auditoría, pero sí su acción de medición', async () => {
+    const operator = { ...institution, rolInstitucion: 'OPERADOR', permisos: ['CONSULTAR_PACIENTES', 'GESTIONAR_PACIENTES'] };
+    mockApi({ 'GET /auth/me': jsonResponse(200, INSTITUTIONAL), [`GET /institutions/${ID}`]: jsonResponse(200, operator) });
+    renderAt(PANEL);
+    const nav = within(await screen.findByRole('navigation', { name: 'Navegación de la institución' }));
+    expect(nav.getByRole('link', { name: 'Nueva medición' })).toHaveAttribute('href', `${PANEL}/pacientes?mios=1&medir=1`);
+    expect(nav.queryByRole('link', { name: 'Auditoría' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Configuración institucional' })).not.toBeInTheDocument();
+  });
+
+  it('dentro de Recursos aparecen las pestañas de dispositivos y matrices según el permiso', async () => {
+    open('/dispositivos');
+    const tabs = within(await screen.findByRole('navigation', { name: 'Secciones de recursos' }));
+    expect(tabs.getByRole('link', { name: 'Dispositivos' })).toHaveAttribute('href', `${PANEL}/dispositivos`);
+    expect(tabs.getByRole('link', { name: 'Matrices' })).toHaveAttribute('href', `${PANEL}/matrices`);
+  });
+});

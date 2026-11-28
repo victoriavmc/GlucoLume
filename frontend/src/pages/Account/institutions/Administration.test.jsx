@@ -180,14 +180,13 @@ describe('Panel institucional: administración, accesos y resumen', () => {
     renderAt(`/app/instituciones/${ID}`);
   };
 
-  it('el propietario ve la administración institucional con sus accesos y el resumen en el orden del diseño', async () => {
+  it('el propietario ve la navegación de la institución, la configuración en el encabezado y el resumen (sin bloque de administración)', async () => {
     openPanel('PROPIETARIO');
-    const admin = within((await screen.findByRole('heading', { name: 'Administración institucional' })).closest('section'));
-    expect(admin.getByRole('link', { name: /Datos institucionales/ })).toHaveAttribute('href', `/app/instituciones/${ID}/administracion/datos`);
-    expect(admin.getByRole('link', { name: /Moderadores/ })).toHaveAttribute('href', `/app/instituciones/${ID}/personal/moderadores`);
-    expect(admin.getByRole('link', { name: /Operadores/ })).toHaveAttribute('href', `/app/instituciones/${ID}/personal/operadores`);
-    expect(admin.getByRole('link', { name: /Auditoría/ })).toHaveAttribute('href', `/app/instituciones/${ID}/auditoria`);
-    expect(admin.getByText(/Última actualización/)).toBeInTheDocument();
+    const nav = within(await screen.findByRole('navigation', { name: 'Navegación de la institución' }));
+    expect(nav.getAllByRole('link').map((link) => link.textContent)).toEqual(['Resumen', 'Personal', 'Pacientes', 'Supervisión', 'Auditoría']);
+    expect(screen.getByRole('link', { name: 'Configuración institucional' })).toHaveAttribute('href', `/app/instituciones/${ID}/administracion/datos`);
+    expect(screen.queryByRole('heading', { name: 'Administración institucional' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Accesos rápidos' })).not.toBeInTheDocument();
     const summary = within(screen.getByRole('region', { name: 'Resumen de la institución' }));
     const labels = summary.getAllByText(/^(Pacientes|Moderadores|Operadores|Dispositivos)$/).map((e) => e.textContent);
     expect(labels).toEqual(['Pacientes', 'Operadores', 'Moderadores']); // Dispositivos llega con la consulta de dispositivos
@@ -195,13 +194,11 @@ describe('Panel institucional: administración, accesos y resumen', () => {
     expect(screen.queryByText('Tu rol')).not.toBeInTheDocument(); // el rol y el estado ya están en el encabezado
   });
 
-  it('el moderador ve solo los accesos que le corresponden: datos y operadores, sin moderadores ni auditoría', async () => {
+  it('el moderador ve la configuración y las secciones que le corresponden: sin auditoría', async () => {
     openPanel('MODERADOR');
-    const admin = within((await screen.findByRole('heading', { name: 'Administración institucional' })).closest('section'));
-    expect(admin.getByRole('link', { name: /Datos institucionales/ })).toBeInTheDocument();
-    expect(admin.getByRole('link', { name: /Operadores/ })).toBeInTheDocument();
-    expect(admin.queryByRole('link', { name: /Moderadores/ })).not.toBeInTheDocument();
-    expect(admin.queryByRole('link', { name: /Auditoría/ })).not.toBeInTheDocument();
+    const nav = within(await screen.findByRole('navigation', { name: 'Navegación de la institución' }));
+    expect(nav.queryByRole('link', { name: 'Auditoría' })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Configuración institucional' })).toHaveAttribute('href', `/app/instituciones/${ID}/administracion/datos`);
     expect(screen.queryByRole('link', { name: /Moderadores: / })).not.toBeInTheDocument();
   });
 });

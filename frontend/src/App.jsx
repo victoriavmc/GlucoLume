@@ -48,6 +48,7 @@ const loadInstitutionDataPage = () => import('./pages/Account/institutions/Insti
 const InstitutionDataPage = lazyNamed(loadInstitutionDataPage, 'InstitutionDataPage');
 const loadInstitutionSubnav = () => import('./pages/Account/institutions/InstitutionSubnav.jsx');
 const PatientsTabs = lazyNamed(loadInstitutionSubnav, 'PatientsTabs');
+const ResourcesTabs = lazyNamed(loadInstitutionSubnav, 'ResourcesTabs');
 const PersonnelLayout = lazyNamed(loadInstitutionSubnav, 'PersonnelLayout');
 const loadInstitutionDashboards = () => import('./pages/Account/institutions/dashboard/InstitutionDashboards.jsx');
 const OperatorDashboardPage = lazyNamed(loadInstitutionDashboards, 'OperatorDashboardPage');
@@ -329,10 +330,10 @@ export function AppRoutes() {
             <Route path="pacientes/reasignaciones" element={<SectionGuard permission="CONSULTAR_EQUIPO"><PatientsTabs /><ReassignmentsPage /></SectionGuard>} />
             <Route path="pacientes/transferencias" element={<><PatientsTabs /><TransfersPage /></>} />
             <Route path="pacientes/transferencias/:idTransferencia" element={<><PatientsTabs /><TransferDetailPage /></>} />
-            <Route path="conectar-dispositivo" element={<InstitutionConnectDevicePage />} />
-            <Route path="dispositivos" element={<SectionGuard permission="GESTIONAR_DISPOSITIVOS"><InstitutionDevicesPage /></SectionGuard>} />
+            <Route path="conectar-dispositivo" element={<><ResourcesTabs /><InstitutionConnectDevicePage /></>} />
+            <Route path="dispositivos" element={<SectionGuard permission="GESTIONAR_DISPOSITIVOS"><ResourcesTabs /><InstitutionDevicesPage /></SectionGuard>} />
             <Route path="dispositivos/:idDispositivo" element={<SectionGuard permission="GESTIONAR_DISPOSITIVOS"><InstitutionDeviceDetailPage /></SectionGuard>} />
-            <Route path="matrices" element={<InstitutionMatricesPage />} />
+            <Route path="matrices" element={<><ResourcesTabs /><InstitutionMatricesPage /></>} />
             <Route path="matrices/:idMatriz" element={<InstitutionMatrixDetailPage />} />
           </Route>
           <Route path="*" element={<Navigate to="inicio" replace />} />
