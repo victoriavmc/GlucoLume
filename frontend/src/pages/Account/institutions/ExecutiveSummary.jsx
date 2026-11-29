@@ -54,12 +54,12 @@ export function ExecutiveIndicators({ institution }) {
   const operators = institution.cantidadOperadores;
   return (
     <section className="exec-kpis" aria-label="Indicadores principales">
+      <Indicator icon={UsersRound} label="Personal activo" value={number(moderators + operators)}
+        note={`${plural(moderators, 'moderador', 'moderadores')} · ${plural(operators, 'operador', 'operadores')}`} to={`${base}/personal`} />
       {can(institution, 'CONSULTAR_PACIENTES') && (
         <Indicator icon={HeartPulse} label="Pacientes activos" value={number(institution.cantidadPacientes)}
           note={figures.patientsTotal === null ? null : `${number(figures.patientsTotal)} registrados en total`} to={`${base}/pacientes`} />
       )}
-      <Indicator icon={UsersRound} label="Personal activo" value={number(moderators + operators)}
-        note={`${plural(moderators, 'moderador', 'moderadores')} · ${plural(operators, 'operador', 'operadores')}`} to={`${base}/personal`} />
       {can(institution, 'CONSULTAR_DISPOSITIVOS') && (
         <Indicator icon={Cpu} label="Dispositivos registrados" value={figures.devices === null ? '—' : number(figures.devices)}
           to={`${base}/dispositivos`} />
