@@ -80,9 +80,10 @@ function Summary({ summary, failed, global, institutional = false }) {
           <Kpi icon={ShieldCheck} label="Controles activados" value={summary.confirmados} />
         </KpiGrid>
       )}
-      {(summary.porModulo.length > 0 || (global && summary.porInstitucion.length > 0)) && (
+      {((!institutional && summary.porModulo.length > 0) || (global && summary.porInstitucion.length > 0)) && (
         <div className="audit-distribution">
-          {summary.porModulo.length > 0 && (
+          {/* En la auditoría de una institución casi todo es del módulo «Instituciones»: la distribución por módulo no aporta. */}
+          {!institutional && summary.porModulo.length > 0 && (
             <div className="audit-distribution-block">
               <h3>Actividad por módulo</h3>
               <BarList label="Actividad por módulo"
