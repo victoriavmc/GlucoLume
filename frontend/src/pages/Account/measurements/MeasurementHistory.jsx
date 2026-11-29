@@ -251,11 +251,11 @@ export function MeasurementHistory({ loadPage, loadEvolution, detailPath, handle
                 </label>
                 <div className="history-export-actions">
                   <SelectField label="Formato" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)} options={EXPORT_FORMATS} />
-                  <button type="button" className="btn btn-outline" disabled={selected.size === 0 || exporting}
+                  <button type="button" className="btn btn-primary" disabled={selected.size === 0 || exporting}
                     onClick={() => handleExport({ alcance: 'SELECCION', idsMedicion: [...selected] })}>
                     <Download size={18} aria-hidden="true" /> Exportar seleccionadas{selected.size > 0 ? ` (${selected.size})` : ''}
                   </button>
-                  <button type="button" className="btn btn-outline" disabled={exporting}
+                  <button type="button" className="btn btn-primary" disabled={exporting}
                     onClick={() => handleExport({ alcance: 'TODOS', ...filledFilters(filters) })}>
                     <Download size={18} aria-hidden="true" /> Exportar todas{filtered ? ' las filtradas' : ''} ({page.total})
                   </button>

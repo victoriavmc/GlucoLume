@@ -181,7 +181,7 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
   return (
     <div className="export-toolbar">
       <SelectField label="Formato" value={format} onChange={(event) => setFormat(event.target.value)} options={EXPORT_FORMATS} />
-      <button type="button" className="btn btn-outline" disabled={exporting} onClick={download} aria-label="Exportar esta medición">
+      <button type="button" className="btn btn-primary" disabled={exporting} onClick={download} aria-label="Exportar esta medición">
         {exporting && <span className="spinner" aria-hidden="true" />} <Download size={16} aria-hidden="true" /> Exportar medición
       </button>
       {error && <Alert>{error}</Alert>}
