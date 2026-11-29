@@ -38,6 +38,20 @@ describe('Ayuda: guía separada por tipo de cuenta', () => {
     expect(screen.queryByRole('region', { name: 'Tabla: Roles y secciones' })).toBeNull();
   });
 
+  it('la pestaña Dispositivo muestra la guía del equipo, sin QR y con contacto por correo', async () => {
+    mockRoutes(ACCOUNT);
+    const user = userEvent.setup();
+    renderAt('/app/ayuda');
+
+    await user.click(await screen.findByRole('tab', { name: 'Dispositivo' }));
+
+    expect(screen.getByRole('tab', { name: 'Dispositivo' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Problemas de lectura' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ir a Contacto →' })).toHaveAttribute('href', '/#contacto');
+    expect(screen.getByRole('link', { name: 'glucolume@gmail.com' })).toHaveAttribute('href', 'mailto:glucolume@gmail.com');
+    expect(screen.queryByText(/Guardar tus mediciones/)).toBeNull();
+  });
+
   it('al pasar a Institucional muestra la tabla de roles por sección', async () => {
     mockRoutes(ACCOUNT);
     const user = userEvent.setup();

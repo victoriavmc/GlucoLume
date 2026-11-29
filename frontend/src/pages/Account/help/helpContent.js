@@ -624,3 +624,69 @@ export const AYUDA_INSTITUCIONAL = [
     },
   },
 ];
+
+// --- Dispositivo GlucoLume ------------------------------------------------------------------------------------------------
+// Guía del equipo físico (manual de usuario impreso), para cualquier tipo de cuenta. Sin código QR.
+
+export const AYUDA_DISPOSITIVO = [
+  {
+    id: 'que-es',
+    titulo: 'Qué es GlucoLume',
+    intro: 'Es un dispositivo experimental que estima valores relacionados con la glucosa de forma no invasiva, mediante señales ópticas (PPG).',
+  },
+  {
+    id: 'contenido',
+    titulo: 'Contenido del equipo',
+    detalles: [
+      { titulo: 'Dispositivo GlucoLume', texto: 'Con sensor y pantalla.' },
+      { titulo: 'Adaptador de alimentación', texto: 'De 220 V.' },
+      { titulo: 'Cable USB', texto: 'Para conexión a PC.' },
+      { titulo: 'Manual de usuario', texto: 'Este folleto.' },
+    ],
+  },
+  {
+    id: 'conexion',
+    titulo: 'Conexión del dispositivo',
+    intro: 'Podés utilizar una sola opción de alimentación.',
+    pasos: [
+      { texto: 'A la corriente (220 V): conectá el adaptador de alimentación a la toma.' },
+      { texto: 'Por USB (a una PC): conectá el cable USB a la computadora.' },
+    ],
+    casos: [
+      { titulo: 'Importante', texto: 'No uses las dos opciones al mismo tiempo (corriente y USB), ya que puede dañar el equipo.' },
+    ],
+  },
+  {
+    id: 'medir',
+    titulo: 'Cómo realizar una medición',
+    pasos: [
+      { texto: 'Conectá el dispositivo (por corriente o USB).' },
+      { texto: 'Colocá un dedo limpio y seco en el sensor (puede ser el dedo índice o el pulgar).' },
+      { texto: 'Hacé una leve presión y evitá mover el dedo durante la medición.' },
+      { texto: 'Esperá entre 30 y 120 segundos para ver el resultado.' },
+      { texto: 'Leé el valor mostrado en la pantalla.' },
+    ],
+  },
+  {
+    id: 'problemas-lectura',
+    titulo: 'Problemas de lectura',
+    intro: 'Si la lectura no sale bien, probá estos pasos en orden.',
+    pasos: [
+      { texto: 'Retirá el dedo y volvé a colocarlo correctamente.' },
+      { texto: 'Desconectá el dispositivo y volvé a conectarlo.' },
+    ],
+    contacto: {
+      texto: 'Si el problema persiste, comunicate con nuestro soporte:',
+    },
+  },
+  {
+    id: 'consideraciones',
+    titulo: 'Consideraciones',
+    casos: [
+      { titulo: 'Uso', texto: 'Orientativo y experimental.' },
+      { titulo: 'Consulta médica', texto: 'No reemplaza la consulta médica ni el diagnóstico profesional.' },
+      { titulo: 'Glucosa en sangre', texto: 'Los valores pueden variar y no son una medición de glucosa en sangre.' },
+      { titulo: 'Dudas sobre tu salud', texto: 'Consultá con un profesional de la salud.' },
+    ],
+  },
+];

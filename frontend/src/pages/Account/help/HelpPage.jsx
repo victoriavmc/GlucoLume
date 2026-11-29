@@ -1,7 +1,7 @@
 // /app/ayuda: guía de uso separada por tipo de cuenta (cliente e institucional). Abre en la pestaña de la cuenta vigente.
 // Los textos viven en helpContent.js; aquí solo se muestran.
 
-import { Building2, UserRound } from 'lucide-react';
+import { Building2, Cpu, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -11,7 +11,7 @@ import { PageHeader } from '../../../components/PageHeader.jsx';
 import { SiteFooter } from '../../../components/SiteFooter.jsx';
 import { SkipLink } from '../../../components/SkipLink.jsx';
 import { TabPanel, Tabs } from '../../../components/Tabs.jsx';
-import { AYUDA_AVISO, AYUDA_CLIENTE, AYUDA_INSTITUCIONAL } from './helpContent.js';
+import { AYUDA_AVISO, AYUDA_CLIENTE, AYUDA_DISPOSITIVO, AYUDA_INSTITUCIONAL } from './helpContent.js';
 import { PasoBoton, PasoImagen, menuDe } from './GuiaVisual.jsx';
 import './Help.css';
 
@@ -19,6 +19,7 @@ const TAB_BASE = 'ayuda-tipo';
 const PESTANAS = [
   { key: 'CLIENTE', label: 'Cliente', icon: UserRound, temas: AYUDA_CLIENTE, descripcion: 'Para cuentas individuales: medir, ver tus mediciones, el grupo familiar y tu seguridad.' },
   { key: 'INSTITUCIONAL', label: 'Institucional', icon: Building2, temas: AYUDA_INSTITUCIONAL, descripcion: 'Para cuentas de instituciones: equipo, pacientes, dispositivos y auditoría según tu rol.' },
+  { key: 'DISPOSITIVO', label: 'Dispositivo', icon: Cpu, temas: AYUDA_DISPOSITIVO, descripcion: 'Para el equipo GlucoLume: cómo conectarlo, cómo medir y qué hacer si la lectura falla.' },
 ];
 
 function Tema({ prefijo, tipo, tema }) {
@@ -61,6 +62,15 @@ function Tema({ prefijo, tipo, tema }) {
             })}
           </ol>
         </>
+      )}
+
+      {tema.contacto && (
+        <div className="help-contacto">
+          <p>{tema.contacto.texto}</p>
+          <p>
+            <Link to="/#contacto" className="help-go">Ir a Contacto →</Link> o escribí a <a href="mailto:glucolume@gmail.com">glucolume@gmail.com</a>
+          </p>
+        </div>
       )}
 
       {tema.detalles && (
@@ -127,7 +137,7 @@ export function HelpPage() {
 
   return (
     <div className="page help-page">
-      <PageHeader title="Ayuda" description={`${AYUDA_AVISO} Elegí la guía de tu tipo de cuenta.`} />
+      <PageHeader title="Ayuda" description={`${AYUDA_AVISO} Elegí la guía que necesitás.`} />
 
       <Tabs label="Tipo de cuenta" idBase={TAB_BASE} variant="pill" value={pestana.key} onChange={setEleccion}
         items={PESTANAS.map(({ key, label, icon }) => ({ key, label, icon }))} />

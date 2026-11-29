@@ -304,3 +304,9 @@
   font-size: 13px;
   color: var(--ink-500);
 }
+
+.help-contacto {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
