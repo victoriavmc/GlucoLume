@@ -121,6 +121,7 @@ class PersonnelProfile(PersonnelItem):
     fechaVencimientoInvitacion: datetime | None = None
     fechaCuentaCreada: datetime | None = None  # alta de la cuenta de GlucoLume de la persona (no es la incorporación)
     fechaUltimaModificacion: datetime | None = None  # última modificación administrativa de sus datos en la institución
+    ultimaModificacionPor: str | None = None  # quién realizó esa modificación (nombre de la cuenta, o None si no consta)
     periodosAnteriores: list[PersonnelPeriod] = []
     acciones: PersonnelActions = PersonnelActions()
     historial: list[PersonnelEvent] = []

@@ -20,3 +20,13 @@ def test_un_moderador_no_edita_los_datos_del_propietario(db, mails, team):
     own = relationOf(db, team, team.owner)
     with pytest.raises(AuthError):
         institutions.updateMemberAdmin(db, team.moderator, team.id, "PROPIETARIO", own.idInstitucionUsuario, {"legajoInstitucional": "9"})
+
+
+def test_la_ultima_modificacion_dice_quien_la_hizo(db, mails, team):
+    from app.services import personnel
+
+    own = relationOf(db, team, team.owner)
+    institutions.updateMemberAdmin(db, team.owner, team.id, "PROPIETARIO", own.idInstitucionUsuario, {"legajoInstitucional": "77"})
+    profile = personnel.getProfile(db, team.owner, team.id, own.idInstitucionUsuario)
+    assert profile.fechaUltimaModificacion is not None
+    assert profile.ultimaModificacionPor == "Victoria Cortés"

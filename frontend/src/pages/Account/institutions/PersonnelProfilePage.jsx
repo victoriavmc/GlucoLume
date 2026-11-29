@@ -291,7 +291,9 @@ export function PersonnelProfilePage() {
             <Row label="Cuenta de GlucoLume creada" value={when(profile.fechaCuentaCreada)} empty="No disponible" />
             <Row label="Aceptación e incorporación" value={when(profile.fechaIncorporacion)} empty={pending ? 'Todavía no ocurrió' : 'No disponible'} />
             {pending && <Row label="La invitación vence" value={when(profile.fechaVencimientoInvitacion)} empty="No disponible" />}
-            <Row label="Última modificación administrativa" value={when(profile.fechaUltimaModificacion)} empty="Todavía no se modificó" />
+            <Row label="Última modificación administrativa"
+              value={profile.fechaUltimaModificacion ? `${when(profile.fechaUltimaModificacion)}${profile.ultimaModificacionPor ? ` · por ${profile.ultimaModificacionPor}` : ''}` : null}
+              empty="Todavía no se modificó" />
             {ended && <Row label="Fecha de baja" value={when(profile.fechaBaja)} empty="No disponible" />}
           </dl>
         </Card>

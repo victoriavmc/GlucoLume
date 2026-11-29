@@ -287,7 +287,8 @@ def getProfile(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucion
             inviters[relation.idUsuarioInvitado] = personName(relation, inviter) or _fullName(relation, inviter)
     base = _item(rep, user, relations, now)
     history = _timeline(db, idInstitucion, relations, inviters)
-    modifications = [e.fechaHora for e in history if e.tipo == "DATOS_LABORALES"]
+    lastChange = max((e for e in history if e.tipo == "DATOS_LABORALES"), key=lambda e: e.fechaHora, default=None)
+    modifications = [lastChange.fechaHora] if lastChange else []
     pending = rep.estadoRelacion == institutions.RELACION_PENDIENTE
     role = rep.rolInstitucion
     manage = institutions.REVOKE_PERMISSION.get(role)
@@ -317,6 +318,7 @@ def getProfile(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucion
         fechaVencimientoInvitacion=institutions._invitationExpiry(rep) if pending else None,
         fechaCuentaCreada=user.fechaCreacion if user.estado != "ELIMINADO" else None,
         fechaUltimaModificacion=max(modifications) if modifications else None,
+        ultimaModificacionPor=lastChange.realizadoPor if lastChange else None,
         periodosAnteriores=others, acciones=actions, historial=history,
     )
 
