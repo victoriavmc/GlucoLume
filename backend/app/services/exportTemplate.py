@@ -25,7 +25,7 @@ from reportlab.lib.units import mm
 from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas as pdfcanvas
 from reportlab.platypus import (
-    BaseDocTemplate, Frame, HRFlowable, Image, NextPageTemplate, PageTemplate, Paragraph, Spacer, Table, TableStyle,
+    BaseDocTemplate, CondPageBreak, Frame, HRFlowable, Image, NextPageTemplate, PageTemplate, Paragraph, Spacer, Table, TableStyle,
 )
 
 from app.services import brandAssets as brand
@@ -42,6 +42,7 @@ FRACCION_BANNER = 0.8  # el banner ocupa este ancho del área útil, centrado y 
 SLOGAN_PIE = f"GlucoLume · {brand.SLOGAN}"
 TEXTO_SIN_ESPACIOS_LARGO = 20  # desde acá, un texto sin espacios (un correo o un enlace) se corta dentro de la celda
 ESPACIO_TARJETAS = 8
+TITULO_Y_PRIMERA_FILA = 80  # pt: título de tabla, encabezado y una fila (con su margen) que deben caber juntos en la hoja
 
 TINTA_HEX = "1F1F23"
 SUAVE_HEX = "6B6B70"
@@ -72,7 +73,7 @@ def estilos() -> dict[str, ParagraphStyle]:
                                  spaceAfter=2),
         "subtitulo": ParagraphStyle("subtitulo", parent=base, fontName="Helvetica", fontSize=8.5, leading=11, textColor=suave),
         "seccion": ParagraphStyle("seccion", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=rojo,
-                                  spaceBefore=6, spaceAfter=4, keepWithNext=1),  # el título de una tabla nunca queda solo al pie
+                                  spaceBefore=6, spaceAfter=4),
         "etiqueta": ParagraphStyle("etiqueta", parent=base, fontName="Helvetica", fontSize=7.4, leading=9, textColor=suave),
         "tarjetaNumero": ParagraphStyle("tarjetaNumero", parent=base, fontName="Helvetica-Bold", fontSize=18, leading=21,
                                         textColor=rojo),
@@ -317,7 +318,9 @@ def bloqueTabla(titulo: str, encabezados: tuple[str, ...], filas: list[list[str]
     Un valor vacío se muestra con un guion."""
     estilos_ = estilos()
     cantidad = plural(len(filas), "registro", "registros")
-    bloques = [seccion(f"{titulo} · {cantidad}", estilos_)]
+    # Si no entran el título, el encabezado de la tabla y una fila, el bloque empieza en la página siguiente (y no antes). Así el título nunca
+    # queda solo, y una tabla larga sigue partiéndose por filas con su encabezado repetido.
+    bloques = [CondPageBreak(TITULO_Y_PRIMERA_FILA), seccion(f"{titulo} · {cantidad}", estilos_)]
     if not filas:
         bloques.append(Paragraph("Sin registros para exportar.", estilos_["aviso"]))
     else:

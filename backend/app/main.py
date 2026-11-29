@@ -99,7 +99,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type", sessionCookie.CSRF_HEADER, sessionCookie.REMEMBER_HEADER,
                    sessionCookie.BACKGROUND_HEADER],
     # El frontend lee Retry-After para informar cuándo termina un bloqueo temporal.
-    expose_headers=["Retry-After", "X-Request-ID"],
+    expose_headers=["Retry-After", "X-Request-ID", "Content-Disposition"],
     allow_credentials=True,
     max_age=600,
 )
