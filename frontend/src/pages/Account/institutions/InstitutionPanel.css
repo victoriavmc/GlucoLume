@@ -978,14 +978,9 @@ a.activity-link:focus-visible {
   padding: 0;
   overflow-x: auto;
   list-style: none;
-  /* Sin barra visible: el desplazamiento sigue por gesto, rueda horizontal y teclado; en escritorio la fila entra completa. */
-  scrollbar-width: none;
+  scrollbar-width: thin;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
-}
-
-.inst-nav-list::-webkit-scrollbar {
-  display: none;
 }
 
 .inst-nav-list li {
@@ -1230,74 +1225,65 @@ a.activity-link:focus-visible {
   margin: 10px 0 0;
 }
 
-/* Recursos: hub con dos tarjetas (dispositivos y matrices), mismo estilo que el resumen ejecutivo. */
-.resource-grid {
+/* Supervisión: tres subsecciones (actividad operativa, análisis y resultados). Hasta cuatro indicadores por fila y gráficos en
+   una o dos columnas. Los estados vacíos son compactos: no reservan espacio ni dibujan ejes sin datos. */
+.mg-sub {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  margin-top: 18px;
 }
 
-.resource-card {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
-  min-width: 0;
-}
-
-.resource-card .panel-title h2 {
+.mg-sub-head h3 {
   margin: 0;
-  font-size: 16px;
+  font-size: 17px;
 }
 
-.resource-card .panel-title p {
+.mg-sub-head .field-hint {
   margin: 2px 0 0;
+}
+
+.mg-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .mg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mg-grid > .is-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.mg-grid > .mg-chart {
+  min-width: 0;
+  box-shadow: none;
+}
+
+.mg-empty {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 10px;
   color: var(--ink-500);
   font-size: 14px;
 }
 
-.resource-card .exec-kpis {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.resource-card .form-actions {
-  margin-top: auto;
-}
-
-@media (max-width: 760px) {
-  .resource-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-/* Revisión visual: el rojo queda para la identidad (encabezado, navegación, acciones y estados activos). Los íconos de título de cada
-   sección van en neutro; el rojo suave se reserva para el ícono del encabezado (.is-accent). */
-.institution-page .panel-icon {
-  background: var(--ink-50, #f3f4f8);
+.mg-empty b {
   color: var(--ink-700);
+  font-weight: 600;
 }
 
-.institution-page .panel-icon.is-accent {
-  background: var(--red-100);
-  color: var(--red-600);
-}
-
-.institution-head .panel-icon {
-  background: var(--red-100);
-  color: var(--red-600);
-}
-
-/* Movimiento reducido: sin transiciones de posición ni de barras en el panel. */
-@media (prefers-reduced-motion: reduce) {
-  .institution-page .stat-card,
-  .institution-page .exec-kpi,
-  .institution-page .quota-fill,
-  .institution-page .inst-nav-link {
-    transition: none;
+@media (max-width: 900px) {
+  .mg-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-}
-
-/* Resumen: paneles planos (sin sombra); la jerarquía la dan el borde fino, la tipografía y el rojo solo en la identidad y los pendientes. */
-.institution-page .exec-panel {
-  box-shadow: none;
 }

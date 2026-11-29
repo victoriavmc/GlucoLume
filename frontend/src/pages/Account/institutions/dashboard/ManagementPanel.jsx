@@ -4,10 +4,7 @@
 // ni identifican pacientes: los resultados de salud agregados (`saludAgregada`) van aparte, separados por origen (DEMO sintético / experimental, con mínimo de pacientes). Con `fixedOperator`
 // el mismo panel muestra la actividad laboral de UN operador (vista de supervisión), siempre como cantidades.
 
-import {
-  ArrowRight, Ban, ChartNoAxesColumn, ChartPie, CircleCheck, Cpu, FileText, FlaskConical, Layers, ShieldCheck, TrendingUp,
-  Upload, UserRound, UsersRound, Wrench,
-} from 'lucide-react';
+import { ArrowRight, Ban, ChartNoAxesColumn, ChartPie, CircleCheck, FileText, TrendingUp, UserRound, UsersRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -15,7 +12,7 @@ import * as dashboardApi from '../../../../api/dashboardApi.js';
 import { ColumnChart, DonutChart, SeriesChart, StackedColumnChart, TimeSeriesChart } from '../../../../components/AnalyticsCharts.jsx';
 import { Badge } from '../../../../components/Badge.jsx';
 import { Alert, SelectField } from '../../../../components/FormControls.jsx';
-import { ChartCard, Kpi, PeriodFilter, periodLabel } from '../../../../components/dashboard.jsx';
+import { Kpi, periodLabel } from '../../../../components/dashboard.jsx';
 import { MEALS, MODES, STATES } from '../../measurements/measurementFormat.js';
 import { can } from '../institutionFormat.js';
 
@@ -170,11 +167,42 @@ export function ChartBox({ icon: Icon, title, subtitle, wide = false, action, ch
   );
 }
 
+const PERIOD_OPTIONS = [7, 30, 90, 180, 365];
+
+/** Período compacto: un desplegable con 7, 30, 90, 180 y 365 días, y «Personalizado» (dos fechas). */
+function CompactPeriod({ value, onChange, idPrefix }) {
+  const custom = Boolean(value.desde || value.hasta);
+  const [customOpen, setCustomOpen] = useState(custom);
+  const showCustom = customOpen || custom;
+  const selected = showCustom ? 'custom' : String(value.dias ?? 30);
+  return (
+    <>
+      <SelectField label="Período" value={selected} onChange={(event) => {
+        if (event.target.value === 'custom') { setCustomOpen(true); return; }
+        setCustomOpen(false);
+        onChange({ dias: Number(event.target.value) });
+      }} options={[...PERIOD_OPTIONS.map((days) => option(String(days), `Últimos ${days} días`)), option('custom', 'Personalizado')]} />
+      {showCustom && (
+        <>
+          <label className="field" htmlFor={`${idPrefix}-desde`}><span className="field-label">Desde</span>
+            <input id={`${idPrefix}-desde`} type="date" className="field-input" value={value.desde ?? ''}
+              onChange={(event) => onChange({ desde: event.target.value || undefined, hasta: value.hasta, dias: 30 })} /></label>
+          <label className="field" htmlFor={`${idPrefix}-hasta`}><span className="field-label">Hasta</span>
+            <input id={`${idPrefix}-hasta`} type="date" className="field-input" value={value.hasta ?? ''}
+              onChange={(event) => onChange({ desde: value.desde, hasta: event.target.value || undefined, dias: 30 })} /></label>
+        </>
+      )}
+    </>
+  );
+}
+
+/** Barra de filtros normalizada: período, operador, modo, estado y origen. Aplican a la actividad del período y al análisis. */
 function Filters({ filters, setFilters, operators, fixedOperator }) {
   const set = (field) => (event) => setFilters((current) => ({ ...current, [field]: event.target.value }));
   return (
     <div className="pe-filters mg-filters">
-      <PeriodFilter value={filters.period} onChange={(period) => setFilters((current) => ({ ...current, period }))} idPrefix="mg-periodo" days={[7, 30, 90, 180, 365]} />
+      <CompactPeriod value={filters.period} idPrefix="mg-periodo"
+        onChange={(period) => setFilters((current) => ({ ...current, period }))} />
       {!fixedOperator && (
         <SelectField label="Operador" value={filters.operador} onChange={set('operador')}
           options={[option('', 'Todos los operadores'), ...operators.map((op) => option(op.idInstitucionUsuario, `${personName(op)}${op.activo ? '' : ' (desvinculado/a)'}`))]} />
@@ -189,38 +217,166 @@ function Filters({ filters, setFilters, operators, fixedOperator }) {
   );
 }
 
-function Indicators({ institution, kpis, period, fixedOperator }) {
-  const owner = can(institution, 'GESTIONAR_MODERADORES'); // facultad exclusiva del propietario
-  const notCompleted = kpis.canceladas + kpis.invalidas;
-  const pending = (count) => `${count} ${count === 1 ? 'pendiente' : 'pendientes'}`;
+/** Estado vacío compacto: sin ejes ni espacio reservado. */
+function EmptyBlock({ title, text }) {
   return (
-    <>
-      <ul className="summary-grid kpi-grid mg-kpis" aria-label="Indicadores administrativos">
-        {!fixedOperator && <Kpi icon={UsersRound} label="Pacientes activos" value={kpis.pacientesActivos} hint={`${kpis.pacientesRegistrados} registrados`} />}
-        {!fixedOperator && (
-          <Kpi icon={UserRound} label="Pacientes con mediciones" value={kpis.pacientesConMediciones}
-            hint={`pacientes distintos · ${kpis.total} ${kpis.total === 1 ? 'medición' : 'mediciones'}`} />
-        )}
-        {!fixedOperator && <Kpi icon={Wrench} tone={kpis.pacientesSinOperador ? 'warn' : undefined} label="Pacientes sin operador" value={kpis.pacientesSinOperador} hint="sin responsable" />}
-        {!fixedOperator && <Kpi icon={UserRound} label="Operadores activos" value={kpis.operadoresActivos} />}
-        {!fixedOperator && <Kpi icon={FileText} label="Mediciones en el período" value={kpis.total} hint={periodLabel(period)} />}
-        <Kpi icon={CircleCheck} tone="ok" label="Completadas" value={kpis.completadas} hint="con valores válidos" />
-        <Kpi icon={ChartNoAxesColumn} label="Experimentales" value={kpis.experimentales} hint="no incluye DEMO" />
-        <Kpi icon={FlaskConical} tone="warn" label="DEMO (sintéticas)" value={kpis.demo} hint="datos simulados" />
-        <Kpi icon={Ban} label="Canceladas o inválidas" value={notCompleted}
-          hint={`${kpis.canceladas} canceladas · ${kpis.invalidas} inválidas${kpis.enCurso ? ` · ${kpis.enCurso} en curso` : ''}`} />
-        {!fixedOperator && <Kpi icon={Upload} label="Transferencias pendientes" value={kpis.transferenciasPendientes} hint={`${kpis.transferenciasTotal} en total`} />}
-        {!fixedOperator && <Kpi icon={Cpu} label="Dispositivos disponibles" value={kpis.dispositivosDisponibles} hint={`${kpis.dispositivosRegistrados} registrados`} />}
-      </ul>
-      {owner && !fixedOperator && (
-        <ul className="summary-grid kpi-grid mg-kpis is-owner" aria-label="Indicadores de gestión del propietario">
-          <Kpi icon={Layers} label="Personal activo" value={kpis.operadoresActivos + kpis.moderadoresActivos}
-            hint={`${kpis.moderadoresActivos} moderadores · ${kpis.operadoresActivos} operadores`} />
-          <Kpi icon={UsersRound} label="Pacientes registrados" value={kpis.pacientesRegistrados} hint={`${kpis.pacientesRegistrados - kpis.pacientesActivos} dados de baja`} />
-          <Kpi icon={TrendingUp} label="Actividad total" value={kpis.total} hint="mediciones iniciadas en el período" />
-        </ul>
+    <div className="mg-empty" role="status">
+      <b>{title}</b>
+      {text && <span>{text}</span>}
+    </div>
+  );
+}
+
+/** Subsección del panel: encabezado con su nombre y una frase breve, y su contenido. */
+function Subsection({ id, title, note, children }) {
+  return (
+    <section className="mg-sub" aria-labelledby={id}>
+      <header className="mg-sub-head">
+        <h3 id={id}>{title}</h3>
+        {note && <p className="field-hint">{note}</p>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** Indicadores operativos del período (como máximo cuatro por fila). Cuentan mediciones con los mismos filtros. */
+function OperationalKpis({ kpis, period }) {
+  const notCompleted = kpis.canceladas + kpis.invalidas;
+  return (
+    <ul className="summary-grid kpi-grid mg-kpis" aria-label="Indicadores de actividad operativa">
+      <Kpi icon={FileText} label="Mediciones iniciadas" value={kpis.total} hint={periodLabel(period)} />
+      <Kpi icon={CircleCheck} tone="ok" label="Completadas" value={kpis.completadas} hint="con valores válidos" />
+      <Kpi icon={Ban} label="Canceladas o inválidas" value={notCompleted} hint={`${kpis.canceladas} canceladas · ${kpis.invalidas} inválidas`} />
+      <Kpi icon={UserRound} label="Pacientes con mediciones" value={kpis.pacientesConMediciones} hint="pacientes distintos" />
+    </ul>
+  );
+}
+
+/** Actividad operativa: indicadores, evolución temporal, distribución por estado y actividad por operador. */
+function OperationalSection({ stats, period, granularity, setGranularity, fixedOperator, institution }) {
+  const id = institution.idInstitucion;
+  const series = useMemo(() => {
+    const grouped = new Map();
+    for (const day of stats.serie) {
+      const bucket = bucketOf(day.fecha, granularity);
+      const current = grouped.get(bucket) ?? { completadas: 0, canceladas: 0, invalidas: 0, enCurso: 0 };
+      for (const field of Object.keys(current)) current[field] += day[field];
+      grouped.set(bucket, current);
+    }
+    const keys = [...grouped.keys()].sort();
+    const line = (name, tone, field, dashed) => ({ name, tone, dashed, points: keys.map((bucket) => ({ x: bucket, y: grouped.get(bucket)[field], n: grouped.get(bucket)[field] })) });
+    const all = [line('Completadas', 'experimental', 'completadas'), line('Canceladas', 'unknown', 'canceladas', true), line('Inválidas', 'info', 'invalidas', true), line('En curso', 'male', 'enCurso', true)];
+    return all.filter((item) => item.name === 'Completadas' || item.points.some((point) => point.y > 0));
+  }, [stats, granularity]);
+  return (
+    <Subsection id="mg-operativa" title="Actividad operativa" note="Toda la actividad iniciada en el período, también las canceladas e inválidas.">
+      <OperationalKpis kpis={stats.kpis} period={period} />
+      <div className="mg-grid">
+        <ChartBox icon={TrendingUp} title="Evolución de las mediciones" subtitle="Por fecha de inicio."
+          action={(
+            <label className="mg-select">
+              <span className="sr-only">Agrupar mediciones</span>
+              <select className="field-input field-select" value={granularity} onChange={(event) => setGranularity(event.target.value)}>
+                {Object.entries(GRANULARITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </label>
+          )}>
+          {stats.serie.length === 0 ? <EmptyBlock title="Sin mediciones para graficar" />
+            : <SeriesChart title="Evolución de las mediciones" unit="" series={series} granularity={granularity === 'mes' ? 'mes' : 'dia'} decimals={0} width={460} height={230} />}
+        </ChartBox>
+        <ChartBox icon={ChartPie} title="Distribución por estado" subtitle="Cada estado, con su origen.">
+          <StackedColumnChart title="Mediciones por estado" width={460} height={230}
+            categories={stats.porEstado.filter((item) => item.total > 0 || STATE_ORDER.slice(0, 3).includes(item.estado)).map((item) => ({
+              label: STATES[item.estado] ?? item.estado,
+              parts: [{ label: 'Experimentales', value: item.experimentales, tone: 'experimental' }, { label: 'DEMO (sintéticas)', value: item.demo, tone: 'demo' }, { label: 'Sin origen', value: item.sinResultado, tone: 'unknown' }],
+            }))}
+            legend={[{ label: 'Experimentales', tone: 'experimental' }, { label: 'DEMO (sintéticas)', tone: 'demo' }, { label: 'Sin origen (no completadas)', tone: 'unknown' }]} />
+          <p className="field-hint">«Sin origen» son las canceladas, inválidas o en curso.</p>
+        </ChartBox>
+      </div>
+      {!fixedOperator && (
+        <ChartBox icon={UserRound} title="Actividad por operador" subtitle="Quien inició la medición. Cantidades, sin valores ni pacientes." wide>
+          {stats.porOperador.length === 0 ? <EmptyBlock title="Todavía no hay operadores con actividad" /> : (
+            <div className="an-table-wrap">
+              <table className="an-table mg-operators">
+                <caption className="sr-only">Distribución de trabajo por operador</caption>
+                <thead>
+                  <tr><th scope="col">Operador</th><th scope="col">Pacientes asignados</th><th scope="col">Mediciones</th><th scope="col">Completadas</th><th scope="col">Canceladas / inválidas</th>
+                    <th scope="col">Experimentales</th><th scope="col">DEMO</th><th scope="col"><span className="sr-only">Carga</span></th></tr>
+                </thead>
+                <tbody>
+                  {stats.porOperador.map((op) => {
+                    const max = Math.max(1, ...stats.porOperador.map((item) => item.total));
+                    return (
+                      <tr key={op.idInstitucionUsuario}>
+                        <th scope="row">
+                          {can(institution, 'ADMINISTRAR_OPERADORES')
+                            ? <Link to={`/app/instituciones/${id}/personal/operadores/${op.idInstitucionUsuario}`}><b>{personName(op)}</b></Link>
+                            : <b>{personName(op)}</b>}
+                          {!op.activo && <> <Badge tone="neutral">Desvinculado/a</Badge></>}
+                        </th>
+                        <td>{op.pacientesAsignados}</td><td><b>{op.total}</b></td><td>{op.completadas}</td><td>{op.canceladas + op.invalidas}</td><td>{op.experimentales}</td><td>{op.demo}</td>
+                        <td className="mg-bar" aria-hidden="true"><span style={{ width: `${(op.total / max) * 100}%` }} /></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {stats.porOperador.some((op) => !op.activo) && (
+            <p className="field-hint">Los operadores desvinculados se muestran solo si tuvieron actividad en el período elegido.</p>
+          )}
+        </ChartBox>
       )}
-    </>
+    </Subsection>
+  );
+}
+
+/** Análisis de mediciones: modo, origen, frecuencia por paciente y alimentación. */
+function AnalysisSection({ stats, fixedOperator }) {
+  return (
+    <Subsection id="mg-analisis" title="Análisis de mediciones" note="Las mismas mediciones, distribuidas. Experimentales, DEMO y sin resultado se cuentan por separado.">
+      <div className="mg-grid">
+        <ChartBox icon={ChartPie} title="Distribución por modo" subtitle="Oximetría y glucosa experimental.">
+          <DonutChart title="Mediciones por modo" centerLabel="mediciones"
+            items={stats.porModo.map((mode, index) => ({ label: MODES[mode.modo] ?? mode.modo, value: mode.total, tone: index === 0 ? 'experimental' : 'soft', hint: mode.demo > 0 ? `${mode.demo} DEMO` : undefined }))} />
+          <div className="an-table-wrap">
+            <table className="an-table">
+              <caption className="sr-only">Estado y origen por modo de medición</caption>
+              <thead><tr><th scope="col">Modo</th><th scope="col"><abbr title="Completadas">Compl.</abbr></th><th scope="col"><abbr title="Canceladas">Canc.</abbr></th><th scope="col"><abbr title="Inválidas">Inv.</abbr></th><th scope="col"><abbr title="Experimentales">Exp.</abbr></th><th scope="col">DEMO</th></tr></thead>
+              <tbody>
+                {stats.porModo.map((mode) => (
+                  <tr key={mode.modo}><th scope="row">{MODES[mode.modo] ?? mode.modo}</th><td>{mode.completadas}</td><td>{mode.canceladas}</td><td>{mode.invalidas}</td><td>{mode.experimentales}</td><td>{mode.demo}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ChartBox>
+        <ChartBox icon={ChartPie} title="Distribución por origen" subtitle="Cada medición cuenta una vez.">
+          <DonutChart title="Mediciones por origen" centerLabel="mediciones"
+            items={[{ label: 'Experimentales', value: stats.kpis.experimentales, tone: 'experimental' }, { label: 'DEMO (sintéticas)', value: stats.kpis.demo, tone: 'demo' },
+              { label: 'Sin resultado', value: stats.kpis.sinResultado, tone: 'unknown', hint: 'canceladas, inválidas o en curso' }]} />
+        </ChartBox>
+        {!fixedOperator && (
+          <ChartBox icon={UsersRound} title="Frecuencia por paciente"
+            subtitle={`${stats.kpis.pacientesConMediciones} ${stats.kpis.pacientesConMediciones === 1 ? 'paciente distinto' : 'pacientes distintos'}. Un paciente puede medirse varias veces el mismo día.`}>
+            <ColumnChart title="Pacientes según su cantidad de mediciones" unit="pacientes"
+              items={stats.pacientesPorCantidad.map((band) => ({
+                label: band.hasta === 0 ? 'Sin mediciones' : band.hasta === null ? `${band.desde} o más` : band.desde === band.hasta ? `${band.desde}` : `${band.desde}–${band.hasta}`,
+                value: band.pacientes,
+              }))} />
+          </ChartBox>
+        )}
+        <ChartBox icon={FileText} title="Condición de alimentación" subtitle="Registrada en cada medición; «Sin informar» cuando no se indicó.">
+          {stats.porAlimentacion.length === 0 ? <EmptyBlock title="Sin mediciones con alimentación" /> : (
+            <ColumnChart title="Mediciones por alimentación"
+              items={stats.porAlimentacion.map((item) => ({ label: item.condicion === 'NO_INFORMADA' ? 'Sin informar' : (MEALS[item.condicion] ?? item.condicion), value: item.total }))} />
+          )}
+        </ChartBox>
+      </div>
+    </Subsection>
   );
 }
 
@@ -243,32 +399,19 @@ export function ManagementDashboard({ institution, handleOperationError, fixedOp
 
   const { data, error } = state;
   const stats = data?.administrativo;
-
-  const series = useMemo(() => {
-    if (!stats) return [];
-    const grouped = new Map();
-    for (const day of stats.serie) {
-      const bucket = bucketOf(day.fecha, granularity);
-      const current = grouped.get(bucket) ?? { completadas: 0, canceladas: 0, invalidas: 0, enCurso: 0 };
-      for (const field of Object.keys(current)) current[field] += day[field];
-      grouped.set(bucket, current);
-    }
-    const keys = [...grouped.keys()].sort();
-    const line = (name, tone, field, dashed) => ({ name, tone, dashed, points: keys.map((bucket) => ({ x: bucket, y: grouped.get(bucket)[field], n: grouped.get(bucket)[field] })) });
-    const all = [line('Completadas', 'experimental', 'completadas'), line('Canceladas', 'unknown', 'canceladas', true), line('Inválidas', 'info', 'invalidas', true), line('En curso', 'male', 'enCurso', true)];
-    return all.filter((item) => item.name === 'Completadas' || item.points.some((point) => point.y > 0));
-  }, [stats, granularity]);
+  const filtersActive = Boolean((!fixedOperator && filters.operador) || filters.modo || filters.estado || filters.origen !== 'TODOS');
+  const noActivity = stats && stats.kpis.total === 0;
 
   return (
     <section className="panel mg-panel" aria-labelledby="mg-titulo">
       <div className="inst-dashboard-head">
         <div className="panel-title">
-          <span className="panel-icon is-lg" aria-hidden="true"><ChartNoAxesColumn size={26} /></span>
+          <span className="panel-icon" aria-hidden="true"><ChartNoAxesColumn size={22} /></span>
           <div>
             <h2 id="mg-titulo">{fixedOperator ? 'Actividad del operador' : 'Supervisión de la institución'}</h2>
             <p>{fixedOperator
-              ? 'Cantidades de trabajo de este operador. Sus pacientes y valores de salud los consulta solo él, con autorización vigente.'
-              : 'Actividad administrativa desde el primer registro. Son cantidades, no resultados de salud; los datos DEMO (sintéticos) van aparte.'}</p>
+              ? 'Cantidades de trabajo de este operador. Sus valores de salud los consulta solo él, con autorización vigente.'
+              : 'Actividad operativa, análisis de mediciones y resultados agregados. Los DEMO (sintéticos) van aparte.'}</p>
           </div>
         </div>
       </div>
@@ -277,126 +420,25 @@ export function ManagementDashboard({ institution, handleOperationError, fixedOp
       {!data && !error && <p className="field-hint" role="status">Cargando el panel…</p>}
       {stats && (
         <>
-          <Indicators institution={institution} kpis={stats.kpis} period={data.periodo} fixedOperator={fixedOperator} />
           {stats.truncado && <p className="field-hint">Hay muchas mediciones en el período: los gráficos usan las más recientes.</p>}
-          <div className="mg-charts">
-            <ChartBox icon={TrendingUp} title="Mediciones por fecha" subtitle="Toda la actividad: las canceladas e inválidas también cuentan."
-              action={(
-                <label className="mg-select">
-                  <span className="sr-only">Agrupar mediciones</span>
-                  <select className="field-input field-select" value={granularity} onChange={(event) => setGranularity(event.target.value)}>
-                    {Object.entries(GRANULARITIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select>
-                </label>
-              )}>
-              {stats.serie.length === 0 ? <p className="field-hint">No hay actividad con estos filtros.</p>
-                : <SeriesChart title="Mediciones por fecha" unit="" series={series} granularity={granularity === 'mes' ? 'mes' : 'dia'} decimals={0} width={460} height={250} />}
-            </ChartBox>
-
-            <ChartBox icon={ChartPie} title="Distribución por modo" subtitle="Oximetría y glucosa experimental, con su estado y origen.">
-              {stats.kpis.total === 0 ? <p className="field-hint">No hay actividad con estos filtros.</p> : (
-                <>
-                  <DonutChart title="Mediciones por modo" centerLabel="mediciones"
-                    items={stats.porModo.map((mode, index) => ({ label: MODES[mode.modo] ?? mode.modo, value: mode.total, tone: index === 0 ? 'experimental' : 'soft', hint: mode.demo > 0 ? `${mode.demo} DEMO` : undefined }))} />
-                  <div className="an-table-wrap">
-                    <table className="an-table">
-                      <caption className="sr-only">Estado y origen por modo de medición</caption>
-                      <thead><tr><th scope="col">Modo</th><th scope="col"><abbr title="Completadas">Compl.</abbr></th><th scope="col"><abbr title="Canceladas">Canc.</abbr></th><th scope="col"><abbr title="Inválidas">Inv.</abbr></th><th scope="col"><abbr title="Experimentales">Exp.</abbr></th><th scope="col">DEMO</th></tr></thead>
-                      <tbody>
-                        {stats.porModo.map((mode) => (
-                          <tr key={mode.modo}><th scope="row">{MODES[mode.modo] ?? mode.modo}</th><td>{mode.completadas}</td><td>{mode.canceladas}</td><td>{mode.invalidas}</td><td>{mode.experimentales}</td><td>{mode.demo}</td></tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              )}
-            </ChartBox>
-
-            <ChartBox icon={FileText} title="Estados de las mediciones" subtitle="Cada estado, con experimentales, DEMO y sin origen.">
-              {stats.kpis.total === 0 ? <p className="field-hint">No hay actividad con estos filtros.</p> : (
-                <>
-                  <StackedColumnChart title="Mediciones por estado" width={460} height={250}
-                    categories={stats.porEstado.filter((item) => item.total > 0 || STATE_ORDER.slice(0, 3).includes(item.estado)).map((item) => ({
-                      label: STATES[item.estado] ?? item.estado,
-                      parts: [{ label: 'Experimentales', value: item.experimentales, tone: 'experimental' }, { label: 'DEMO (sintéticas)', value: item.demo, tone: 'demo' }, { label: 'Sin origen', value: item.sinResultado, tone: 'unknown' }],
-                    }))}
-                    legend={[{ label: 'Experimentales', tone: 'experimental' }, { label: 'DEMO (sintéticas)', tone: 'demo' }, { label: 'Sin origen (no completadas)', tone: 'unknown' }]} />
-                  <p className="field-hint">«Sin origen» son las canceladas, inválidas o en curso: no tienen resultado, así que no son experimentales ni DEMO.</p>
-                </>
-              )}
-            </ChartBox>
-
-            <ChartBox icon={ChartPie} title="Mediciones por origen" subtitle="Experimentales, DEMO (sintéticas) y sin resultado; cada medición cuenta una vez.">
-              {stats.kpis.total === 0 ? <p className="field-hint">No hay actividad con estos filtros.</p> : (
-                <DonutChart title="Mediciones por origen" centerLabel="mediciones"
-                  items={[{ label: 'Experimentales', value: stats.kpis.experimentales, tone: 'experimental' }, { label: 'DEMO (sintéticas)', value: stats.kpis.demo, tone: 'demo' },
-                    { label: 'Sin resultado', value: stats.kpis.sinResultado, tone: 'unknown', hint: 'canceladas, inválidas o en curso' }]} />
-              )}
-            </ChartBox>
-
-            {!fixedOperator && (
-              <ChartBox icon={UsersRound} title="Pacientes con mediciones"
-                subtitle={`${stats.kpis.pacientesConMediciones} ${stats.kpis.pacientesConMediciones === 1 ? 'paciente distinto aportó' : 'pacientes distintos aportaron'} ${stats.kpis.total} ${stats.kpis.total === 1 ? 'medición' : 'mediciones'} en el período. Un paciente puede medirse varias veces el mismo día.`}>
-                <ColumnChart title="Pacientes según su cantidad de mediciones" unit="pacientes"
-                  items={stats.pacientesPorCantidad.map((band) => ({
-                    label: band.hasta === 0 ? 'Sin mediciones' : band.hasta === null ? `${band.desde} o más` : band.desde === band.hasta ? `${band.desde}` : `${band.desde}–${band.hasta}`,
-                    value: band.pacientes,
-                  }))} />
-                <p className="field-hint">Cada columna cuenta pacientes según cuántas mediciones tienen. «Sin mediciones» son pacientes activos sin ninguna con estos filtros.</p>
-              </ChartBox>
-            )}
-
-            <ChartBox icon={FileText} title="Alimentación" subtitle="Condición registrada en cada medición; «Sin informar» cuando no se indicó.">
-              {stats.porAlimentacion.length === 0 ? <p className="field-hint">No hay actividad con estos filtros.</p> : (
-                <ColumnChart title="Mediciones por alimentación"
-                  items={stats.porAlimentacion.map((item) => ({ label: item.condicion === 'NO_INFORMADA' ? 'Sin informar' : (MEALS[item.condicion] ?? item.condicion), value: item.total }))} />
-              )}
-            </ChartBox>
-
-            {!fixedOperator && data.saludAgregada && (
-              <ChartBox icon={ShieldCheck} title="Resultados de salud agregados" wide
-                subtitle="Solo mediciones completadas, de toda la institución. Aplican el período, el modo y el origen; experimentales y DEMO nunca se promedian juntos.">
-                <HealthResults health={data.saludAgregada} />
-              </ChartBox>
-            )}
-
-            {!fixedOperator && (
-              <ChartBox icon={UserRound} title="Mediciones por operador" subtitle="Cantidades de trabajo de cada operador (quien inició la medición). Sin valores ni pacientes." wide>
-                {stats.porOperador.length === 0 ? <p className="field-hint">Todavía no hay operadores.</p> : (
-                  <div className="an-table-wrap">
-                    <table className="an-table mg-operators">
-                      <caption className="sr-only">Distribución de trabajo por operador</caption>
-                      <thead>
-                        <tr><th scope="col">Operador</th><th scope="col">Pacientes asignados</th><th scope="col">Mediciones</th><th scope="col">Completadas</th><th scope="col">Canceladas / inválidas</th>
-                          <th scope="col">Experimentales</th><th scope="col">DEMO</th><th scope="col"><span className="sr-only">Carga</span></th></tr>
-                      </thead>
-                      <tbody>
-                        {stats.porOperador.map((op) => {
-                          const max = Math.max(1, ...stats.porOperador.map((item) => item.total));
-                          return (
-                            <tr key={op.idInstitucionUsuario}>
-                              <th scope="row">
-                                {can(institution, 'ADMINISTRAR_OPERADORES')
-                                  ? <Link to={`/app/instituciones/${id}/personal/operadores/${op.idInstitucionUsuario}`}><b>{personName(op)}</b></Link>
-                                  : <b>{personName(op)}</b>}
-                                {!op.activo && <> <Badge tone="neutral">Desvinculado/a</Badge></>}
-                              </th>
-                              <td>{op.pacientesAsignados}</td><td><b>{op.total}</b></td><td>{op.completadas}</td><td>{op.canceladas + op.invalidas}</td><td>{op.experimentales}</td><td>{op.demo}</td>
-                              <td className="mg-bar" aria-hidden="true"><span style={{ width: `${(op.total / max) * 100}%` }} /></td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-                {stats.porOperador.some((op) => !op.activo) && (
-                  <p className="field-hint">Los operadores desvinculados se muestran solo si tuvieron actividad en el período elegido.</p>
-                )}
-              </ChartBox>
-            )}
-          </div>
+          {noActivity ? (
+            <Subsection id="mg-operativa" title="Actividad operativa">
+              <EmptyBlock title={filtersActive ? 'Ninguna medición coincide con los filtros' : 'Sin mediciones en el período'}
+                text={filtersActive ? 'Probá con otro período u otros filtros.' : `No hay mediciones iniciadas en ${periodLabel(data.periodo)}.`} />
+            </Subsection>
+          ) : (
+            <>
+              <OperationalSection stats={stats} period={data.periodo} granularity={granularity} setGranularity={setGranularity}
+                fixedOperator={fixedOperator} institution={institution} />
+              <AnalysisSection stats={stats} fixedOperator={fixedOperator} />
+            </>
+          )}
+          {!fixedOperator && data.saludAgregada && (
+            <Subsection id="mg-resultados" title="Resultados agregados"
+              note="Solo mediciones completadas de toda la institución. Experimentales y DEMO se muestran por separado y nunca se promedian juntos.">
+              <HealthResults health={data.saludAgregada} />
+            </Subsection>
+          )}
           {fixedOperator === null && (
             <p className="field-hint">
               Período: {periodLabel(data.periodo)}. Las mediciones de pacientes ya anonimizados siguen sumando a estos conteos, sin revelar identidades.{' '}
