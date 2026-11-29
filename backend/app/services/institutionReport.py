@@ -35,7 +35,8 @@ from app.services import device as deviceService
 from app.services import institution as institutions
 from app.services import quota
 from app.services.csvExport import csvDate, csvText
-from app.services.exportHeader import ExportHeader, csvHeaderRows, exporterName, institutionDetails, pdfHeader, xlsxHeader
+from app.services import exportTemplate as plantilla
+from app.services.exportHeader import ExportHeader, csvHeaderRows, exporterName, infoPairs, institutionDetails, xlsxHeader
 from app.services.exportAudit import auditedExport, rejectExport
 from app.services.platformDashboard import _requireSupervision, _rows
 from app.utils.timeZone import nowForDb
@@ -158,31 +159,11 @@ def _xlsxFile(titulo: str, sections, header: ExportHeader) -> bytes:
 
 
 def _pdfFile(titulo: str, sections, generado, header: ExportHeader) -> bytes:
-    stream = BytesIO()
-    doc = SimpleDocTemplate(stream, pagesize=landscape(A4), leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm,
-                            bottomMargin=14 * mm, title=titulo, author="GlucoLume")
-    styles = getSampleStyleSheet()
-    cell = ParagraphStyle("cell", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10)
-    head = ParagraphStyle("head", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
-    heading = ParagraphStyle("heading", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=11, spaceBefore=8, spaceAfter=4)
-    usable = landscape(A4)[0] - 28 * mm
-    story = pdfHeader(header, usable)
-    story += [Paragraph(escape(titulo), ParagraphStyle("title", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=14)),
-             Paragraph(escape(f"Generado {generado:%d/%m/%Y %H:%M}"), cell), Spacer(1, 4)]
+    """Informe con la plantilla institucional compartida: banner, título, datos de la institución, una tabla por sección y pie."""
+    contenido = plantilla.bloquesInstitucion(titulo, infoPairs(header))
     for title, columns, rows in sections:
-        story.append(Paragraph(escape(title), heading))
-        data = [[Paragraph(escape(str(c)), head) for c in columns]]
-        data += [[Paragraph(escape(str(v)), cell) for v in values] for values in _filled(columns, rows)]
-        table = Table(data, colWidths=[usable / len(columns)] * len(columns), repeatRows=1)
-        table.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#B91C1C")),
-            ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#D1D5DB")),
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8F8FB")]),
-        ]))
-        story.append(table)
-    doc.build(story)
-    return stream.getvalue()
+        contenido += plantilla.bloqueTabla(title, columns, rows)
+    return plantilla.pdfDocument(titulo, "Informe de institución", "Informe de institución", generado, contenido)
 
 
 def reportFile(formato: str, nombreBase: str, titulo: str, sections, generado, header: ExportHeader) -> tuple:

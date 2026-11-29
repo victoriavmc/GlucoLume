@@ -21,10 +21,10 @@ from xml.sax.saxutils import escape
 
 from app.models.institutionUser import InstitutionUser
 from app.models.user import User
+from app.services import brandAssets
 from app.services.csvExport import csvDate, csvText
 
-LOGO_PATH = Path(__file__).resolve().parents[1] / "assets" / "brand" / "logo.png"
-_LOGO_RATIO = 248 / 335  # alto / ancho del banner
+BANNER_PATH = brandAssets.BANNER_PATH  # banner completo de GlucoLume (el mismo de los correos), sin recortes
 _TIPOS = {"CONSULTORIO": "Consultorio", "CLINICA": "Clínica", "HOSPITAL": "Hospital", "LABORATORIO": "Laboratorio", "OTRO": "Otro"}
 
 
@@ -88,9 +88,10 @@ def xlsxHeader(sheet, header: ExportHeader, row: int, columns: int) -> int:
     """Escribe el encabezado en la hoja desde `row` y devuelve la primera fila libre (con una línea de aire)."""
     sheet.cell(row=row, column=1, value=header.nombre).font = Font(bold=True, size=14, color="B91C1C")
     row += 1
-    if LOGO_PATH.exists():
-        image = XlsxImage(str(LOGO_PATH))
-        image.width, image.height = 300, int(300 * _LOGO_RATIO)
+    if brandAssets.existing(BANNER_PATH):
+        width = 560  # px: ancho del banner en Excel; la altura sale de su proporción original
+        image = XlsxImage(str(BANNER_PATH))
+        image.width, image.height = width, int(width / brandAssets.proporcion(BANNER_PATH))
         sheet.add_image(image, f"A{row}")
         row += 1 + int(image.height / 20)  # cada fila mide unos 20 px
     for field, value in _pairs(header)[1:]:
@@ -100,22 +101,9 @@ def xlsxHeader(sheet, header: ExportHeader, row: int, columns: int) -> int:
     return row + 1
 
 
-def pdfHeader(header: ExportHeader, usable: float) -> list:
-    styles = getSampleStyleSheet()
-    name = ParagraphStyle("exportName", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=15, leading=18, spaceAfter=4)
-    field = ParagraphStyle("exportField", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10)
-    label = ParagraphStyle("exportLabel", parent=field, fontName="Helvetica-Bold")
-    story = [Paragraph(escape(header.nombre), name)]
-    if LOGO_PATH.exists():
-        width = min(usable * 0.45, 110 * mm)
-        story.append(Image(str(LOGO_PATH), width=width, height=width * _LOGO_RATIO))
-    story.append(Spacer(1, 4 * mm))
-    rows = [[Paragraph(escape(f), label), Paragraph(escape(v), field)] for f, v in _pairs(header)[1:]]
-    table = Table(rows, colWidths=[55 * mm, usable - 55 * mm])
-    table.setStyle(TableStyle([
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#E5E7EB")),
-        ("LEFTPADDING", (0, 0), (-1, -1), 2), ("RIGHTPADDING", (0, 0), (-1, -1), 2),
-    ]))
-    story += [table, Spacer(1, 6 * mm)]
-    return story
+def infoPairs(header: ExportHeader) -> list[tuple[str, str]]:
+    """Datos del encabezado para el PDF: la institución y sus datos, y quién exporta. La fecha de generación va en el pie del documento."""
+    pares = [("Institución", header.nombre), *header.detalles]
+    if header.exportadoPor:
+        pares.append(("Exportado por", header.exportadoPor))
+    return pares

@@ -13,15 +13,10 @@ from xml.sax.saxutils import escape
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
-from reportlab.lib import colors
-from reportlab.lib.pagesizes import A4, landscape
-from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import mm
-from reportlab.pdfbase.pdfmetrics import stringWidth
-from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from app.services import exportTemplate as plantilla
 from app.services.csvExport import csvBytes, csvDate
-from app.services.exportHeader import ExportHeader, csvHeaderRows, pdfHeader, xlsxHeader
+from app.services.exportHeader import ExportHeader, csvHeaderRows, infoPairs, xlsxHeader
 
 FormatoExportacion = Literal["csv", "xlsx", "pdf"]
 
@@ -85,72 +80,8 @@ def _xlsxBytes(titulo: str, columns: tuple[str, ...], rows, header: ExportHeader
     return buffer.getvalue()
 
 
-def _anchos(columns: tuple[str, ...], rows, width: float) -> list[float]:
-    """Ancho de cada columna en puntos: nunca menos que su palabra más larga (para que no se corte una palabra), y lo que sobra se
-    reparte según cuánto texto tiene cada columna."""
-    minimos, deseados = [], []
-    for index, column in enumerate(columns):
-        values = [str(row[index]) for row in rows]
-        palabrasEncabezado = [stringWidth(word, "Helvetica-Bold", _TAMANO_CELDA_PDF) for word in column.split()] or [0]
-        palabras = [stringWidth(word, "Helvetica", _TAMANO_CELDA_PDF) for value in values for word in value.split()] or [0]
-        minimo = min(max(palabrasEncabezado + palabras) + _PADDING_CELDA_PDF, _ANCHO_DESEADO_MAXIMO_PDF)
-        mayorTexto = max([stringWidth(column, "Helvetica-Bold", _TAMANO_CELDA_PDF)]
-                         + [stringWidth(value, "Helvetica", _TAMANO_CELDA_PDF) for value in values])
-        minimos.append(minimo)
-        deseados.append(min(max(mayorTexto + _PADDING_CELDA_PDF, minimo), _ANCHO_DESEADO_MAXIMO_PDF))
-    if sum(minimos) >= width:
-        return [width * minimo / sum(minimos) for minimo in minimos]
-    sobra = width - sum(minimos)
-    holguras = [deseado - minimo for deseado, minimo in zip(deseados, minimos)]
-    total = sum(holguras)
-    if total == 0:
-        return [minimo + sobra / len(minimos) for minimo in minimos]
-    return [minimo + sobra * holgura / total for minimo, holgura in zip(minimos, holguras)]
-
-
-def _numerarPagina(canvas, doc) -> None:
-    canvas.saveState()
-    canvas.setFont("Helvetica", 7)
-    canvas.setFillColor(colors.HexColor("#555555"))
-    canvas.drawRightString(doc.pagesize[0] - doc.rightMargin, doc.bottomMargin / 2, f"GlucoLume · Página {doc.page}")
-    canvas.restoreState()
-
-
 def _pdfBytes(titulo: str, columns: tuple[str, ...], rows, generado: datetime, header: ExportHeader | None = None) -> bytes:
-    pagina = landscape(A4)
-    margen = 14 * mm
-    estilos = getSampleStyleSheet()
-    celda = ParagraphStyle("celda", parent=estilos["Normal"], fontName="Helvetica", fontSize=_TAMANO_CELDA_PDF, leading=8.5)
-    celdaSinEspacios = ParagraphStyle("celdaSinEspacios", parent=celda, wordWrap="CJK")
-    encabezado = ParagraphStyle("encabezado", parent=celda, fontName="Helvetica-Bold", textColor=colors.white)
-    tituloEstilo = ParagraphStyle("titulo", parent=estilos["Heading2"], fontName="Helvetica-Bold", fontSize=13, leading=16, spaceAfter=2)
-    subtitulo = ParagraphStyle("subtitulo", parent=celda, fontSize=8, leading=10, textColor=colors.HexColor("#555555"))
-
-    def paragraph(value: str, style: ParagraphStyle) -> Paragraph:
-        if " " not in value and len(value) > _TEXTO_SIN_ESPACIOS_LARGO:
-            style = celdaSinEspacios
-        return Paragraph(escape(value), style)
-
-    data = [[paragraph(column, encabezado) for column in columns]]
-    data += [[paragraph(str(value), celda) for value in row] for row in rows]
-    tabla = Table(data, colWidths=_anchos(columns, rows, pagina[0] - 2 * margen), repeatRows=1)
-    tabla.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F4E79")),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F3F6FA")]),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#C9D3E0")),
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
-        ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
-    ]))
-    story = pdfHeader(header, pagina[0] - 2 * margen) if header else []
-    story += [
-        Paragraph(escape(titulo), tituloEstilo),
-        Paragraph(escape(f"Generado el {csvDate(generado)} · {len(rows)} registros"), subtitulo),
-        Spacer(1, 5 * mm),
-        tabla,
-    ]
-    buffer = BytesIO()
-    document = SimpleDocTemplate(buffer, pagesize=pagina, leftMargin=margen, rightMargin=margen, topMargin=margen, bottomMargin=margen,
-                                 title=titulo, author="GlucoLume")
-    document.build(story, onFirstPage=_numerarPagina, onLaterPages=_numerarPagina)
-    return buffer.getvalue()
+    """PDF con la plantilla institucional compartida: banner, título, datos de la institución, tabla y pie."""
+    contenido = plantilla.bloquesInstitucion("Reporte de integrantes institucionales", infoPairs(header) if header else [])
+    contenido += plantilla.bloqueTabla("Integrantes de la institución", columns, [list(row) for row in rows])
+    return plantilla.pdfDocument(titulo, "Personal institucional", "Personal institucional", generado, contenido)

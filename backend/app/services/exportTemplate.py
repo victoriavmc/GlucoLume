@@ -38,7 +38,7 @@ MARGEN = 14 * mm
 MARGEN_INFERIOR = MARGEN + 22  # deja lugar al pie institucional
 ANCHO_UTIL = PAGINA[0] - 2 * MARGEN
 ALTO_CABECERA_SIGUIENTE = 26  # pt: encabezado compacto de las páginas siguientes (sin banner)
-FRACCION_BANNER = 0.6  # el banner ocupa esta fracción del ancho útil, centrado y con su proporción original
+FRACCION_BANNER = 0.8  # el banner ocupa este ancho del área útil, centrado y con su proporción original (sin recortes)
 SLOGAN_PIE = f"GlucoLume · {brand.SLOGAN}"
 TEXTO_SIN_ESPACIOS_LARGO = 20  # desde acá, un texto sin espacios (un correo o un enlace) se corta dentro de la celda
 ESPACIO_TARJETAS = 8
@@ -72,7 +72,7 @@ def estilos() -> dict[str, ParagraphStyle]:
                                  spaceAfter=2),
         "subtitulo": ParagraphStyle("subtitulo", parent=base, fontName="Helvetica", fontSize=8.5, leading=11, textColor=suave),
         "seccion": ParagraphStyle("seccion", parent=base, fontName="Helvetica-Bold", fontSize=11, leading=14, textColor=rojo,
-                                  spaceBefore=6, spaceAfter=4),
+                                  spaceBefore=6, spaceAfter=4, keepWithNext=1),  # el título de una tabla nunca queda solo al pie
         "etiqueta": ParagraphStyle("etiqueta", parent=base, fontName="Helvetica", fontSize=7.4, leading=9, textColor=suave),
         "tarjetaNumero": ParagraphStyle("tarjetaNumero", parent=base, fontName="Helvetica-Bold", fontSize=18, leading=21,
                                         textColor=rojo),
@@ -296,6 +296,34 @@ def pdfDocument(titulo: str, asunto: str, documento: str, generado: datetime, co
 
 def seccion(titulo: str, estilos_: dict) -> Paragraph:
     return Paragraph(escape(titulo), estilos_["seccion"])
+
+
+def plural(cantidad: int, singular: str, plural_: str) -> str:
+    return f"{cantidad} {singular if cantidad == 1 else plural_}"
+
+
+def bloquesInstitucion(titulo: str, pares: list[tuple[str, str]]) -> list:
+    """Título del documento y bloque de datos institucionales en dos columnas. Los campos vacíos no se muestran."""
+    estilos_ = estilos()
+    datos = [(campo, valor) for campo, valor in pares if valor]
+    bloques = [Paragraph(escape(titulo), estilos_["titulo"]), espacio(4)]
+    if datos:
+        bloques += [datosClave(datos, estilos_), espacio(8)]
+    return bloques
+
+
+def bloqueTabla(titulo: str, encabezados: tuple[str, ...], filas: list[list[str]]) -> list:
+    """Título de la tabla con su cantidad (singular y plural correctos) y la tabla. Sin registros, un aviso breve en lugar de una tabla vacía.
+    Un valor vacío se muestra con un guion."""
+    estilos_ = estilos()
+    cantidad = plural(len(filas), "registro", "registros")
+    bloques = [seccion(f"{titulo} · {cantidad}", estilos_)]
+    if not filas:
+        bloques.append(Paragraph("Sin registros para exportar.", estilos_["aviso"]))
+    else:
+        bloques.append(tablaInstitucional(encabezados, [[valor if valor else "—" for valor in fila] for fila in filas], estilos_))
+    bloques.append(espacio(10))
+    return bloques
 
 
 def espacio(alto: float) -> Spacer:
