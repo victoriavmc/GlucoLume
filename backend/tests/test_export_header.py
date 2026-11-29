@@ -30,8 +30,9 @@ def test_csv_del_informe_empieza_por_la_institucion_y_sigue_con_sus_datos():
 def test_xlsx_lleva_el_banner_de_glucolume_debajo_del_nombre():
     content, _ = reportFile("xlsx", "informe-x", "Informe", SECTIONS, datetime(2026, 10, 3), HEADER)
     sheet = openpyxl.load_workbook(io.BytesIO(content)).active
-    assert sheet["A1"].value == "Consultorio Norte"
-    assert len(sheet._images) == 1  # el logo
+    values = [c.value for row in sheet.iter_rows() for c in row]
+    assert "Consultorio Norte" in values  # la institución figura en los datos del encabezado
+    assert len(sheet._images) == 1  # el banner
 
 
 def test_pdf_y_tabla_con_encabezado_se_generan():

@@ -38,6 +38,7 @@ MARGEN = 14 * mm
 MARGEN_INFERIOR = MARGEN + 22  # deja lugar al pie institucional
 ANCHO_UTIL = PAGINA[0] - 2 * MARGEN
 ALTO_CABECERA_SIGUIENTE = 26  # pt: encabezado compacto de las páginas siguientes (sin banner)
+BANNER_EXCEL_MAX_PX = 700  # px: ancho máximo del banner en Excel (proporción original, sin recortes)
 FRACCION_BANNER = 0.8  # el banner ocupa este ancho del área útil, centrado y con su proporción original (sin recortes)
 SLOGAN_PIE = f"GlucoLume · {brand.SLOGAN}"
 TEXTO_SIN_ESPACIOS_LARGO = 20  # desde acá, un texto sin espacios (un correo o un enlace) se corta dentro de la celda
@@ -363,7 +364,7 @@ def bannerExcel(hoja, anchos: tuple[float, ...], fila: int) -> int:
     if not banner:
         return fila
     total = sum(anchoPx(ancho) for ancho in anchos)
-    anchoImagen = round(total * FRACCION_BANNER)
+    anchoImagen = min(round(total * FRACCION_BANNER), BANNER_EXCEL_MAX_PX)  # tope: en una tabla ancha el banner no ocupa toda la pantalla
     altoImagen = round(anchoImagen / brand.proporcion(banner))
     filas = math.ceil(altoImagen / (ALTO_FILA_EXCEL * 96 / 72))
     for reservada in range(fila, fila + filas):
@@ -502,3 +503,42 @@ def indicadorExcel(hoja, fila: int, etiqueta: str, valor) -> int:
     hoja[f"B{fila}"].border = BORDE_FINO
     hoja[f"C{fila}"].border = BORDE_FINO
     return fila + 1
+
+
+def encabezadoInstitucionExcel(hoja, titulo: str, pares: list[tuple[str, str]], anchos: tuple[float, ...]) -> int:
+    """Inicio de una hoja de institución: banner completo, título del documento y los datos institucionales en filas de
+    etiqueta y valor (los vacíos no se muestran). Devuelve la primera fila libre."""
+    fila = bannerExcel(hoja, anchos, 1)
+    textoExcel(hoja[f"A{fila}"], titulo)
+    hoja[f"A{fila}"].font = Font(bold=True, size=14, color=TINTA_HEX)
+    fila += 2
+    for etiqueta, valor in pares:
+        if not valor:
+            continue
+        hoja.merge_cells(f"A{fila}:B{fila}")
+        hoja.merge_cells(f"C{fila}:F{fila}")
+        textoExcel(hoja[f"A{fila}"], etiqueta)
+        hoja[f"A{fila}"].font = Font(bold=True, color=brand.GRIS_TEXTO.lstrip("#"))
+        textoExcel(hoja[f"C{fila}"], valor)
+        hoja[f"C{fila}"].alignment = Alignment(vertical="top", wrap_text=True)
+        fila += 1
+    return fila + 1
+
+
+def tablaInstitucionalExcel(hoja, titulo: str, encabezados: tuple[str, ...], filas: list[list[str]], fila: int) -> int:
+    """Título de la tabla con su cantidad, encabezado rojo, filas con franja y un guion en lo no informado. El encabezado se repite al
+    imprimir. No se congela el panel: la tabla no empieza en la primera fila."""
+    cantidad = f"{titulo} · {len(filas)} {'registro' if len(filas) == 1 else 'registros'}"
+    textoExcel(hoja[f"A{fila}"], cantidad)
+    hoja[f"A{fila}"].font = Font(bold=True, size=11, color=ROJO_HEX)
+    fila += 1
+    encabezadoExcel(hoja, encabezados, fila)
+    cabecera = fila
+    for indice, valores in enumerate(filas):
+        fila += 1
+        for columna, valor in enumerate(valores, start=1):
+            celdaExcel(hoja.cell(row=fila, column=columna), valor if valor else "—", None, zebra=indice % 2 == 1)
+    hoja.auto_filter.ref = f"A{cabecera}:{get_column_letter(len(encabezados))}{max(fila, cabecera)}"
+    hoja.print_title_rows = f"{cabecera}:{cabecera}"
+    return fila + 2
+

@@ -14,7 +14,6 @@ from io import BytesIO
 from xml.sax.saxutils import escape
 
 from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -36,7 +35,7 @@ from app.services import institution as institutions
 from app.services import quota
 from app.services.csvExport import csvDate, csvText
 from app.services import exportTemplate as plantilla
-from app.services.exportHeader import ExportHeader, csvHeaderRows, exporterName, infoPairs, institutionDetails, xlsxHeader
+from app.services.exportHeader import ExportHeader, csvHeaderRows, exporterName, infoPairs, institutionDetails
 from app.services.exportAudit import auditedExport, rejectExport
 from app.services.platformDashboard import _requireSupervision, _rows
 from app.utils.timeZone import nowForDb
@@ -129,33 +128,18 @@ def _csvFile(sections, header: ExportHeader) -> bytes:
 
 
 def _xlsxFile(titulo: str, sections, header: ExportHeader) -> bytes:
-    book = Workbook()
-    book.properties.creator = "GlucoLume"
-    sheet = book.active
-    sheet.title = "Informe"
-    widths: dict = {}
-    row = xlsxHeader(sheet, header, 1, 2)
+    """Informe en Excel con la plantilla institucional compartida: banner, datos de la institución y una tabla por sección."""
+    book = plantilla.libroExcel(titulo)
+    hoja = book.active
+    hoja.title = "Informe"
+    widest = max(sections, key=lambda section: len(section[1]))
+    plantilla.anchoColumnasExcel(hoja, widest[1], [[v if v else "—" for v in row] for _, _, rows in sections for row in rows] or [[""] * len(widest[1])])
+    anchos = tuple(hoja.column_dimensions[get_column_letter(i + 1)].width or 12 for i in range(len(widest[1])))
+    fila = plantilla.encabezadoInstitucionExcel(hoja, titulo, infoPairs(header), anchos)
     for title, columns, rows in sections:
-        sheet.cell(row=row, column=1, value=title).font = Font(bold=True, size=11)
-        row += 1
-        for index, value in enumerate(columns, start=1):
-            cell = sheet.cell(row=row, column=index, value=value)
-            cell.font = Font(bold=True, color="FFFFFF")
-            cell.fill = PatternFill("solid", fgColor="B91C1C")
-            cell.alignment = Alignment(vertical="center", wrap_text=True)
-            widths[index] = max(widths.get(index, 0), len(str(value)))
-        row += 1
-        for values in _filled(columns, rows):
-            for index, value in enumerate(values, start=1):
-                sheet.cell(row=row, column=index, value=value).alignment = Alignment(vertical="top", wrap_text=True)
-                widths[index] = max(widths.get(index, 0), min(len(str(value)), 60))
-            row += 1
-        row += 1
-    for index, width in widths.items():
-        sheet.column_dimensions[get_column_letter(index)].width = min(max(width + 2, 12), 62)
-    stream = BytesIO()
-    book.save(stream)
-    return stream.getvalue()
+        fila = plantilla.tablaInstitucionalExcel(hoja, title, columns, [list(r) for r in rows], fila)
+    plantilla.imprimirExcel(hoja)
+    return plantilla.guardarExcel(book)
 
 
 def _pdfFile(titulo: str, sections, generado, header: ExportHeader) -> bytes:

@@ -84,23 +84,6 @@ def csvHeaderRows(header: ExportHeader) -> list[list[str]]:
     return [[field, value] for field, value in _pairs(header)]
 
 
-def xlsxHeader(sheet, header: ExportHeader, row: int, columns: int) -> int:
-    """Escribe el encabezado en la hoja desde `row` y devuelve la primera fila libre (con una línea de aire)."""
-    sheet.cell(row=row, column=1, value=header.nombre).font = Font(bold=True, size=14, color="B91C1C")
-    row += 1
-    if brandAssets.existing(BANNER_PATH):
-        width = 560  # px: ancho del banner en Excel; la altura sale de su proporción original
-        image = XlsxImage(str(BANNER_PATH))
-        image.width, image.height = width, int(width / brandAssets.proporcion(BANNER_PATH))
-        sheet.add_image(image, f"A{row}")
-        row += 1 + int(image.height / 20)  # cada fila mide unos 20 px
-    for field, value in _pairs(header)[1:]:
-        sheet.cell(row=row, column=1, value=field).font = Font(bold=True)
-        sheet.cell(row=row, column=2, value=value).alignment = Alignment(vertical="top", wrap_text=True)
-        row += 1
-    return row + 1
-
-
 def infoPairs(header: ExportHeader) -> list[tuple[str, str]]:
     """Datos del encabezado para el PDF: la institución y sus datos, y quién exporta. La fecha de generación va en el pie del documento."""
     pares = [("Institución", header.nombre), *header.detalles]

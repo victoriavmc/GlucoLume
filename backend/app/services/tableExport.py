@@ -10,13 +10,11 @@ from io import BytesIO
 from typing import Literal
 from xml.sax.saxutils import escape
 
-from openpyxl import Workbook
-from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from app.services import exportTemplate as plantilla
 from app.services.csvExport import csvBytes, csvDate
-from app.services.exportHeader import ExportHeader, csvHeaderRows, infoPairs, xlsxHeader
+from app.services.exportHeader import ExportHeader, csvHeaderRows, infoPairs
 
 FormatoExportacion = Literal["csv", "xlsx", "pdf"]
 
@@ -54,30 +52,24 @@ def tableFile(formato: str, nombreBase: str, titulo: str, columns: tuple[str, ..
 
 
 def _xlsxBytes(titulo: str, columns: tuple[str, ...], rows, header: ExportHeader | None = None) -> bytes:
-    book = Workbook()
-    book.properties.creator = "GlucoLume"
-    sheet = book.active
-    sheet.title = _CARACTERES_NO_PERMITIDOS_EN_HOJA.sub(" ", titulo)[:31] or "Datos"
-    first = xlsxHeader(sheet, header, 1, len(columns)) if header else 1  # fila del encabezado de la tabla
-    for index, column in enumerate(columns, start=1):
-        sheet.cell(row=first, column=index, value=column)
-    for offset, row in enumerate(rows, start=1):
-        for index, value in enumerate(row, start=1):
-            sheet.cell(row=first + offset, column=index, value=value)
-    for index in range(1, len(columns) + 1):
-        cell = sheet.cell(row=first, column=index)
-        cell.font = Font(bold=True)
-        cell.fill = PatternFill("solid", fgColor="DCE6F1")
-        cell.alignment = Alignment(vertical="center", wrap_text=True)
-    sheet.freeze_panes = f"A{first + 1}"
-    last = first + len(rows)
-    sheet.auto_filter.ref = f"A{first}:{get_column_letter(len(columns))}{max(last, first)}"
-    for index, column in enumerate(columns):
-        longest = max([len(column)] + [len(str(row[index])) for row in rows])
-        sheet.column_dimensions[get_column_letter(index + 1)].width = min(max(longest + 2, 12), _ANCHO_MAXIMO_EXCEL)
-    buffer = BytesIO()
-    book.save(buffer)
-    return buffer.getvalue()
+    """Excel con la plantilla institucional compartida: banner, datos de la institución, tabla con encabezado rojo e impresión A4."""
+    book = plantilla.libroExcel(titulo)
+    hoja = book.active
+    hoja.title = _CARACTERES_NO_PERMITIDOS_EN_HOJA.sub(" ", titulo)[:31] or "Datos"
+    plantilla.anchoColumnasExcel(hoja, columns, [[valor if valor else "—" for valor in row] for row in rows])
+    if header is None:  # tabla simple (sin institución): encabezado en la primera fila, panel congelado y filtros
+        plantilla.encabezadoExcel(hoja, columns, 1)
+        for indice, valores in enumerate(rows):
+            for columna, valor in enumerate(valores, start=1):
+                plantilla.celdaExcel(hoja.cell(row=indice + 2, column=columna), valor, None, zebra=indice % 2 == 1)
+        plantilla.titulosExcel(hoja, columns, rows)
+        plantilla.imprimirExcel(hoja)
+        return plantilla.guardarExcel(book)
+    anchos = tuple(hoja.column_dimensions[get_column_letter(indice + 1)].width for indice in range(len(columns)))
+    fila = plantilla.encabezadoInstitucionExcel(hoja, "Reporte de integrantes institucionales", infoPairs(header), anchos)
+    plantilla.tablaInstitucionalExcel(hoja, "Integrantes de la institución", columns, [list(row) for row in rows], fila)
+    plantilla.imprimirExcel(hoja)
+    return plantilla.guardarExcel(book)
 
 
 def _pdfBytes(titulo: str, columns: tuple[str, ...], rows, generado: datetime, header: ExportHeader | None = None) -> bytes:
