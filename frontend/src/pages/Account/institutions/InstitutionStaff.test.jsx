@@ -575,7 +575,7 @@ describe("Datos administrativos del vínculo", () => {
     expect(professional.getByText("MN 1")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Editar información profesional de Lucía Sosa" }));
     const form = screen.getByRole("form", { name: /Datos de Lucía Sosa/ });
-    expect(within(form).getByText("Lucía")).toBeInTheDocument(); // nombre profesional: el de la cuenta, no editable
+    expect(within(form).queryByText("Lucía")).not.toBeInTheDocument(); // el nombre de la cuenta no se edita ni se repite en el formulario
     expect(within(form).queryByLabelText("Nombre profesional")).not.toBeInTheDocument();
     const roles = within(within(form).getByLabelText("Rol institucional")).getAllByRole("option").map((option) => option.textContent);
     expect(roles).toEqual(["Moderador/a", "Operador/a", "Propietario/a"]);

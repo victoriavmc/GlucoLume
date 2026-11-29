@@ -260,16 +260,6 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
     <form className="professional-edit" onSubmit={handleSubmit} noValidate aria-label={`Datos de ${personName(member)}`}>
       {error && <Alert>{error}</Alert>}
       <div className="form-grid">
-        <div className="readonly-field">
-          <span className="field-label">Nombre profesional</span>
-          <span>{member.nombreProfesionalHistorico || 'Sin informar'}</span>
-          <small className="field-hint">Es el nombre de la cuenta.</small>
-        </div>
-        <div className="readonly-field">
-          <span className="field-label">Apellido profesional</span>
-          <span>{member.apellidoProfesionalHistorico || 'Sin informar'}</span>
-          <small className="field-hint">Es el apellido de la cuenta.</small>
-        </div>
         <TextField label="Matrícula profesional (opcional)" icon={IdCard} autoComplete="off" maxLength={100}
           value={form.matriculaProfesional} onChange={update('matriculaProfesional')} />
         <TextField label="Legajo institucional (opcional)" autoComplete="off" maxLength={100}
