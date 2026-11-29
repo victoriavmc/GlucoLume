@@ -5,7 +5,7 @@
 // pantalla no genera ni simula datos del sensor: muestra lo que el backend recibió y calculó.
 
 import {
-  Ban, CalendarDays, ChartColumn, Download, Droplet, FlaskConical, HeartPulse, BookOpen, Info, Mail, Settings, Smartphone, Sparkles,
+  Ban, CalendarDays, ChartColumn, Droplet, FlaskConical, HeartPulse, BookOpen, Info, Mail, Settings, Smartphone, Sparkles,
   Trash2, User, Utensils, Wind,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -14,11 +14,11 @@ import { useNavigate } from 'react-router-dom';
 import { enSegundoPlano } from '../../../api/client.js';
 import * as measurementsApi from '../../../api/measurementsApi.js';
 import { ExperimentalNotice } from '../../../components/ExperimentalNotice.jsx';
-import { Alert, CheckField, SelectField, SubmitButton, TextField } from '../../../components/FormControls.jsx';
+import { Alert, CheckField, SubmitButton, TextField } from '../../../components/FormControls.jsx';
 import { formatDate, sexoLabel } from '../accountFormat.js';
 import { useAuth } from '../../../auth/AuthContext.jsx';
 import { saveBlob } from '../../../utils/downloadFile.js';
-import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
+import { ExportFormatMenu } from './ExportFormatMenu.jsx';
 import '../institutions/exportControls.css';
 import { LiveAcquisition } from '../acquisition/LiveAcquisition.jsx';
 import { Badge } from '../../../components/Badge.jsx';
@@ -161,30 +161,14 @@ function CapillaryReference({ measurement, onSaved, handleOperationError }) {
 
 /** Descarga esta medición (CSV, Excel o PDF). La API valida el permiso y audita la exportación; acá solo se descarga lo que devuelve. */
 function MeasurementExport({ idMedicion, handleOperationError }) {
-  const [format, setFormat] = useState('csv');
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (event) => { if (event.key === 'Escape') setOpen(false); };
-    const onPointer = (event) => { if (ref.current && !ref.current.contains(event.target)) setOpen(false); };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
-    };
-  }, [open]);
-
-  async function download(chosen) {
-    setOpen(false);
+  async function download(format) {
     setExporting(true);
     setError('');
     try {
-      const { blob, filename } = await measurementsApi.exportOwnMeasurements({ alcance: 'SELECCION', idsMedicion: [idMedicion] }, chosen);
+      const { blob, filename } = await measurementsApi.exportOwnMeasurements({ alcance: 'SELECCION', idsMedicion: [idMedicion] }, format);
       saveBlob(blob, filename);
     } catch (exportFailure) {
       setError(handleOperationError(exportFailure));
@@ -195,25 +179,7 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
 
   return (
     <div className="export-toolbar">
-      <div className="export-menu" ref={ref}>
-        <button type="button" className="btn btn-primary" aria-haspopup="dialog" aria-expanded={open} disabled={exporting} onClick={() => setOpen((value) => !value)}>
-          {exporting && <span className="spinner" aria-hidden="true" />} <Download size={18} aria-hidden="true" /> Exportar
-        </button>
-        {open && (
-          <div className="export-menu-panel" role="dialog" aria-label="Exportar medición">
-            <fieldset className="export-menu-formats">
-              <legend>Formato</legend>
-              {EXPORT_FORMATS.map((item) => (
-                <label key={item.value} className="export-menu-option">
-                  <input type="radio" name="formato-medicion" value={item.value} checked={format === item.value}
-                    onChange={() => { setFormat(item.value); download(item.value); }} />
-                  {item.label}
-                </label>
-              ))}
-            </fieldset>
-          </div>
-        )}
-      </div>
+      <ExportFormatMenu label="Exportar" ariaLabel="Exportar medición" disabled={exporting} busy={exporting} onPick={download} />
       {error && <Alert>{error}</Alert>}
     </div>
   );

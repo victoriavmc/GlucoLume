@@ -2,7 +2,7 @@
 // perfil propio y cada paciente institucional: cambia solo de dónde salen los datos (`loadPage`/`loadEvolution`),
 // que el backend autoriza en cada consulta. Los gráficos usan solo mediciones completadas.
 
-import { Activity, ChevronLeft, ChevronRight, Download, Filter, Trash2 } from 'lucide-react';
+import { Activity, ChevronLeft, ChevronRight, Filter, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
@@ -12,7 +12,7 @@ import { Alert, SelectField, TextField } from '../../../components/FormControls.
 import { Modal } from '../../../components/Modal.jsx';
 import { SkeletonList } from '../../../components/Skeleton.jsx';
 import { saveBlob } from '../../../utils/downloadFile.js';
-import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
+import { ExportFormatMenu } from './ExportFormatMenu.jsx';
 import { useLatestRequest } from '../../../utils/useLatestRequest.js';
 import '../institutions/exportControls.css';
 import './MeasurementHistory.css';
@@ -85,7 +85,6 @@ export function MeasurementHistory({ loadPage, loadEvolution, detailPath, handle
   const [page, setPage] = useState(null);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(() => new Set()); // mediciones marcadas para exportar (solo de la página visible)
-  const [exportFormat, setExportFormat] = useState('csv');
   const [exporting, setExporting] = useState(false);
 
   const beginRequest = useLatestRequest(); // filtros, páginas, el refresco por vencimiento y «eliminar demos» comparten esta carga: gana la última
@@ -138,12 +137,12 @@ export function MeasurementHistory({ loadPage, loadEvolution, detailPath, handle
     });
   }
 
-  async function handleExport(body) {
+  async function handleExport(body, format) {
     setExporting(true);
     setError('');
     setNotice('');
     try {
-      const { blob, filename } = await onExport(body, exportFormat);
+      const { blob, filename } = await onExport(body, format);
       saveBlob(blob, filename);
       setNotice(`Exportación lista: ${filename}.`);
     } catch (exportError) {
@@ -250,15 +249,12 @@ export function MeasurementHistory({ loadPage, loadEvolution, detailPath, handle
                   Seleccionar esta página
                 </label>
                 <div className="history-export-actions">
-                  <SelectField label="Formato" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)} options={EXPORT_FORMATS} />
-                  <button type="button" className="btn btn-primary" disabled={selected.size === 0 || exporting}
-                    onClick={() => handleExport({ alcance: 'SELECCION', idsMedicion: [...selected] })}>
-                    <Download size={18} aria-hidden="true" /> Exportar seleccionadas{selected.size > 0 ? ` (${selected.size})` : ''}
-                  </button>
-                  <button type="button" className="btn btn-primary" disabled={exporting}
-                    onClick={() => handleExport({ alcance: 'TODOS', ...filledFilters(filters) })}>
-                    <Download size={18} aria-hidden="true" /> Exportar todas{filtered ? ' las filtradas' : ''} ({page.total})
-                  </button>
+                  <ExportFormatMenu label={`Exportar seleccionadas${selected.size > 0 ? ` (${selected.size})` : ''}`}
+                    disabled={selected.size === 0} busy={exporting}
+                    onPick={(format) => handleExport({ alcance: 'SELECCION', idsMedicion: [...selected] }, format)} />
+                  <ExportFormatMenu label={`Exportar todas${filtered ? ' las filtradas' : ''} (${page.total})`}
+                    busy={exporting}
+                    onPick={(format) => handleExport({ alcance: 'TODOS', ...filledFilters(filters) }, format)} />
                   {onDeleteOne && (
                     <button type="button" className="btn btn-outline" disabled={selectedIds.length === 0 || deletingSelected}
                       onClick={() => setConfirmingSelected(true)}>

@@ -173,12 +173,13 @@ describe('Mediciones: historial completo', () => {
     expect(screen.getByRole('button', { name: /Exportar seleccionadas/ })).toBeDisabled();
     await user.click(screen.getByRole('checkbox', { name: /Seleccionar la medición del/ }));
     await user.click(screen.getByRole('button', { name: /Exportar seleccionadas \(1\)/ }));
+    await user.click(screen.getByRole('radio', { name: 'CSV (.csv)' })); // elegir el formato descarga directamente
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
     const exports = () => calls.filter((call) => call.key === 'POST /measurements/export');
     expect(exports()[0].body).toEqual({ alcance: 'SELECCION', idsMedicion: ['m-exp'] });
     expect(new URL(exports()[0].url).searchParams.get('formato')).toBe('csv');
-    await user.selectOptions(screen.getByLabelText('Formato'), 'pdf');
     await user.click(screen.getByRole('button', { name: /Exportar todas \(1\)/ }));
+    await user.click(screen.getByRole('radio', { name: 'PDF (.pdf)' }));
     await waitFor(() => expect(exports()).toHaveLength(2));
     expect(exports()[1].body).toEqual({ alcance: 'TODOS', orden: 'desc' });
     expect(new URL(exports()[1].url).searchParams.get('formato')).toBe('pdf');
@@ -357,7 +358,7 @@ describe('Detalle y estados de una medición', () => {
     });
     renderAt(`/app/mediciones/${MEASUREMENT_ID}`);
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Exportar' }));
+    await user.click(await screen.findByRole('button', { name: 'Exportar medición' }));
     await user.click(screen.getByRole('radio', { name: 'PDF (.pdf)' })); // elegir el formato descarga directamente
     await waitFor(() => expect(calls.filter((call) => call.key === 'POST /measurements/export')).toHaveLength(1));
     const exported = calls.find((call) => call.key === 'POST /measurements/export');
