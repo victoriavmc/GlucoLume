@@ -1,4 +1,4 @@
-import { configure, screen, waitFor, within } from '@testing-library/react';
+import { configure, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -427,83 +427,151 @@ const HEALTH = {
 };
 const WITH_ADMIN = { ...INSTITUTION_DASHBOARD, administrativo: ADMIN, saludAgregada: HEALTH };
 
-describe('Panel de supervisión institucional (moderador y propietario)', () => {
-  it('muestra los indicadores administrativos, la actividad por fecha con canceladas, estados, modos y la carga por operador, sin pacientes', async () => {
-    instRoutes('MODERADOR', { [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}/supervision`);
+describe('Supervisión institucional (moderador y propietario): tres pestañas', () => {
+  const open = (query = '', { admin = ADMIN, health = HEALTH, rol = 'MODERADOR' } = {}) => {
+    const api = instRoutes(rol, {
+      [`GET ${IBASE}/dashboard`]: jsonResponse(200, { ...INSTITUTION_DASHBOARD, administrativo: admin, saludAgregada: health }),
+      [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }),
+    });
+    renderAt(`/app/instituciones/${IID}/supervision${query}`);
+    return api;
+  };
+  const lastDashboardUrl = (calls) => new URL(calls.filter((call) => call.key === `GET ${IBASE}/dashboard`).at(-1).url).searchParams;
+
+  it('la pestaña Actividad operativa muestra solo sus cuatro indicadores y sus gráficos, sin indicadores administrativos ni actividad reciente', async () => {
+    open();
     const kpis = within(await screen.findByRole('list', { name: 'Indicadores de actividad operativa' }));
+    expect(kpis.getAllByRole('listitem')).toHaveLength(4);
     expect(kpis.getByText('Mediciones iniciadas').closest('li')).toHaveTextContent('25');
+    expect(kpis.getByText('Completadas').closest('li')).toHaveTextContent('20');
     expect(kpis.getByText('Canceladas o inválidas').closest('li')).toHaveTextContent(/5.*3 canceladas · 2 inválidas/);
-    const dates = screen.getByRole('heading', { name: 'Evolución de las mediciones' }).closest('article');
-    expect(screen.getByText(/también las canceladas e inválidas/)).toBeInTheDocument();
-    expect(within(dates).getAllByText('Canceladas').length).toBeGreaterThan(0); // la actividad distingue estados, no solo las completadas
+    expect(kpis.getByText('Pacientes distintos con mediciones').closest('li')).toHaveTextContent('3');
+    expect(screen.queryByRole('list', { name: 'Indicadores administrativos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Indicadores de gestión del propietario' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Actividad reciente')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Evolución temporal de las mediciones' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Distribución por estado' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Distribución por modo' })).not.toBeInTheDocument(); // eso es de Análisis
+    expect(screen.queryByRole('region', { name: 'Resultados experimentales' })).not.toBeInTheDocument(); // eso es de Resultados
     const operators = within(screen.getByRole('table', { name: 'Distribución de trabajo por operador' }));
     expect(operators.getByText('Victoria Corti').closest('tr')).toHaveTextContent(/2.*14.*12.*2.*10.*4/);
-    expect(operators.getByText('Nueva Prueba').closest('tr')).toHaveTextContent('Desvinculado/a'); // con actividad en el período sigue apareciendo…
-    expect(screen.getByText(/se muestran solo si tuvieron actividad en el período/)).toBeInTheDocument(); // …y se explica por qué
-    expect(screen.queryByText(/Rosa|PAC-/)).not.toBeInTheDocument(); // nada de pacientes
+    expect(operators.getByText('Nueva Prueba').closest('tr')).toHaveTextContent('Desvinculado/a');
+    expect(screen.queryByText(/Rosa|PAC-/)).not.toBeInTheDocument(); // nada de pacientes identificados
   });
 
-  it('con una sola medición cancelada la actividad aparece y se explica que no hay resultados válidos', async () => {
-    const one = {
-      ...ADMIN, kpis: { ...ADMIN.kpis, ...counts(1, 0, 1, 0, 0, 0, 0), pacientesRegistrados: 1, pacientesActivos: 1 },
-      serie: [{ fecha: '2026-10-08', completadas: 0, canceladas: 1, invalidas: 0, enCurso: 0, experimentales: 0, demo: 0 }],
-      porModo: [{ modo: 'OXIMETRIA', ...counts(1, 0, 1, 0, 0, 0, 0) }, { modo: 'GLUCOSA_EXPERIMENTAL', ...counts(0, 0, 0, 0, 0, 0, 0) }],
-      porOperador: [ADMIN.porOperador[0]],
-    };
-    instRoutes('PROPIETARIO', {
-      [`GET ${IBASE}/dashboard`]: jsonResponse(200, { ...INSTITUTION_DASHBOARD, agregadosProtegidos: true, minimoPacientesAgregados: 5, administrativo: one,
-        estadisticas: { ...INSTITUTION_DASHBOARD.estadisticas, cantidadMediciones: 0 },
-        saludAgregada: { ...HEALTH, experimentales: withoutGroup('EXPERIMENTAL', 'PROTEGIDO', 'Los resultados experimentales se informan con al menos 5 pacientes distintos con mediciones en el conjunto elegido.'),
-          demo: withoutGroup('DEMO', 'SIN_DATOS', 'No hay mediciones DEMO completadas con estos filtros.') } }),
-      [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }),
-    });
-    renderAt(`/app/instituciones/${IID}/supervision`);
-    const kpis = within(await screen.findByRole('list', { name: 'Indicadores de actividad operativa' }));
-    expect(kpis.getByText('Mediciones iniciadas').closest('li')).toHaveTextContent('1'); // N = 1: se muestra
-    expect(kpis.getByText('Canceladas o inválidas').closest('li')).toHaveTextContent(/1.*1 canceladas/);
-    const dates = screen.getByRole('heading', { name: 'Evolución de las mediciones' }).closest('article');
-    expect(within(dates).queryByText('No hay actividad con estos filtros.')).not.toBeInTheDocument(); // el gráfico NO queda vacío
-    expect(within(dates).getByRole('img', { name: 'Evolución de las mediciones' })).toBeInTheDocument();
-    // Los resultados experimentales siguen protegidos (mensaje breve, sin tarjetas vacías) y no se inventan resultados DEMO.
-    expect(screen.getByText(/al menos 5 pacientes distintos con/)).toBeInTheDocument();
-    expect(screen.getByText(/No hay mediciones DEMO completadas con estos filtros/)).toBeInTheDocument();
-    expect(screen.queryByRole('article', { name: 'SpO₂' })).not.toBeInTheDocument();
+  it('cada pestaña muestra solo su contenido: Análisis no repite los indicadores y Resultados trae experimentales y DEMO separados', async () => {
+    open();
+    const tabs = await screen.findByRole('tablist', { name: 'Secciones de supervisión' });
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Análisis de mediciones' }));
+    expect(screen.getByRole('heading', { name: 'Distribución por modo' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Distribución por origen' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Frecuencia de mediciones por paciente' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Indicadores de actividad operativa' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Evolución temporal de las mediciones' })).not.toBeInTheDocument();
+    expect(screen.getByText(/elegí ese modo para verla/)).toBeInTheDocument(); // alimentación: solo con el modo de glucosa
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Resultados agregados' }));
+    expect(await screen.findByRole('region', { name: 'Datos DEMO (sintéticos)' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Resultados experimentales' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Distribución por modo' })).not.toBeInTheDocument();
   });
 
-  it('sin resultados válidos explica «No hay mediciones válidas para calcular resultados» sin ocultar la actividad', async () => {
-    instRoutes('MODERADOR', {
-      [`GET ${IBASE}/dashboard`]: jsonResponse(200, { ...WITH_ADMIN, estadisticas: EMPTY_STATS, agregadosProtegidos: false,
-        saludAgregada: { ...HEALTH, experimentales: withoutGroup('EXPERIMENTAL', 'SIN_DATOS', 'No hay mediciones experimentales completadas con estos filtros.'), demo: null } }),
-      [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }),
-    });
-    renderAt(`/app/instituciones/${IID}/supervision`);
-    expect(await screen.findByText(/No hay mediciones experimentales completadas con estos filtros/)).toBeInTheDocument();
-    expect(within(screen.getByRole('list', { name: 'Indicadores de actividad operativa' })).getByText('Mediciones iniciadas').closest('li')).toHaveTextContent('25');
+  it('la pestaña viaja en la URL: ?vista=resultados abre directamente Resultados agregados', async () => {
+    open('?vista=resultados');
+    expect(await screen.findByRole('region', { name: 'Resultados experimentales' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Resultados agregados' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('list', { name: 'Indicadores de actividad operativa' })).not.toBeInTheDocument();
   });
 
-  it('los filtros se envían al backend y por defecto incluyen DEMO', async () => {
-    const { calls } = instRoutes('MODERADOR', { [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}/supervision`);
-    await screen.findByRole('list', { name: 'Indicadores de actividad operativa' });
-    expect(new URL(calls.find((call) => call.key === `GET ${IBASE}/dashboard`).url).searchParams.get('origen')).toBe('TODOS');
-    expect(screen.getByRole('heading', { name: 'Resultados agregados' })).toBeInTheDocument();
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Operador' }), 'op-1');
-    // Cada cambio de filtro se pide al backend (nada se aplica en silencio): el operador viaja en la consulta.
-    await waitFor(() => expect(new URL(calls.filter((call) => call.key === `GET ${IBASE}/dashboard`).at(-1).url).searchParams.get('operador')).toBe('op-1'));
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Origen de los datos' }), 'DEMO');
+  it('el período es un desplegable; Desde y Hasta aparecen solo con Personalizado y la consulta usa esas fechas', async () => {
+    const { calls } = open();
+    const period = await screen.findByRole('combobox', { name: 'Período' });
+    expect(within(period).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Últimos 7 días', 'Últimos 30 días', 'Últimos 90 días', 'Últimos 180 días', 'Últimos 365 días', 'Todo el historial', 'Personalizado',
+    ]);
+    expect(screen.queryByLabelText('Desde')).not.toBeInTheDocument();
+    await userEvent.selectOptions(period, 'personalizado');
+    expect(screen.getByLabelText('Desde')).toBeInTheDocument();
+    expect(screen.getByLabelText('Hasta')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-10-10' } });
     await waitFor(() => {
-      const last = new URL(calls.filter((call) => call.key === `GET ${IBASE}/dashboard`).at(-1).url).searchParams;
-      expect([last.get('operador'), last.get('origen')]).toEqual(['op-1', 'DEMO']);
+      const params = lastDashboardUrl(calls);
+      expect([params.get('desde'), params.get('hasta')]).toEqual(['2026-10-01', '2026-10-10']);
     });
+    await userEvent.selectOptions(period, 'todo');
+    await waitFor(() => {
+      const params = lastDashboardUrl(calls);
+      expect([params.has('dias'), params.has('desde'), params.get('hasta') !== null]).toEqual([false, false, true]); // sin desde: todo el historial
+    });
+    await userEvent.selectOptions(period, '7');
+    expect(screen.queryByLabelText('Desde')).not.toBeInTheDocument();
+  });
+
+  it('cada pestaña muestra solo sus filtros y envía solo los suyos', async () => {
+    const { calls } = open();
+    const tabs = await screen.findByRole('tablist', { name: 'Secciones de supervisión' });
+    expect(screen.getByRole('combobox', { name: 'Estado' })).toBeInTheDocument(); // Actividad: estado y origen
+    expect(screen.getByRole('combobox', { name: 'Origen de los datos' })).toBeInTheDocument();
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Análisis de mediciones' }));
+    expect(screen.queryByRole('combobox', { name: 'Estado' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Modo de medición' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Origen de los datos' })).toBeInTheDocument();
+    expect(lastDashboardUrl(calls).has('estado')).toBe(false);
+    await userEvent.click(within(tabs).getByRole('tab', { name: 'Resultados agregados' }));
+    expect(await screen.findByRole('region', { name: 'Resultados experimentales' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'Operador' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Modo de medición' })).toBeInTheDocument();
+  });
+
+  it('sin mediciones hay un único estado vacío por pestaña, sin gráficos vacíos; con filtros distingue «sin coincidencias» y ofrece restablecer', async () => {
+    const none = {
+      ...ADMIN, kpis: { ...counts(0, 0, 0, 0, 0, 0, 0), pacientesRegistrados: 0, pacientesActivos: 0, pacientesConMediciones: 0, pacientesSinOperador: 0,
+        pacientesAsignadosOperador: null, operadoresActivos: 2, moderadoresActivos: 1, transferenciasPendientes: 0, transferenciasTotal: 0, dispositivosDisponibles: 0, dispositivosRegistrados: 0 },
+      serie: [], porModo: [], porEstado: [], porAlimentacion: [], porOperador: [],
+      pacientesPorCantidad: [{ desde: 0, hasta: 0, pacientes: 0 }, { desde: 1, hasta: 1, pacientes: 0 }, { desde: 2, hasta: 3, pacientes: 0 }, { desde: 4, hasta: 5, pacientes: 0 }, { desde: 6, hasta: null, pacientes: 0 }],
+    };
+    open('', { admin: none });
+    expect(await screen.findByText('Todavía no hay mediciones en el período elegido (últimos 30 días).')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Evolución temporal de las mediciones' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Distribución por estado' })).not.toBeInTheDocument();
+    expect(screen.queryByText('No hay actividad con estos filtros.')).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Estado' }), 'CANCELADA');
+    expect(await screen.findByText('Ninguna medición coincide con los filtros elegidos.')).toBeInTheDocument();
+    expect(screen.queryByText('Todavía no hay mediciones en el período elegido (últimos 30 días).')).not.toBeInTheDocument();
+    await userEvent.click(screen.getAllByRole('button', { name: 'Restablecer filtros' }).at(-1));
+    expect(await screen.findByText('Todavía no hay mediciones en el período elegido (últimos 30 días).')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Estado' })).toHaveValue('');
+  });
+
+  it('Análisis: la alimentación aparece solo con el modo de glucosa y la frecuencia por paciente se muestra', async () => {
+    open('?vista=analisis');
+    expect(await screen.findByRole('img', { name: 'Pacientes según su cantidad de mediciones' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Mediciones por condición de alimentación' })).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Modo de medición' }), 'GLUCOSA_EXPERIMENTAL');
+    expect(await screen.findByRole('img', { name: 'Mediciones por condición de alimentación' })).toBeInTheDocument();
+    const modes = within(screen.getByRole('table', { name: 'Estado y origen por modo de medición' }));
+    expect(modes.getByText('Oximetría').closest('tr')).toHaveTextContent(/18.*2.*2.*14.*4/);
+    expect(screen.getByText(/Un paciente puede medirse varias veces el mismo día/)).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Evolución temporal de las mediciones' })).not.toBeInTheDocument();
+  });
+
+  it('Análisis sin mediciones con pacientes activos sin ninguna: el dato se conserva como aviso y no como gráfico vacío', async () => {
+    const idle = {
+      ...ADMIN, kpis: { ...ADMIN.kpis, ...counts(0, 0, 0, 0, 0, 0, 0), pacientesActivos: 3, pacientesConMediciones: 0 },
+      serie: [], porModo: [], porEstado: [], porAlimentacion: [], porOperador: [],
+      pacientesPorCantidad: [{ desde: 0, hasta: 0, pacientes: 3 }, { desde: 1, hasta: 1, pacientes: 0 }, { desde: 2, hasta: 3, pacientes: 0 }, { desde: 4, hasta: 5, pacientes: 0 }, { desde: 6, hasta: null, pacientes: 0 }],
+    };
+    open('?vista=analisis', { admin: idle });
+    expect(await screen.findByText('3 pacientes activos sin mediciones en el período.')).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Pacientes según su cantidad de mediciones' })).not.toBeInTheDocument();
   });
 });
 
-describe('Resultados agregados (moderador y propietario)', () => {
+describe('Resultados de salud agregados (moderador y propietario)', () => {
   const open = (health, rol = 'MODERADOR') => {
     instRoutes(rol, { [`GET ${IBASE}/dashboard`]: jsonResponse(200, { ...WITH_ADMIN, saludAgregada: health }), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}/supervision`);
-    return screen.findByRole('heading', { name: 'Resultados agregados' });
+    renderAt(`/app/instituciones/${IID}/supervision?vista=resultados`);
+    return screen.findByText(/Solo mediciones completadas, de toda la institución/);
   };
 
   it('muestra experimentales y DEMO por separado, con tres tarjetas por origen y los DEMO identificados como datos sintéticos', async () => {
@@ -579,20 +647,14 @@ describe('Resultados agregados (moderador y propietario)', () => {
   });
 });
 
-describe('Varias mediciones por paciente en el dashboard institucional', () => {
-  it('distingue pacientes únicos de mediciones y muestra origen, pacientes con mediciones y alimentación', async () => {
+describe('Análisis de mediciones por paciente en el dashboard institucional', () => {
+  it('distingue pacientes únicos de mediciones y muestra origen, frecuencia por paciente y alimentación solo con glucosa', async () => {
     instRoutes('MODERADOR', { [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN), [`GET ${IBASE}/activity`]: jsonResponse(200, { items: [] }) });
-    renderAt(`/app/instituciones/${IID}/supervision`);
-    const kpis = within(await screen.findByRole('list', { name: 'Indicadores de actividad operativa' }));
-    expect(kpis.getByText('Pacientes con mediciones').closest('li')).toHaveTextContent(/3.*pacientes distintos/); // 3 personas
-    expect(kpis.getByText('Mediciones iniciadas').closest('li')).toHaveTextContent('25');
-    expect(screen.getByRole('img', { name: 'Mediciones por origen: 25 en total' })).toBeInTheDocument();
-    expect(screen.getByText(/3 pacientes distintos/)).toBeInTheDocument();
+    renderAt(`/app/instituciones/${IID}/supervision?vista=analisis`);
+    expect(await screen.findByRole('heading', { name: 'Distribución por origen' })).toBeInTheDocument();
     expect(screen.getByText(/Un paciente puede medirse varias veces el mismo día/)).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Pacientes según su cantidad de mediciones' })).toBeInTheDocument();
-    const food = screen.getByRole('img', { name: 'Mediciones por alimentación' });
-    expect(food).toBeInTheDocument();
-    expect(food.textContent).toMatch(/Sin informar/);
+    expect(screen.queryByRole('img', { name: 'Mediciones por condición de alimentación' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Rosa|PAC-/)).not.toBeInTheDocument();
   });
 });
@@ -647,8 +709,7 @@ describe('Dashboard por operador', () => {
     renderAt(`/app/instituciones/${IID}`);
     expect(await screen.findByRole('heading', { name: 'Mi dashboard de trabajo' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Nueva medición/ })).toHaveAttribute('href', `/app/instituciones/${IID}/pacientes?mios=1&medir=1`);
-    // Recursos (navegación de la institución) ofrece «Conectar dispositivo» al operador; la medición sigue llevando a conectar dentro de su flujo.
-    expect(screen.getByRole('link', { name: /Conectar dispositivo/ })).toHaveAttribute('href', `/app/instituciones/${IID}/conectar-dispositivo`);
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /Conectar dispositivo/ })).not.toBeInTheDocument(); // el panel no ofrece conectar: se hace desde Recursos o el flujo de medición
     expect(within(screen.getByRole('list', { name: 'Pacientes asignados' })).getByRole('link', { name: 'Medir a Rosa Díaz' })).toBeInTheDocument();
   });
 
