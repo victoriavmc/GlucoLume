@@ -35,6 +35,7 @@ from app.services import device as deviceService
 from app.services import institution as institutions
 from app.services import quota
 from app.services.csvExport import csvDate, csvText
+from app.services.exportHeader import ExportHeader, csvHeaderRows, exporterName, institutionDetails, pdfHeader, xlsxHeader
 from app.services.exportAudit import auditedExport, rejectExport
 from app.services.platformDashboard import _requireSupervision, _rows
 from app.utils.timeZone import nowForDb
@@ -66,18 +67,6 @@ def _memberRows(db: Session, idInstitucion, rol: str) -> tuple[list, int]:
     return out, active
 
 
-def _owner(db: Session, idInstitucion) -> tuple[str, str, str]:
-    row = db.execute(
-        select(User.nombre, User.apellido, User.correoElectronico)
-        .select_from(InstitutionUser).join(User, User.idUsuario == InstitutionUser.idUsuarioInvitado)
-        .where(InstitutionUser.idInstitucion == idInstitucion, InstitutionUser.rolInstitucion == "PROPIETARIO",
-               InstitutionUser.estadoRelacion == "ACTIVO", User.estado != "ELIMINADO")
-        .order_by(InstitutionUser.fechaInvitacion)).first()
-    if row is None:
-        return "", "", ""
-    return _text(row.nombre), _text(row.apellido), _text(row.correoElectronico)
-
-
 def _sections(db: Session, institution: Institution) -> list:
     idInstitucion = institution.idInstitucion
     row = _rows(db, [institution])[0]
@@ -86,13 +75,7 @@ def _sections(db: Session, institution: Institution) -> list:
     owner = " ".join(part for part in (ownerName, ownerLast) if part)
 
     summary = [
-        ["Institución", _text(row.nombre)],
-        ["Tipo", _text(row.tipoInstitucion)],
-        ["Tipo de identificador", _text(institution.tipoIdentificadorLegal)],
-        ["Identificador (CUIT)", _text(institution.identificadorLegal)],
         ["Estado", _ESTADO_INSTITUCION.get(row.estado, _text(row.estado))],
-        ["Propietario (nombre y apellido)", owner],
-        ["Correo del propietario", ownerMail],
         ["Inicio", csvDate(row.fechaInicio)],
         ["Finalización", csvDate(row.fechaFin)],
         ["Cuentas internas", str(row.cuentasInternas)],
@@ -119,7 +102,7 @@ def _sections(db: Session, institution: Institution) -> list:
                            _text(device.codigoDispositivo), _text(by)])
 
     return [
-        ("Institución", ("Campo", "Valor"), summary),
+        ("Cuentas, cupos y estado", ("Campo", "Valor"), summary),
         (f"Moderadores ({moderatorsActive} activos)", MEMBER_COLUMNS, moderators),
         (f"Operadores ({operatorsActive} activos)", MEMBER_COLUMNS, operators),
         ("Pacientes", ("Pacientes activos", "Pacientes registrados", "Mediciones totales", "Dispositivos"), patients),
@@ -131,9 +114,11 @@ def _filled(columns, rows) -> list:
     return rows if rows else [[""] * len(columns)]
 
 
-def _csvFile(sections) -> bytes:
+def _csvFile(sections, header: ExportHeader) -> bytes:
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\r\n")
+    writer.writerows(csvHeaderRows(header))
+    writer.writerow([])
     for title, columns, rows in sections:
         writer.writerow([title])
         writer.writerow(columns)
@@ -142,15 +127,13 @@ def _csvFile(sections) -> bytes:
     return ("﻿" + buffer.getvalue()).encode("utf-8")
 
 
-def _xlsxFile(titulo: str, sections) -> bytes:
+def _xlsxFile(titulo: str, sections, header: ExportHeader) -> bytes:
     book = Workbook()
     book.properties.creator = "GlucoLume"
     sheet = book.active
     sheet.title = "Informe"
     widths: dict = {}
-    row = 1
-    sheet.cell(row=row, column=1, value=titulo).font = Font(bold=True, size=13)
-    row += 2
+    row = xlsxHeader(sheet, header, 1, 2)
     for title, columns, rows in sections:
         sheet.cell(row=row, column=1, value=title).font = Font(bold=True, size=11)
         row += 1
@@ -174,7 +157,7 @@ def _xlsxFile(titulo: str, sections) -> bytes:
     return stream.getvalue()
 
 
-def _pdfFile(titulo: str, sections, generado) -> bytes:
+def _pdfFile(titulo: str, sections, generado, header: ExportHeader) -> bytes:
     stream = BytesIO()
     doc = SimpleDocTemplate(stream, pagesize=landscape(A4), leftMargin=14 * mm, rightMargin=14 * mm, topMargin=14 * mm,
                             bottomMargin=14 * mm, title=titulo, author="GlucoLume")
@@ -182,9 +165,10 @@ def _pdfFile(titulo: str, sections, generado) -> bytes:
     cell = ParagraphStyle("cell", parent=styles["Normal"], fontName="Helvetica", fontSize=8, leading=10)
     head = ParagraphStyle("head", parent=cell, fontName="Helvetica-Bold", textColor=colors.white)
     heading = ParagraphStyle("heading", parent=styles["Heading2"], fontName="Helvetica-Bold", fontSize=11, spaceBefore=8, spaceAfter=4)
-    story = [Paragraph(escape(titulo), ParagraphStyle("title", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=14)),
-             Paragraph(escape(f"Generado {generado:%d/%m/%Y %H:%M}"), cell), Spacer(1, 4)]
     usable = landscape(A4)[0] - 28 * mm
+    story = pdfHeader(header, usable)
+    story += [Paragraph(escape(titulo), ParagraphStyle("title", parent=styles["Heading1"], fontName="Helvetica-Bold", fontSize=14)),
+             Paragraph(escape(f"Generado {generado:%d/%m/%Y %H:%M}"), cell), Spacer(1, 4)]
     for title, columns, rows in sections:
         story.append(Paragraph(escape(title), heading))
         data = [[Paragraph(escape(str(c)), head) for c in columns]]
@@ -201,13 +185,13 @@ def _pdfFile(titulo: str, sections, generado) -> bytes:
     return stream.getvalue()
 
 
-def reportFile(formato: str, nombreBase: str, titulo: str, sections, generado) -> tuple:
+def reportFile(formato: str, nombreBase: str, titulo: str, sections, generado, header: ExportHeader) -> tuple:
     if formato == "csv":
-        return _csvFile(sections), nombreBase + ".csv"
+        return _csvFile(sections, header), nombreBase + ".csv"
     if formato == "xlsx":
-        return _xlsxFile(titulo, sections), nombreBase + ".xlsx"
+        return _xlsxFile(titulo, sections, header), nombreBase + ".xlsx"
     if formato == "pdf":
-        return _pdfFile(titulo, sections, generado), nombreBase + ".pdf"
+        return _pdfFile(titulo, sections, generado, header), nombreBase + ".pdf"
     raise ValueError(f"Formato de exportación desconocido: {formato}")
 
 
@@ -227,4 +211,5 @@ def exportInstitutionReport(db: Session, actor, idInstitucion, formato: str = "c
         export.registros = sum(len(rows) for _, _, rows in sections)
         now = nowForDb()
         safe = re.sub(r"[^A-Za-z0-9]+", "-", institution.nombre or "institucion").strip("-")[:40] or "institucion"
-        return reportFile(formato, f"informe-{safe}-{now:%Y%m%d-%H%M}", f"Informe de {institution.nombre}", sections, now)
+        header = ExportHeader(nombre=institution.nombre, detalles=institutionDetails(db, institution), exportadoPor=exporterName(actor), generado=now)
+        return reportFile(formato, f"informe-{safe}-{now:%Y%m%d-%H%M}", f"Informe de {institution.nombre}", sections, now, header)

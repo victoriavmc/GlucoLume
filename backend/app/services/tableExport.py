@@ -21,6 +21,7 @@ from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app.services.csvExport import csvBytes, csvDate
+from app.services.exportHeader import ExportHeader, csvHeaderRows, pdfHeader, xlsxHeader
 
 FormatoExportacion = Literal["csv", "xlsx", "pdf"]
 
@@ -42,36 +43,43 @@ def mediaTypeOf(formato: str) -> str:
     return _MEDIA_TYPES[formato]
 
 
-def tableFile(formato: str, nombreBase: str, titulo: str, columns: tuple[str, ...], rows, generado: datetime) -> tuple[bytes, str]:
-    """(contenido, nombre del archivo) de la tabla en el formato pedido. `nombreBase` lleva la fecha y la extensión se agrega acá."""
+def tableFile(formato: str, nombreBase: str, titulo: str, columns: tuple[str, ...], rows, generado: datetime,
+              header: ExportHeader | None = None) -> tuple[bytes, str]:
+    """(contenido, nombre del archivo) de la tabla en el formato pedido. `nombreBase` lleva la fecha y la extensión se agrega acá.
+    `header` (institución, banner, datos y quién exporta) va antes de la tabla en cada formato."""
     if formato == "csv":
-        content = csvBytes(columns, rows)
+        content = csvBytes(columns, rows, preamble=csvHeaderRows(header) if header else ())
     elif formato == "xlsx":
-        content = _xlsxBytes(titulo, columns, rows)
+        content = _xlsxBytes(titulo, columns, rows, header)
     elif formato == "pdf":
-        content = _pdfBytes(titulo, columns, rows, generado)
+        content = _pdfBytes(titulo, columns, rows, generado, header)
     else:
         raise ValueError(f"Formato de exportación desconocido: {formato}")
     return content, nombreBase + _EXTENSIONES[formato]
 
 
-def _xlsxBytes(titulo: str, columns: tuple[str, ...], rows) -> bytes:
+def _xlsxBytes(titulo: str, columns: tuple[str, ...], rows, header: ExportHeader | None = None) -> bytes:
     book = Workbook()
     book.properties.creator = "GlucoLume"
     sheet = book.active
     sheet.title = _CARACTERES_NO_PERMITIDOS_EN_HOJA.sub(" ", titulo)[:31] or "Datos"
-    sheet.append(list(columns))
-    for row in rows:
-        sheet.append(list(row))
-    for cell in sheet[1]:
+    first = xlsxHeader(sheet, header, 1, len(columns)) if header else 1  # fila del encabezado de la tabla
+    for index, column in enumerate(columns, start=1):
+        sheet.cell(row=first, column=index, value=column)
+    for offset, row in enumerate(rows, start=1):
+        for index, value in enumerate(row, start=1):
+            sheet.cell(row=first + offset, column=index, value=value)
+    for index in range(1, len(columns) + 1):
+        cell = sheet.cell(row=first, column=index)
         cell.font = Font(bold=True)
         cell.fill = PatternFill("solid", fgColor="DCE6F1")
         cell.alignment = Alignment(vertical="center", wrap_text=True)
-    sheet.freeze_panes = "A2"
-    sheet.auto_filter.ref = sheet.dimensions
+    sheet.freeze_panes = f"A{first + 1}"
+    last = first + len(rows)
+    sheet.auto_filter.ref = f"A{first}:{get_column_letter(len(columns))}{max(last, first)}"
     for index, column in enumerate(columns):
         longest = max([len(column)] + [len(str(row[index])) for row in rows])
-        sheet.column_dimensions[get_column_letter(index + 1)].width = min(longest + 2, _ANCHO_MAXIMO_EXCEL)
+        sheet.column_dimensions[get_column_letter(index + 1)].width = min(max(longest + 2, 12), _ANCHO_MAXIMO_EXCEL)
     buffer = BytesIO()
     book.save(buffer)
     return buffer.getvalue()
@@ -108,7 +116,7 @@ def _numerarPagina(canvas, doc) -> None:
     canvas.restoreState()
 
 
-def _pdfBytes(titulo: str, columns: tuple[str, ...], rows, generado: datetime) -> bytes:
+def _pdfBytes(titulo: str, columns: tuple[str, ...], rows, generado: datetime, header: ExportHeader | None = None) -> bytes:
     pagina = landscape(A4)
     margen = 14 * mm
     estilos = getSampleStyleSheet()
@@ -134,7 +142,8 @@ def _pdfBytes(titulo: str, columns: tuple[str, ...], rows, generado: datetime) -
         ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
         ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
     ]))
-    story = [
+    story = pdfHeader(header, pagina[0] - 2 * margen) if header else []
+    story += [
         Paragraph(escape(titulo), tituloEstilo),
         Paragraph(escape(f"Generado el {csvDate(generado)} · {len(rows)} registros"), subtitulo),
         Spacer(1, 5 * mm),

@@ -28,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import AuthError
 from app.models.audit import Audit
+from app.models.institution import Institution
 from app.models.institutionUser import InstitutionUser
 from app.models.user import User
 from app.schemas.personnel import (
@@ -46,6 +47,7 @@ from app.services.audit import personName, registerEvent
 from app.services.auditQuery import ROLE_VALUES, STATE_VALUES, Resolver, _json
 from app.services.csvExport import csvDate, csvText
 from app.services.exportAudit import auditedExport, rejectExport
+from app.services.exportHeader import ExportHeader, exporterName, institutionDetails
 from app.services.tableExport import tableFile
 from app.utils.timeZone import nowForDb
 
@@ -376,13 +378,14 @@ def erasePersonalData(db: Session, actor: User, idInstitucion: uuid.UUID, idInst
 
 EXPORT_TIPO_DATOS = "PERSONAL_INSTITUCION"
 EXPORT_COLUMNS = (
-    "Nombre", "Apellido", "Correo electrónico", "Rol", "Roles anteriores", "Estado", "Legajo", "Matrícula profesional",
-    "Fecha de invitación", "Fecha de incorporación", "Fecha de baja",
+    "Nombre", "Apellido", "Correo electrónico", "Rol en el sistema", "Función profesional (informada)", "Roles anteriores", "Estado",
+    "Legajo", "Matrícula profesional", "Fecha de invitación", "Fecha de incorporación", "Fecha de baja",
 )
 def _csvRow(item: PersonnelItem) -> list[str]:
     return [
         csvText(item.nombre), csvText(item.apellido), csvText(item.correoElectronico), csvText(_role(item.rolInstitucion)),
-        csvText(", ".join(_role(r) for r in item.rolesAnteriores)), csvText(STATE_VALUES.get(item.estadoRelacion, item.estadoRelacion)),
+        csvText(item.funcionProfesional), csvText(", ".join(_role(r) for r in item.rolesAnteriores)),
+        csvText(STATE_VALUES.get(item.estadoRelacion, item.estadoRelacion)),
         csvText(item.legajoInstitucional), csvText(item.matriculaProfesional), csvDate(item.fechaInvitacion),
         csvDate(item.fechaIncorporacion), csvDate(item.fechaBaja),
     ]
@@ -419,8 +422,11 @@ def exportPersonnel(db: Session, actor: User, idInstitucion: uuid.UUID, *, alcan
         items = _exportItems(db, idInstitucion, alcance, idsInstitucionUsuario or [], rol, estado, busqueda)
         export.registros = len(items)
         now = nowForDb()
+        institution = db.get(Institution, idInstitucion)
+        header = ExportHeader(nombre=institution.nombre, detalles=institutionDetails(db, institution), exportadoPor=exporterName(actor),
+                              generado=now)
         return tableFile(formato, f"personal-institucion-{now:%Y%m%d-%H%M}", "Personal de la institución", EXPORT_COLUMNS,
-                         [_csvRow(item) for item in items], now)
+                         [_csvRow(item) for item in items], now, header=header)
 
 
 # --- Invitaciones enviadas por la institución -----------------------------------------------------------------------------

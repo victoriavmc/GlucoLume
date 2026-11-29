@@ -77,8 +77,9 @@ def test_personal_en_excel_y_pdf_con_la_misma_cantidad_de_personas_y_auditoria(d
         assert filename.startswith("personal-institucion-") and filename.endswith(extension)
         assert content
     sheet = openpyxl.load_workbook(io.BytesIO(personnel.exportPersonnel(db, team.owner, team.id, alcance="TODOS", formato="xlsx")[0])).active
-    assert sheet.max_row == 4  # encabezado + propietaria, moderador y operadora
-    assert [cell.value for cell in sheet[1]] == list(personnel.EXPORT_COLUMNS)
+    header = next(r for r in range(1, sheet.max_row + 1) if sheet.cell(r, 1).value == "Nombre")
+    assert sheet.max_row - header == 3  # propietaria, moderador y operadora debajo del encabezado de la institución
+    assert [cell.value for cell in sheet[header]] == list(personnel.EXPORT_COLUMNS)
     formats = [json.loads(event.datosNuevos)["formato"] for event in auditOf(db, "EXPORTACION_COMPLETADA")]
     assert sorted(formats) == ["PDF", "XLSX", "XLSX"]
 

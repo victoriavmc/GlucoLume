@@ -22,7 +22,9 @@ from tests.test_institutions import expectError, institutional, relationOf, team
 def rowsOf(content: bytes) -> list[list[str]]:
     text = content.decode("utf-8")
     assert text.startswith("﻿"), "el CSV lleva BOM para que Excel reconozca las tildes"
-    return list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+    rows = list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+    # Antes de la tabla va el encabezado de la institución (nombre, datos, quién exporta): la tabla empieza en «Nombre».
+    return rows[next(i for i, row in enumerate(rows) if row and row[0] == "Nombre"):]
 
 
 def auditOf(db, action: str) -> list[Audit]:
@@ -43,7 +45,7 @@ def test_moderador_exporta_solo_las_personas_seleccionadas(db, mails, team):
     ids = [relationOf(db, team, team.operator).idInstitucionUsuario]
     rows = rowsOf(personnel.exportPersonnel(db, team.moderator, team.id, alcance="SELECCION", idsInstitucionUsuario=ids)[0])
     assert len(rows) == 2
-    assert rows[1][2] == "operadora@example.com" and rows[1][3] == "Operador/a" and rows[1][5] == "Activo"
+    assert rows[1][2] == "operadora@example.com" and rows[1][3] == "Operador/a" and rows[1][6] == "Activo"
 
 
 def test_todos_respeta_los_filtros_del_listado(db, mails, team):
@@ -97,3 +99,13 @@ def test_http_exporta_para_propietario_y_moderador_y_rechaza_al_operador(db, mai
     assert api(team.owner).post(base, json={"alcance": "ROBOT"}).status_code == 422
     selected = api(team.owner).post(base, json={"alcance": "SELECCION", "idsInstitucionUsuario": [str(uuid.uuid4())]})
     assert selected.status_code >= 400 and selected.json()["codigo"] == "DATOS_INVALIDOS"
+
+
+def test_el_encabezado_nombra_la_institucion_y_quien_exporta_y_muestra_el_rol_del_sistema(db, mails, team):
+    content, _ = personnel.exportPersonnel(db, team.owner, team.id, alcance="TODOS")
+    lines = content.decode("utf-8-sig").splitlines()
+    assert lines[0].startswith("Institución;")  # primero, la institución
+    assert any(line.startswith("Identificador legal") for line in lines[:15])
+    assert any(line.startswith("Exportado por;") for line in lines[:20])
+    header = next(line for line in lines if line.startswith("Nombre;"))
+    assert "Rol en el sistema" in header and "Función profesional (informada)" in header
