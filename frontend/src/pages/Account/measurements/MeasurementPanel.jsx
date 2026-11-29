@@ -164,8 +164,23 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
   const [format, setFormat] = useState('csv');
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape') setOpen(false); };
+    const onPointer = (event) => { if (ref.current && !ref.current.contains(event.target)) setOpen(false); };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [open]);
 
   async function download() {
+    setOpen(false);
     setExporting(true);
     setError('');
     try {
@@ -180,10 +195,27 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
 
   return (
     <div className="export-toolbar">
-      <SelectField label="Formato" value={format} onChange={(event) => setFormat(event.target.value)} options={EXPORT_FORMATS} />
-      <button type="button" className="btn btn-primary" disabled={exporting} onClick={download} aria-label="Exportar esta medición">
-        {exporting && <span className="spinner" aria-hidden="true" />} <Download size={16} aria-hidden="true" /> Exportar medición
-      </button>
+      <div className="export-menu" ref={ref}>
+        <button type="button" className="btn btn-primary" aria-haspopup="dialog" aria-expanded={open} disabled={exporting} onClick={() => setOpen((value) => !value)}>
+          {exporting && <span className="spinner" aria-hidden="true" />} <Download size={18} aria-hidden="true" /> Exportar
+        </button>
+        {open && (
+          <div className="export-menu-panel" role="dialog" aria-label="Exportar medición">
+            <fieldset className="export-menu-formats">
+              <legend>Formato</legend>
+              {EXPORT_FORMATS.map((item) => (
+                <label key={item.value} className="export-menu-option">
+                  <input type="radio" name="formato-medicion" value={item.value} checked={format === item.value} onChange={() => setFormat(item.value)} />
+                  {item.label}
+                </label>
+              ))}
+            </fieldset>
+            <div className="export-menu-scopes">
+              <button type="button" className="btn btn-primary" onClick={download}>Descargar esta medición</button>
+            </div>
+          </div>
+        )}
+      </div>
       {error && <Alert>{error}</Alert>}
     </div>
   );

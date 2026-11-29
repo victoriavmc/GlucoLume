@@ -357,8 +357,9 @@ describe('Detalle y estados de una medición', () => {
     });
     renderAt(`/app/mediciones/${MEASUREMENT_ID}`);
     const user = userEvent.setup();
-    await user.selectOptions(await screen.findByLabelText('Formato'), 'pdf');
-    await user.click(screen.getByRole('button', { name: 'Exportar esta medición' }));
+    await user.click(await screen.findByRole('button', { name: 'Exportar' }));
+    await user.click(screen.getByRole('radio', { name: 'PDF (.pdf)' }));
+    await user.click(screen.getByRole('button', { name: 'Descargar esta medición' }));
     await waitFor(() => expect(calls.filter((call) => call.key === 'POST /measurements/export')).toHaveLength(1));
     const exported = calls.find((call) => call.key === 'POST /measurements/export');
     expect(exported.body).toEqual({ alcance: 'SELECCION', idsMedicion: [MEASUREMENT_ID] });

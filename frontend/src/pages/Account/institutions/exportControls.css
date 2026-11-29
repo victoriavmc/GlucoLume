@@ -44,3 +44,50 @@
   min-width: 190px;
   margin: 0;
 }
+
+/* Menú «Exportar» de una medición (cuenta individual y de institución): disparador primario y panel con formato y descarga. */
+.export-menu {
+  position: relative;
+}
+
+.export-menu-panel {
+  position: absolute;
+  left: 0;
+  z-index: 20;
+  display: grid;
+  gap: 12px;
+  min-width: 260px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: var(--shadow-soft);
+}
+
+.export-menu-formats {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.export-menu-formats legend {
+  margin-bottom: 4px;
+  color: var(--ink-500);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.export-menu-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+
+.export-menu-scopes {
+  display: grid;
+  gap: 4px;
+}
