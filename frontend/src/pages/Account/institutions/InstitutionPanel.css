@@ -1264,3 +1264,30 @@ a.activity-link:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Revisión visual: el rojo queda para la identidad (encabezado, navegación, acciones y estados activos). Los íconos de título de cada
+   sección van en neutro; el rojo suave se reserva para el ícono del encabezado (.is-accent). */
+.institution-page .panel-icon {
+  background: var(--ink-50, #f3f4f8);
+  color: var(--ink-700);
+}
+
+.institution-page .panel-icon.is-accent {
+  background: var(--red-100);
+  color: var(--red-600);
+}
+
+.institution-head .panel-icon {
+  background: var(--red-100);
+  color: var(--red-600);
+}
+
+/* Movimiento reducido: sin transiciones de posición ni de barras en el panel. */
+@media (prefers-reduced-motion: reduce) {
+  .institution-page .stat-card,
+  .institution-page .exec-kpi,
+  .institution-page .quota-fill,
+  .institution-page .inst-nav-link {
+    transition: none;
+  }
+}
