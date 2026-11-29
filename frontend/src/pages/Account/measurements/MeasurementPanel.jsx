@@ -179,7 +179,7 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
 
   return (
     <div className="export-toolbar">
-      <ExportFormatMenu label="Exportar" ariaLabel="Exportar medición" disabled={exporting} busy={exporting} onPick={download} />
+      <ExportFormatMenu label="Exportar" ariaLabel="Exportar medición" align="start" disabled={exporting} busy={exporting} onPick={download} />
       {error && <Alert>{error}</Alert>}
     </div>
   );

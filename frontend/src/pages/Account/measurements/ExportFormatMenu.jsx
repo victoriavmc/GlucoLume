@@ -9,7 +9,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
 import '../institutions/exportControls.css';
 
-export function ExportFormatMenu({ label, ariaLabel, disabled = false, busy = false, onPick, scopes, className = 'btn btn-primary' }) {
+export function ExportFormatMenu({ label, ariaLabel, disabled = false, busy = false, onPick, scopes, align = 'end', className = 'btn btn-primary' }) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState('csv');
   const ref = useRef(null);
@@ -37,7 +37,7 @@ export function ExportFormatMenu({ label, ariaLabel, disabled = false, busy = fa
   }
 
   return (
-    <div className="export-menu" ref={ref}>
+    <div className={`export-menu${align === 'start' ? ' export-menu--start' : ''}`} ref={ref}>
       <button type="button" className={className} aria-haspopup="dialog" aria-expanded={open} aria-label={ariaLabel}
         disabled={disabled || busy} onClick={() => setOpen((value) => !value)}>
         {busy && <span className="spinner" aria-hidden="true" />} <Download size={18} aria-hidden="true" /> {label}

@@ -52,7 +52,7 @@
 
 .export-menu-panel {
   position: absolute;
-  left: 0;
+  right: 0;
   z-index: 20;
   display: grid;
   gap: 12px;
@@ -90,4 +90,10 @@
 .export-menu-scopes {
   display: grid;
   gap: 4px;
+}
+
+/* Menú pegado al borde izquierdo del botón (barras de exportación alineadas a la izquierda). Por defecto se alinea a la derecha. */
+.export-menu--start .export-menu-panel {
+  left: 0;
+  right: auto;
 }
