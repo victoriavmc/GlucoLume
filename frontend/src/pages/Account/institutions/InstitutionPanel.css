@@ -1224,3 +1224,66 @@ a.activity-link:focus-visible {
   gap: 6px;
   margin: 10px 0 0;
 }
+
+/* Supervisión: tres subsecciones (actividad operativa, análisis y resultados). Hasta cuatro indicadores por fila y gráficos en
+   una o dos columnas. Los estados vacíos son compactos: no reservan espacio ni dibujan ejes sin datos. */
+.mg-sub {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.mg-sub-head h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.mg-sub-head .field-hint {
+  margin: 2px 0 0;
+}
+
+.mg-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.mg-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+@media (min-width: 1000px) {
+  .mg-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mg-grid > .is-wide {
+    grid-column: 1 / -1;
+  }
+}
+
+.mg-grid > .mg-chart {
+  min-width: 0;
+  box-shadow: none;
+}
+
+.mg-empty {
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-soft);
+  border-radius: 10px;
+  color: var(--ink-500);
+  font-size: 14px;
+}
+
+.mg-empty b {
+  color: var(--ink-700);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .mg-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
