@@ -381,7 +381,6 @@ def writePrivateFile(path: Path, passwords: dict[str, str], anchor: datetime) ->
     lines = [
         "GlucoLume - credenciales de DEMOSTRACIÓN (privado)",
         "NO compartir. NO subir al repositorio. Cuentas sintéticas: no corresponden a personas reales.",
-        f"Fecha de ancla de los datos: {anchor:%Y-%m-%d}   Generado: {datetime.now():%Y-%m-%d %H:%M}",
         "Para regenerar contraseñas: python -m app.cli.demoSeed --aplicar --regenerar-contrasenas",
         "",
     ]
@@ -444,7 +443,7 @@ def writePublicMarkdown(path: Path, anchor: datetime) -> None:
     out = [
         "# Cuentas de demostración: inventario sin contraseñas",
         "",
-        f"Generado por `app/demo/seeder.py` para la fecha de ancla {anchor:%Y-%m-%d}. Todas las cuentas son sintéticas: los correos "
+        "Generado por `app/demo/seeder.py`. Todas las cuentas son sintéticas: los correos "
         "usan el dominio reservado `example.com` (salvo las cuentas con correo personalizado), los documentos llevan el prefijo `DEMO` y los dispositivos son `DEMO-DISP-*`. "
         "Las contraseñas están solo en el archivo privado de credenciales (fuera del repositorio).",
         "",
