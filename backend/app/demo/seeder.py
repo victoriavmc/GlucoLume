@@ -65,8 +65,8 @@ CORREOS_PERSONALIZADOS = {"grupo-integrante-2": "victoriavmcortitrabajos@gmail.c
 NOTA_MEDICION = "DEMO - medición sintética de demostración académica. No es un dato médico ni un resultado validado."
 NOTA_GRUPO = "Grupo familiar sintético de demostración académica."
 HISTORY_START = date(2022, 1, 1)  # primera medición del historial demo
-DATA_END_DATE = date(2026, 11, 26)  # último día del historial (hoy): la última medición de cada cuenta es ese día a las 17:00
-DATA_END_HOUR = 17
+DATA_END_DATE = date(2026, 11, 30)  # último día del historial (lunes): la última medición de cada cuenta es ese día a las 13:00
+DATA_END_HOUR = 13
 HISTORY_DAYS = (DATA_END_DATE - HISTORY_START).days
 HISTORY_START_DATETIME = datetime.combine(HISTORY_START, time(0, 0))
 
@@ -138,7 +138,19 @@ ACCOUNTS_BY_KEY = {account.key: account for account in ACCOUNTS}
 USUARIOS_DEMO = {account.key: f"individuo{n}" for n, account in enumerate(ACCOUNTS, start=1)}
 
 # Integrantes del grupo: permisos de compartición (compartePerfil, comparteUltimaMedicion, comparteHistorial, notificaMedicion)
-# Todos miden a diario: entre 2 y 3 mediciones por día (ver individualMeasurementsFor).
+# Frecuencia de medición (ver individualMeasurementsFor): 0 = todos los días, con 2 o 3 mediciones por día;
+# n > 0 = solo en los días de medición cada n días, con 1 a 3 mediciones por día de medición.
+CADENCIA_POR_CUENTA: dict[str, int] = {
+    "individual-a": 0,
+    "grupo-admin": 0,
+    "grupo-integrante-1": 1,
+    "grupo-integrante-2": 2,
+    "grupo-integrante-3": 3,
+    "grupo-integrante-4": 2,
+    "grupo-integrante-5": 0,
+    "grupo-integrante-6": 0,
+    "grupo-integrante-7": 0,
+}
 GROUP_MEMBERS: tuple[tuple[str, tuple[bool, bool, bool, bool]], ...] = (
     ("grupo-integrante-1", (True, False, False, False)),
     ("grupo-integrante-2", (False, True, False, False)),
@@ -270,15 +282,24 @@ def _estado(rng: random.Random) -> str:
 
 
 def individualMeasurementsFor(profileKey: str, *, baseBpm: int) -> tuple[MeasurementSpec, ...]:
-    """Historial de una cuenta individual desde HISTORY_START hasta DATA_END_DATE (hoy). Cada día tiene entre 2 y 3 mediciones
-    en horas distintas, sin días vacíos. El último día termina con una medición a las 17:00."""
+    """Historial de una cuenta individual desde HISTORY_START hasta DATA_END_DATE (inclusive). Según CADENCIA_POR_CUENTA:
+    - cadencia 0: todos los días, 2 o 3 mediciones por día;
+    - cadencia n: solo en los días de medición (cada n días contando desde DATA_END_DATE), 1 a 3 mediciones por día.
+    Como el último día siempre es de medición, toda cuenta tiene datos recientes. El último día termina con una medición a
+    las DATA_END_HOUR (13:00) y nunca hay mediciones posteriores."""
     rng = random.Random(f"demo-mediciones:{profileKey}")
+    cadencia = CADENCIA_POR_CUENTA[profileKey]
+    diaria = cadencia == 0
     out: list[MeasurementSpec] = []
     for dayOffset in range(HISTORY_DAYS, -1, -1):
+        if not diaria and dayOffset % cadencia != 0:
+            continue  # día sin medición para esta cuenta
         if dayOffset == 0:
-            hours = sorted(rng.sample(range(7, DATA_END_HOUR), k=rng.choice((1, 2)))) + [DATA_END_HOUR]
+            pool = (1, 2) if diaria else (0, 1, 2)  # más la medición de cierre a las 13:00
+            hours = sorted(rng.sample(range(7, DATA_END_HOUR), k=rng.choice(pool))) + [DATA_END_HOUR]
         else:
-            hours = sorted(rng.sample(range(7, 23), k=rng.choice((2, 3))))
+            pool = (2, 3) if diaria else (1, 2, 3)
+            hours = sorted(rng.sample(range(7, 23), k=rng.choice(pool)))
         for position, hour in enumerate(hours):
             last = dayOffset == 0 and position == len(hours) - 1
             minute = 0 if last else rng.randint(0, 59)
@@ -673,7 +694,7 @@ def assertAllowed(*, autorizarProduccion: bool = False, confirmarBase: str | Non
 
 
 def defaultAnchor() -> datetime:
-    """Medianoche del último día del historial demo (DATA_END_DATE): los datos terminan ese día a las 17:00, siempre."""
+    """Medianoche del último día del historial demo (DATA_END_DATE): los datos terminan ese día a las 13:00, siempre."""
     return datetime.combine(DATA_END_DATE, time(0, 0))
 
 

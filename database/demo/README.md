@@ -30,7 +30,7 @@ Nueve cuentas `CONSUMIDOR_FINAL` activas, sin instituciones ni personal instituc
 - `individual-a`: sin grupo familiar.
 - Grupo «Grupo familiar DEMO»: `grupo-admin` (administrador, sus datos no se comparten) y siete integrantes `grupo-integrante-1` a `-7` con permisos distintos (datos básicos, última medición, historial, avisos). Los integrantes 6 y 7 comparten todo.
 - Cada cuenta tiene su propio dispositivo (`DEMO-DISP-IND-01` a `-09`), vinculado a la cuenta.
-- Mediciones desde el 01/01/2022 hasta el 23/11/2026. Cada cuenta tiene de 1 a 3 mediciones en los días que mide; la última es el 23/11/2026 a las 17:00.
+- Mediciones desde el 01/01/2022 hasta el 30/11/2026. Algunas cuentas miden todos los días (2 o 3 mediciones por día) y otras cada 1, 2 o 3 días (1 a 3 mediciones por día de medición). La última medición de cada cuenta es el 30/11/2026 a las 13:00.
 
 Para ver las contraseñas (no las pegues en chats):
 
