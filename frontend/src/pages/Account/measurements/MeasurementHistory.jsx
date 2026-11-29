@@ -249,12 +249,16 @@ export function MeasurementHistory({ loadPage, loadEvolution, detailPath, handle
                   Seleccionar esta página
                 </label>
                 <div className="history-export-actions">
-                  <ExportFormatMenu label={`Exportar seleccionadas (${selected.size})`}
-                    disabled={selected.size === 0} busy={exporting}
-                    onPick={(format) => handleExport({ alcance: 'SELECCION', idsMedicion: [...selected] }, format)} />
-                  <ExportFormatMenu label={`Exportar todas (${page.total})`}
-                    busy={exporting}
-                    onPick={(format) => handleExport({ alcance: 'TODOS', ...filledFilters(filters) }, format)} />
+                  <ExportFormatMenu label="Exportar" busy={exporting} scopes={[
+                    {
+                      label: `Exportar seleccionadas (${selected.size})`, disabled: selected.size === 0,
+                      onPick: (format) => handleExport({ alcance: 'SELECCION', idsMedicion: [...selected] }, format),
+                    },
+                    {
+                      label: `Exportar todas (${page.total})`,
+                      onPick: (format) => handleExport({ alcance: 'TODOS', ...filledFilters(filters) }, format),
+                    },
+                  ]} />
                   {onDeleteOne && (
                     <button type="button" className="btn btn-outline" disabled={selectedIds.length === 0 || deletingSelected}
                       onClick={() => setConfirmingSelected(true)}>
