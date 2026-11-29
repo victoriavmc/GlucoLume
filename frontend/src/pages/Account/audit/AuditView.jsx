@@ -57,14 +57,16 @@ function Summary({ summary, failed, global }) {
       <KpiGrid label="Resumen de la auditoría" compact>
         <Kpi icon={ListChecks} label="Total de eventos" value={summary.total} />
         <Kpi icon={CheckCircle2} tone="ok" label="Exitosos" value={summary.exitosos} />
-        <Kpi icon={XCircle} tone="danger" label="Fallidos" value={summary.fallidos} />
-        <Kpi icon={ShieldAlert} tone="warn" label="Operaciones críticas" value={summary.criticas} />
+        {/* Advertencia y error solo cuando hay casos: un cero no se pinta de alerta. */}
+        <Kpi icon={XCircle} tone={summary.fallidos > 0 ? 'danger' : undefined} label="Fallidos" value={summary.fallidos} />
+        <Kpi icon={ShieldAlert} tone={summary.criticas > 0 ? 'warn' : undefined} label="Operaciones críticas" value={summary.criticas} />
       </KpiGrid>
       {security && (
         <KpiGrid label="Seguridad según los filtros" compact>
-          <Kpi icon={KeyRound} tone="warn" label="Accesos fallidos" value={summary.accesosFallidos} />
-          <Kpi icon={ShieldAlert} tone="warn" label="Eventos sospechosos" value={summary.sospechosos} />
-          <Kpi icon={ShieldCheck} tone="danger" label="Controles activados" value={summary.confirmados} />
+          <Kpi icon={KeyRound} tone={summary.accesosFallidos > 0 ? 'warn' : undefined} label="Accesos fallidos" value={summary.accesosFallidos} />
+          <Kpi icon={ShieldAlert} tone={summary.sospechosos > 0 ? 'warn' : undefined} label="Eventos sospechosos" value={summary.sospechosos} />
+          {/* Un control activado es una protección que funcionó: no es una alerta. */}
+          <Kpi icon={ShieldCheck} label="Controles activados" value={summary.confirmados} />
         </KpiGrid>
       )}
       {(summary.porModulo.length > 0 || (global && summary.porInstitucion.length > 0)) && (
