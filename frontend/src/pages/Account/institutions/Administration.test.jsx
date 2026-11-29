@@ -66,7 +66,7 @@ describe('Administración → Datos', () => {
 describe('Datos institucionales: zona de riesgo', () => {
   it('muestra el título de la página, la zona de riesgo con la eliminación y ninguna pestaña', async () => {
     open('PROPIETARIO', 'datos');
-    expect(await screen.findByRole('heading', { name: 'Datos institucionales' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Configuración institucional' })).toBeInTheDocument();
     expect(screen.getByText(/Última actualización: 02\/10\/2026 11:30/)).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Secciones de administración' })).not.toBeInTheDocument();
     const risk = within(screen.getByRole('heading', { name: 'Zona de riesgo' }).closest('div'));
@@ -77,7 +77,7 @@ describe('Datos institucionales: zona de riesgo', () => {
 
   it('el moderador ve los datos pero no la zona de riesgo', async () => {
     open('MODERADOR', 'datos');
-    expect(await screen.findByRole('heading', { name: 'Datos institucionales' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Configuración institucional' })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Zona de riesgo' })).not.toBeInTheDocument();
   });
 });

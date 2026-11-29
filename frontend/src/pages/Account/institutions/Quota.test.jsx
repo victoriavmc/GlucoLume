@@ -114,7 +114,8 @@ describe("Cupos en Personal y en Datos institucionales", () => {
     routes("MODERADOR", quota(325));
     renderAt(`/app/instituciones/${ID}/administracion/datos`);
     expect(await screen.findByText("Capacidad máxima de cuentas activas")).toBeInTheDocument();
-    expect(screen.getByText(/1\.000 \(administrada por el sistema\)/)).toBeInTheDocument();
+    expect(screen.getByText("Quién la administra").closest("div")).toHaveTextContent("GlucoLume");
+    expect(screen.getByText("Capacidad máxima de cuentas activas").closest("div")).toHaveTextContent("1.000");
     expect(screen.queryByRole("spinbutton")).not.toBeInTheDocument(); // sin campo editable
     await waitFor(() => expect(screen.queryByRole("textbox", { name: /Capacidad/ })).not.toBeInTheDocument());
   });

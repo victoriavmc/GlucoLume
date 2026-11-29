@@ -48,7 +48,8 @@ const loadInstitutionDataPage = () => import('./pages/Account/institutions/Insti
 const InstitutionDataPage = lazyNamed(loadInstitutionDataPage, 'InstitutionDataPage');
 const loadInstitutionSubnav = () => import('./pages/Account/institutions/InstitutionSubnav.jsx');
 const PatientsTabs = lazyNamed(loadInstitutionSubnav, 'PatientsTabs');
-const ResourcesTabs = lazyNamed(loadInstitutionSubnav, 'ResourcesTabs');
+const ResourcesTabs = lazyNamed(loadInstitutionSubnav, 'ResourcesTabs');
+const InstitutionResourcesPage = lazyNamed(() => import('./pages/Account/institutions/InstitutionResourcesPage.jsx'), 'InstitutionResourcesPage');
 const PersonnelLayout = lazyNamed(loadInstitutionSubnav, 'PersonnelLayout');
 const loadInstitutionDashboards = () => import('./pages/Account/institutions/dashboard/InstitutionDashboards.jsx');
 const OperatorDashboardPage = lazyNamed(loadInstitutionDashboards, 'OperatorDashboardPage');
@@ -332,6 +333,7 @@ export function AppRoutes() {
             <Route path="pacientes/reasignaciones" element={<SectionGuard permission="CONSULTAR_EQUIPO"><PatientsTabs /><ReassignmentsPage /></SectionGuard>} />
             <Route path="pacientes/transferencias" element={<><PatientsTabs /><TransfersPage /></>} />
             <Route path="pacientes/transferencias/:idTransferencia" element={<><PatientsTabs /><TransferDetailPage /></>} />
+            <Route path="recursos" element={<InstitutionResourcesPage />} />
             <Route path="conectar-dispositivo" element={<><ResourcesTabs /><InstitutionConnectDevicePage /></>} />
             <Route path="dispositivos" element={<SectionGuard permission="GESTIONAR_DISPOSITIVOS"><ResourcesTabs /><InstitutionDevicesPage /></SectionGuard>} />
             <Route path="dispositivos/:idDispositivo" element={<SectionGuard permission="GESTIONAR_DISPOSITIVOS"><InstitutionDeviceDetailPage /></SectionGuard>} />

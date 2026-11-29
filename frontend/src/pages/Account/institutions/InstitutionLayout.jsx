@@ -27,7 +27,7 @@ function breadcrumbs(pathname, idInstitucion) {
   const base = `/app/instituciones/${idInstitucion}`;
   const [section, sub, detail] = pathname.split(`/${idInstitucion}`)[1]?.split('/').filter(Boolean) ?? [];
   if (!section || section === 'panel') return [{ label: 'Panel' }];
-  if (section === 'administracion' && (!sub || sub === 'datos')) return [{ label: 'Datos institucionales' }];
+  if (section === 'administracion' && (!sub || sub === 'datos')) return [{ label: 'Configuración institucional' }];
   const crumbs = [{ label: SECTION_LABELS[section] ?? section, to: `${base}/${section}` }];
   if (section === 'personal' && sub === 'perfil') return [...crumbs, { label: 'Perfil del trabajador' }];
   if (section === 'auditoria' && sub) return [...crumbs, { label: 'Detalle del evento' }]; // auditoria/:idEvento

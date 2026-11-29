@@ -387,12 +387,12 @@ describe('Panel según el rol', () => {
     expect(within(crumbs).getByRole('link', { name: 'Personal' })).toBeInTheDocument();
   });
 
-  it('Datos institucionales es una página completa (sin pestañas) con su zona de riesgo; la ruta de Configuración lleva a ella', async () => {
+  it('Configuración institucional es una página completa (sin pestañas) con su zona de riesgo; la ruta de Configuración lleva a ella', async () => {
     routes({ [`GET ${BASE}`]: jsonResponse(200, detail('PROPIETARIO')) });
     renderAt(`/app/instituciones/${ID}/configuracion`);
-    expect(await screen.findByRole('heading', { name: 'Datos institucionales' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Configuración institucional' })).toBeInTheDocument();
     const crumbs = screen.getByRole('navigation', { name: 'Ruta de navegación' });
-    expect(within(crumbs).getByText('Datos institucionales')).toHaveAttribute('aria-current', 'page');
+    expect(within(crumbs).getByText('Configuración institucional')).toHaveAttribute('aria-current', 'page');
     expect(screen.queryByRole('navigation', { name: 'Secciones de administración' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Zona de riesgo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Eliminar institución' })).toBeInTheDocument();

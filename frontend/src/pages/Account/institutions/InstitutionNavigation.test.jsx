@@ -133,3 +133,13 @@ describe('Encabezado y navegación institucional', () => {
     expect(tabs.getByRole('link', { name: 'Matrices' })).toHaveAttribute('href', `${PANEL}/matrices`);
   });
 });
+
+describe('Recursos: hub con una tarjeta por módulo según el permiso', () => {
+  it('el propietario ve dispositivos y matrices, cada uno con un único acceso', async () => {
+    open('/recursos');
+    expect(await screen.findByRole('heading', { name: 'Dispositivos' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Matrices de glucosa' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver inventario' })).toHaveAttribute('href', `${PANEL}/dispositivos`);
+    expect(screen.getByRole('link', { name: 'Administrar matrices' })).toHaveAttribute('href', `${PANEL}/matrices`);
+  });
+});

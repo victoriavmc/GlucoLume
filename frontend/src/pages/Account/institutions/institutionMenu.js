@@ -7,7 +7,7 @@ import { createContext, useContext } from 'react';
 import { can } from './institutionFormat.js';
 
 export const SECTION_LABELS = {
-  panel: 'Panel', personal: 'Personal', pacientes: 'Pacientes', dispositivos: 'Dispositivos', matrices: 'Matrices',
+  recursos: 'Recursos', panel: 'Panel', personal: 'Personal', pacientes: 'Pacientes', dispositivos: 'Dispositivos', matrices: 'Matrices',
   administracion: 'Administración', auditoria: 'Auditoría', actividad: 'Actividad', 'conectar-dispositivo': 'Conectar dispositivo',
 };
 
@@ -55,7 +55,9 @@ export function institutionTabs(institution) {
   if (can(institution, 'GESTIONAR_DISPOSITIVOS')) resources.push('dispositivos');
   if (can(institution, 'GESTIONAR_MATRICES')) resources.push('matrices');
   if (operator) resources.push('conectar-dispositivo');
-  if (resources.length) tabs.push({ key: 'recursos', label: 'Recursos', to: resources[0], match: ['dispositivos', 'matrices', 'conectar-dispositivo'] });
+  // Con dispositivos o matrices, Recursos abre el hub (dos tarjetas); quien solo conecta dispositivos va directo a esa pantalla.
+  const hub = can(institution, 'GESTIONAR_DISPOSITIVOS') || can(institution, 'GESTIONAR_MATRICES');
+  if (resources.length) tabs.push({ key: 'recursos', label: 'Recursos', to: hub ? 'recursos' : resources[0], match: ['recursos', 'dispositivos', 'matrices', 'conectar-dispositivo'] });
   if (can(institution, 'CONSULTAR_AUDITORIA')) tabs.push({ key: 'auditoria', label: 'Auditoría', to: 'auditoria', match: ['auditoria'] });
   return tabs;
 }
