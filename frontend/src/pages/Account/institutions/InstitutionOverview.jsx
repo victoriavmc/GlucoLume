@@ -42,15 +42,6 @@ function ManagementOverview() {
 
     <>
 
-      {can(institution, 'GESTIONAR_MODERADORES') && institution.cantidadModeradores === 0 && (
-
-        <p className="field-hint quick-note">
-
-          Los operadores los incorporan los moderadores: empezá designando un moderador (sección Personal).
-
-        </p>
-
-      )}
 
       <ExecutiveIndicators institution={institution} />
 
