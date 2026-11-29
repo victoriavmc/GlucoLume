@@ -27,3 +27,9 @@ def test_un_operador_sin_pacientes_cambia_de_rol(db, mails, team):
     link = relationOf(db, team, team.operator).idInstitucionUsuario
     member = institutions.changeMemberRole(db, team.owner, team.id, link, "MODERADOR")
     assert member.rolInstitucion == "MODERADOR"
+
+
+def test_la_ruta_de_cambio_de_rol_se_documenta_sin_errores():
+    from app.main import app
+
+    assert "/api/v1/institutions/{idInstitucion}/members/{idInstitucionUsuario}/rol" in app.openapi()["paths"]

@@ -27,6 +27,7 @@ from app.schemas.institution import (
     MemberCandidate,
     MemberEmailRequest,
     MemberAdminUpdateRequest,
+    MemberRoleRequest,
     MemberInviteRequest,
     MemberRead,
     MyInstitutionRead,
