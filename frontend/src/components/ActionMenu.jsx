@@ -32,7 +32,7 @@ export function placeMenu(anchor, menu, align) {
   return { top, left, openUp };
 }
 
-export function ActionMenu({ label, trigger, items, align = 'right', className = '' }) {
+export function ActionMenu({ label, trigger, items, align = 'right', className = '', buttonClassName = '' }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef(null);
   const buttonRef = useRef(null);
@@ -133,7 +133,7 @@ export function ActionMenu({ label, trigger, items, align = 'right', className =
 
   return (
     <div className={`action-menu ${className}`.trim()} ref={rootRef}>
-      <button type="button" ref={buttonRef} className="action-menu-button" aria-label={label} aria-haspopup="menu" aria-expanded={open}
+      <button type="button" ref={buttonRef} className={`action-menu-button ${buttonClassName}`.trim()} aria-label={label} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined} onClick={() => setOpen((current) => !current)} onKeyDown={onButtonKeyDown}>
         {trigger}
       </button>

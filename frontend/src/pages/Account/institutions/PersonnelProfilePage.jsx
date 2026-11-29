@@ -659,7 +659,8 @@ export function PersonnelProfilePage() {
 
 
 
-            <ActionMenu label={`Exportar a ${profile.nombreCompleto}`} align="right" trigger={<><Download size={16} aria-hidden="true" /> Exportar</>}
+            <ActionMenu label={`Exportar a ${profile.nombreCompleto}`} align="right" buttonClassName="btn btn-outline"
+              trigger={<span className="inline-action"><Download size={16} aria-hidden="true" /> Exportar</span>}
 
 
 
