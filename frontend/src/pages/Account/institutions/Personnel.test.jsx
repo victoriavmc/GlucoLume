@@ -643,3 +643,27 @@ describe("Personal: exportar desde el perfil", () => {
     expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).body).toEqual({ alcance: "SELECCION", idsInstitucionUsuario: ["r-2"] });
   });
 });
+
+describe("Propietario: edita su función profesional desde su perfil", () => {
+  it("elige la función, guarda y la tarjeta muestra el nuevo valor", async () => {
+    const own = profile({
+      rolInstitucion: "PROPIETARIO", estadoRelacion: "ACTIVO", cuentaPendiente: false, fechaIncorporacion: "2026-10-09T10:00:00",
+      nombre: "Victoria", apellido: "Cortés", nombreCompleto: "Victoria Cortés", nombreProfesionalHistorico: "Victoria", apellidoProfesionalHistorico: "Cortés",
+      funcionProfesional: null,
+      acciones: { puedeEditar: true, puedeCambiarRol: false, puedeDesvincular: false, puedeReenviar: false, puedeVerDashboard: false },
+    });
+    const saved = { ...own, funcionProfesional: "MEDICO" };
+    const { calls } = routes("PROPIETARIO", {
+      [`GET ${BASE}/personnel/r-1`]: [jsonResponse(200, own), jsonResponse(200, saved)],
+      [`PATCH ${BASE}/owner/r-1`]: jsonResponse(200, saved),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/personal/perfil/r-1`);
+    await user.click(await screen.findByRole("button", { name: "Editar información profesional de Victoria Cortés" }));
+    const form = screen.getByRole("form", { name: /Datos de Victoria Cortés/ });
+    await user.selectOptions(within(form).getByLabelText("Función profesional (opcional)"), "MEDICO");
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+    expect(calls.find((call) => call.key === `PATCH ${BASE}/owner/r-1`).body).toEqual({ funcionProfesional: "MEDICO" });
+    expect(await screen.findByText("Médico/a")).toBeInTheDocument();
+  });
+});
