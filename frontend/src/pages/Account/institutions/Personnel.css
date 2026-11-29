@@ -526,3 +526,15 @@
   color: var(--ink-900);
   overflow-wrap: anywhere;
 }
+
+/* El disparador del menú Exportar conserva el estilo de botón primario (el de acciones del menú es transparente por defecto). */
+.person-actions .action-menu-button.btn-primary {
+  background: var(--red-600);
+  border-color: var(--red-600);
+  color: #fff;
+}
+
+.person-actions .action-menu-button.btn-primary:hover:not(:disabled) {
+  background: var(--red-700);
+  border-color: var(--red-700);
+}
