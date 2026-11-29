@@ -93,11 +93,18 @@ export function PersonnelLayout() {
 
 
 
-/** Recursos: la navegación (Dispositivos, Matrices de estimación y Conectar dispositivo) está en el menú lateral y en el encabezado;
- * aquí solo se pasa el contexto a la pantalla de la subsección. */
+/** Recursos: pestañas para cambiar entre Dispositivos, Matrices de estimación y Conectar dispositivo (según el rol), y la pantalla debajo. */
 export function ResourcesLayout() {
   const context = useOutletContext();
-  return <Outlet context={context} />;
+  const base = `/app/instituciones/${context.institution.idInstitucion}`;
+  const tabs = (institutionModules(context.institution).find((module) => module.key === 'recursos')?.children ?? [])
+    .map((child) => ({ to: `${base}/${child.to}`, label: child.label, end: false }));
+  return (
+    <>
+      {tabs.length > 1 && <SubTabs label="Secciones de recursos" tabs={tabs} />}
+      <Outlet context={context} />
+    </>
+  );
 }
 
 /** /recursos: abre directamente la primera subsección de Recursos que el rol puede usar (los dispositivos, si los administra). */
