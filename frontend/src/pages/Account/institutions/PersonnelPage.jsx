@@ -259,7 +259,7 @@ function ExportMenu({ format, setFormat, selectedCount, filtersActive, busy, onE
 
 
 
-      <button type="button" className="btn btn-outline" aria-haspopup="dialog" aria-expanded={open} disabled={busy} onClick={() => setOpen((value) => !value)}>
+      <button type="button" className="btn btn-primary" aria-haspopup="dialog" aria-expanded={open} disabled={busy} onClick={() => setOpen((value) => !value)}>
 
 
 
