@@ -50,7 +50,8 @@ function item(overrides = {}) {
   return {
     idMatriz: MID, nombre: 'Matriz GlucoLume', version: '1', ambito: 'GLOBAL', estado: 'BORRADOR', fechaVigenciaDesde: '2026-10-01',
     fechaVigenciaHasta: null, fechaCreacion: '2026-10-01T10:00:00', cantidadReglas: 1, medicionesRegistradas: 0,
-    referenciaBase: 'Guía de referencia', urlReferencia: null, ...overrides,
+    referenciaBase: 'Guía de referencia', urlReferencia: null,
+    vigente: overrides.estado === 'ACTIVA', ...overrides,
   };
 }
 
@@ -84,11 +85,11 @@ describe('Matrices globales (plataforma)', () => {
     expect(await screen.findByRole('heading', { name: 'Administración de matrices globales' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Secciones de la cuenta' });
     expect(within(nav).getByRole('link', { name: 'Matrices globales' })).toHaveAttribute('href', '/app/matrices');
-    const activePanel = within((await screen.findByRole('heading', { name: 'Matriz global activa' })).closest('section'));
+    const activePanel = within((await screen.findByRole('heading', { name: 'Matriz global vigente' })).closest('section'));
     expect(await activePanel.findByText('Matriz GlucoLume · versión 2')).toBeInTheDocument();
     const list = within(screen.getByRole('list', { name: 'Versiones de matrices' }));
     expect(list.getAllByRole('listitem')).toHaveLength(2);
-    expect(list.getByText('Activa')).toBeInTheDocument();
+    expect(list.getByText('Vigente')).toBeInTheDocument(); // la activa que se aplica hoy se muestra como vigente
     expect(list.getByText('Inactiva')).toBeInTheDocument();
     expect(list.getByText(/usada en 4 mediciones/)).toBeInTheDocument();
   });
@@ -101,7 +102,7 @@ describe('Matrices globales (plataforma)', () => {
     });
     const user = userEvent.setup();
     renderAt('/app/matrices');
-    expect(await screen.findByText(/No hay una matriz global activa/)).toBeInTheDocument();
+    expect(await screen.findByText(/No hay una matriz global vigente/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Crear matriz global' }));
     const form = screen.getByRole('form', { name: 'Crear matriz' });
     await user.click(within(form).getByRole('button', { name: 'Crear matriz' }));
@@ -148,9 +149,9 @@ describe('Matrices institucionales', () => {
       'GET /matrices/g': jsonResponse(200, globalDetail()),
     });
     renderAt(`/app/instituciones/${ID}/matrices`);
-    const card = within((await screen.findByText('Matriz de estimación actualmente utilizada')).closest('section'));
+    const card = within((await screen.findByText('Matriz vigente')).closest('section'));
     expect(await card.findByText('ADA 2026 · versión 3')).toBeInTheDocument();
-    expect(card.getByText('En uso')).toBeInTheDocument();
+    expect(card.getByText('Vigente')).toBeInTheDocument();
     expect(card.getAllByText('Global de GlucoLume').length).toBeGreaterThan(0);
     expect(card.getByText('Solo lectura')).toBeInTheDocument();
     expect(card.getByText('Esta matriz la define la plataforma GlucoLume y es la que se aplica a las mediciones de la institución. Si querés modificarla, creá tu propia matriz institucional.')).toBeInTheDocument();
@@ -173,8 +174,9 @@ describe('Matrices institucionales', () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/matrices`);
-    const card = within((await screen.findByText('Matriz de estimación actualmente utilizada')).closest('section'));
-    await user.click(await card.findByRole('button', { name: 'Descargar ADA 2026 versión 3' }));
+    const card = within((await screen.findByText('Matriz vigente')).closest('section'));
+    await user.click(await card.findByRole('button', { name: 'Exportar ADA 2026 versión 3' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(calls.find((call) => call.key === 'POST /matrices/g/export').url).toMatch(/\?formato=csv$/);
   });
@@ -187,7 +189,7 @@ describe('Matrices institucionales', () => {
       'GET /matrices/g': jsonResponse(200, globalDetail()),
     });
     renderAt(`/app/instituciones/${ID}/matrices`);
-    const card = within((await screen.findByText('Matriz de estimación actualmente utilizada')).closest('section'));
+    const card = within((await screen.findByText('Matriz vigente')).closest('section'));
     expect(await card.findByText('Guía de la ADA 2026')).toBeInTheDocument();
     const link = card.getByRole('link', { name: 'Abrir la referencia Guía de la ADA 2026 en otra pestaña' });
     expect(link).toHaveAttribute('href', 'https://ejemplo.org/ada-2026');
@@ -203,7 +205,7 @@ describe('Matrices institucionales', () => {
       'GET /matrices/g': jsonResponse(200, globalDetail()),
     });
     renderAt(`/app/instituciones/${ID}/matrices`);
-    const card = within((await screen.findByText('Matriz de estimación actualmente utilizada')).closest('section'));
+    const card = within((await screen.findByText('Matriz vigente')).closest('section'));
     const reference = await card.findByTitle('No disponible');
     expect(reference).toHaveTextContent('Guía de la ADA 2026');
     expect(card.queryByRole('link', { name: /Abrir la referencia/ })).not.toBeInTheDocument();
@@ -258,7 +260,7 @@ describe('Matrices institucionales', () => {
     expect(await screen.findByText('Esta matriz todavía no tiene reglas configuradas.')).toBeInTheDocument();
   });
 
-  it('con matriz propia la destaca como «En uso», conserva la global de respaldo y lista las versiones', async () => {
+  it('con matriz propia la destaca como «Vigente», conserva la global de respaldo y lista las versiones', async () => {
     routes(INSTITUTIONAL, {
       [`GET ${BASE}`]: jsonResponse(200, institution('MODERADOR')),
       [`GET ${BASE}/matrices`]: jsonResponse(200, overviewOwn([
@@ -271,9 +273,9 @@ describe('Matrices institucionales', () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/matrices`);
-    const card = within((await screen.findByText('Matriz de estimación actualmente utilizada')).closest('section'));
+    const card = within((await screen.findByText('Matriz vigente')).closest('section'));
     expect(await card.findByText('Matriz San José · versión 2')).toBeInTheDocument();
-    expect(card.getByText('En uso')).toBeInTheDocument();
+    expect(card.getByText('Vigente')).toBeInTheDocument();
     expect(card.getAllByText('Institucional').length).toBeGreaterThan(0);
     expect(screen.queryByText(/define la plataforma GlucoLume/)).not.toBeInTheDocument();
 
@@ -285,7 +287,7 @@ describe('Matrices institucionales', () => {
     const versions = within(screen.getByRole('list', { name: 'Matrices institucionales' }));
     const rows = versions.getAllByRole('listitem');
     expect(rows).toHaveLength(3);
-    expect(within(rows[0]).getByText('En uso')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Vigente')).toBeInTheDocument();
     expect(within(rows[0]).getByText('Rangos del servicio')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Inactiva')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Usada en 2')).toBeInTheDocument();
@@ -314,9 +316,9 @@ describe('Matrices institucionales', () => {
     expect(screen.getByText(/la activa actual se conserva como versión histórica/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Confirmar activación' }));
     expect(await screen.findByText(/Activaste «Matriz San José» \(versión 1\)/)).toBeInTheDocument();
-    const card = within((await screen.findByText('Matriz de estimación actualmente utilizada')).closest('section'));
+    const card = within((await screen.findByText('Matriz vigente')).closest('section'));
     expect(await card.findByText('Matriz San José · versión 1')).toBeInTheDocument();
-    expect(card.getByText('En uso')).toBeInTheDocument();
+    expect(card.getByText('Vigente')).toBeInTheDocument();
   });
 
   it('si el servidor rechaza la activación se informa el motivo y no cambia lo vigente', async () => {
@@ -798,6 +800,26 @@ describe('Medición: matriz aplicada', () => {
 const csvMatrix = () => ({
   ok: true, status: 200, headers: new Headers({ 'Content-Disposition': 'attachment; filename="matriz-prueba.csv"' }),
   blob: async () => new Blob(['csv'], { type: 'text/csv' }),
+});
+
+describe('Vigencia: una activa vencida no se presenta como vigente', () => {
+  it('sin matriz vigente lo avisa, no muestra ninguna como vigente y marca la vencida como «Activa, vencida»', async () => {
+    const expired = item({ idMatriz: 'mx-2', nombre: 'Matriz San José', version: '2', ambito: 'INSTITUCION', estado: 'ACTIVA', vigente: false, fechaVigenciaHasta: '2026-11-28' });
+    routes(INSTITUTIONAL, {
+      [`GET ${BASE}`]: jsonResponse(200, institution('PROPIETARIO')),
+      [`GET ${BASE}/matrices`]: jsonResponse(200, {
+        institucionActiva: null, globalActiva: null, efectiva: null, versiones: [expired],
+        globales: [item({ idMatriz: 'gp', nombre: 'Prueba', version: '1', estado: 'ACTIVA', vigente: false, fechaVigenciaHasta: '2026-11-28', referenciaBase: 'Fuente de prueba' })],
+      }),
+    });
+    renderAt(`/app/instituciones/${ID}/matrices`);
+    expect(await screen.findByText(/No hay una matriz activa y vigente/)).toBeInTheDocument();
+    expect(screen.queryByText('Matriz vigente', { selector: 'p' })).not.toBeInTheDocument();
+    expect(screen.getByText('Matriz global por defecto de GlucoLume')).toBeInTheDocument();
+    expect(screen.getByText('Prueba · versión 1')).toBeInTheDocument();
+    expect(screen.getAllByText('Activa, vencida').length).toBeGreaterThan(0);
+    expect(within(screen.getByRole('list', { name: 'Matrices institucionales' })).queryByText('Vigente')).not.toBeInTheDocument();
+  });
 });
 
 describe('Exportar una matriz con sus reglas', () => {

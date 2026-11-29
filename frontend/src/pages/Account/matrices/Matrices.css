@@ -69,7 +69,33 @@
 .matrix-facts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
-  gap: 12px 24px;
+  align-items: start; /* cada dato con su altura: sin tarjetas estiradas */
+  gap: 12px 16px;
+}
+
+/* La descripción ocupa el ancho completo: en una columna angosta se volvía una torre. */
+.matrix-facts .is-wide {
+  grid-column: 1 / -1;
+}
+
+/* Datos de la matriz vigente: una grilla limpia con líneas finas, sin una tarjeta por dato. */
+.matrix-current .matrix-facts {
+  gap: 14px 28px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.matrix-current .matrix-facts > div {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.matrix-current .matrix-facts dt {
+  margin-bottom: 4px;
+  color: var(--ink-500);
+  font-size: 13px;
 }
 
 .matrix-facts dd {
@@ -441,4 +467,177 @@
     width: 100%;
     margin-left: 0;
   }
+}
+
+/* Matrices de estimación (rediseño): encabezado con una acción, alcance experimental, matriz vigente, historial en una sola lista. */
+
+.matrix-scope {
+  margin: 0 0 var(--gap-card);
+  padding: 12px 16px;
+  border: 1px solid var(--line-soft);
+  border-left: 3px solid var(--red-600);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink-700);
+  font-size: 14px;
+}
+
+.matrix-scope p {
+  margin: 0;
+}
+
+.matrix-scope details {
+  margin-top: 8px;
+}
+
+.matrix-scope summary {
+  cursor: pointer;
+  color: var(--ink-500);
+  font-weight: 600;
+}
+
+.matrix-scope details p {
+  margin: 8px 0 0;
+}
+
+.matrix-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--warn-500);
+  border-radius: 12px;
+  background: var(--warn-50);
+  color: var(--warn-700);
+  font-size: 15px;
+}
+
+.matrix-warning > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.matrix-none h3 {
+  margin: 0 0 10px;
+}
+
+.matrix-current-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.matrix-current-title {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+
+.matrix-current-title h3 {
+  margin: 2px 0 6px;
+}
+
+.matrix-current-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.matrix-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: end;
+}
+
+.matrix-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.matrix-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.matrix-row.is-current {
+  padding-left: 12px;
+  box-shadow: inset 3px 0 0 var(--red-600);
+}
+
+.matrix-row h4 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.matrix-row p {
+  margin: 0;
+}
+
+.matrix-row-meta {
+  font-size: 13px;
+  color: var(--ink-500);
+}
+
+.matrix-row-actions,
+.matrix-row-extras {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.matrix-backup {
+  margin-top: var(--gap-section);
+  padding: 12px 16px;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  color: var(--ink-700);
+}
+
+.matrix-backup h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.matrix-backup p {
+  margin: 0 0 6px;
+}
+
+@media (max-width: 860px) {
+  .matrix-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.matrix-default {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.matrix-default h4 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.matrix-default p {
+  margin: 0 0 6px;
+}
+
+/* El disparador «Exportar» es un botón primario: el estilo de acciones del menú es transparente y lo anularía. */
+.matrix-download .action-menu-button.btn-primary {
+  background: var(--red-600);
+  border-color: var(--red-600);
+  color: #fff;
+}
+
+.matrix-download .action-menu-button.btn-primary:hover:not(:disabled) {
+  background: var(--red-700);
+  border-color: var(--red-700);
 }

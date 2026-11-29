@@ -1,70 +1,77 @@
-// Menú de una institución: se arma con los permisos que informa el backend para el rol vigente. Ocultar una opción
-// no reemplaza la autorización de FastAPI, que se comprueba en cada llamada.
+// Módulos de una institución: UNA sola definición (rutas, nombres, iconos, permisos y jerarquía) que usan el menú lateral y la
+// navegación horizontal del encabezado. Ocultar una opción no reemplaza la autorización de FastAPI, que se comprueba en cada llamada.
 
-import { ShieldCheck } from 'lucide-react';
+import { Cpu, HeartPulse, Layers, LayoutDashboard, Plug, ShieldCheck, Settings2, TrendingUp, Users } from 'lucide-react';
 import { createContext, useContext } from 'react';
 
 import { can } from './institutionFormat.js';
 
 export const SECTION_LABELS = {
-  recursos: 'Recursos', panel: 'Panel', personal: 'Personal', pacientes: 'Pacientes', dispositivos: 'Dispositivos', matrices: 'Matrices de estimación',
-  administracion: 'Administración', auditoria: 'Auditoría', supervision: 'Supervisión', actividad: 'Actividad', 'conectar-dispositivo': 'Conectar dispositivo',
+  recursos: 'Recursos', panel: 'Resumen', personal: 'Personal', pacientes: 'Pacientes', supervision: 'Supervisión',
+  dispositivos: 'Dispositivos', matrices: 'Matrices de estimación', 'conectar-dispositivo': 'Conectar dispositivo',
+  administracion: 'Configuración', auditoria: 'Auditoría', actividad: 'Actividad',
 };
 
-/** Secciones visibles para el rol. `to` es relativo a /app/instituciones/:id. */
-export function institutionSections(institution) {
-  if (!institution) return [];
-  const sections = [{ key: 'panel', to: '', label: SECTION_LABELS.panel, end: true }];
-  if (can(institution, 'GESTIONAR_MODERADORES') || can(institution, 'ADMINISTRAR_OPERADORES')) {
-    sections.push({ key: 'personal', to: 'personal', label: SECTION_LABELS.personal });
-  }
-  if (can(institution, 'CONSULTAR_PACIENTES')) sections.push({ key: 'pacientes', to: 'pacientes', label: SECTION_LABELS.pacientes });
-  // El inventario lo administran propietario y moderador; el operador usa los dispositivos dentro del flujo de medición.
-  if (can(institution, 'GESTIONAR_DISPOSITIVOS')) {
-    sections.push({ key: 'dispositivos', to: 'dispositivos', label: SECTION_LABELS.dispositivos });
-  }
-  // El operador conecta y registra el Arduino dentro de su institución (queda en su inventario, a cargo del propietario).
-  if (institution.rolInstitucion === 'OPERADOR') sections.push({ key: 'conectar-dispositivo', to: 'conectar-dispositivo', label: SECTION_LABELS['conectar-dispositivo'] });
-  if (can(institution, 'GESTIONAR_MATRICES')) sections.push({ key: 'matrices', to: 'matrices', label: SECTION_LABELS.matrices });
-  // Administración institucional: propietario y moderador (el operador no administra la institución).
-  if (can(institution, 'CONSULTAR_EQUIPO')) sections.push({ key: 'administracion', to: 'administracion', label: SECTION_LABELS.administracion });
-  // Auditoría: solo el propietario (permiso CONSULTAR_AUDITORIA); FastAPI lo exige en cada consulta.
-  if (can(institution, 'CONSULTAR_AUDITORIA')) sections.push({ key: 'auditoria', to: 'auditoria', label: SECTION_LABELS.auditoria, icon: ShieldCheck });
-  return sections;
-}
-
 /**
- * Navegación horizontal del encabezado: seis secciones fijas. Cada una aparece si el rol tiene al menos una de sus funciones;
- * las funciones concretas (pestañas dentro de la sección) las decide cada página con los mismos permisos de siempre.
- * `to` es relativo a /app/instituciones/:id; `match` son los primeros segmentos de ruta que la marcan como activa.
+ * Módulos visibles para la institución abierta (`institution`: idInstitucion, nombre, rolInstitucion, permisos).
+ * `to` es relativo a /app/instituciones/:id; `match` son los primeros segmentos de ruta que marcan el módulo como activo.
+ * Recursos tiene `children` (Dispositivos, Matrices de estimación, y Conectar dispositivo para el operador).
  */
-export function institutionTabs(institution) {
+export function institutionModules(institution) {
   if (!institution) return [];
   const operator = institution.rolInstitucion === 'OPERADOR';
-  const tabs = [{ key: 'resumen', label: 'Resumen', to: '', match: ['', 'panel'] }];
+  const resources = [];
+  if (can(institution, 'GESTIONAR_DISPOSITIVOS')) resources.push({ key: 'dispositivos', to: 'dispositivos', icon: Cpu });
+  if (can(institution, 'GESTIONAR_MATRICES')) resources.push({ key: 'matrices', to: 'matrices', icon: Layers });
+  if (operator) resources.push({ key: 'conectar-dispositivo', to: 'conectar-dispositivo', icon: Plug });
+
+  const modules = [{ key: 'panel', to: '', match: ['', 'panel'], icon: LayoutDashboard }];
   if (can(institution, 'GESTIONAR_MODERADORES') || can(institution, 'ADMINISTRAR_OPERADORES')) {
-    tabs.push({ key: 'personal', label: 'Personal', to: 'personal', match: ['personal'] });
+    modules.push({ key: 'personal', to: 'personal', match: ['personal'], icon: Users });
   }
+  // El operador entra a «Mis pacientes», la vista de su trabajo diario.
   if (can(institution, 'CONSULTAR_PACIENTES')) {
-    // El operador entra a «Mis pacientes», la vista de su trabajo diario (antes era un acceso rápido del panel).
-    tabs.push({ key: 'pacientes', label: 'Pacientes', to: operator ? 'pacientes?mios=1' : 'pacientes', match: ['pacientes'] });
+    modules.push({ key: 'pacientes', to: operator ? 'pacientes?mios=1' : 'pacientes', match: ['pacientes'], icon: HeartPulse });
   }
   // Supervisión: la actividad de la institución (propietario y moderador). El operador ve la suya en su panel.
-  if (can(institution, 'CONSULTAR_EQUIPO')) tabs.push({ key: 'supervision', label: 'Supervisión', to: 'supervision', match: ['supervision', 'actividad'] });
-  const resources = [];
-  if (can(institution, 'GESTIONAR_DISPOSITIVOS')) resources.push('dispositivos');
-  if (can(institution, 'GESTIONAR_MATRICES')) resources.push('matrices');
-  if (operator) resources.push('conectar-dispositivo');
-  // Recursos abre directamente su primera pantalla disponible (el inventario de dispositivos si el rol lo permite): sin pantalla intermedia.
-  if (resources.length) tabs.push({ key: 'recursos', label: 'Recursos', to: resources[0], match: ['recursos', 'dispositivos', 'matrices', 'conectar-dispositivo'] });
-  if (can(institution, 'CONSULTAR_AUDITORIA')) tabs.push({ key: 'auditoria', label: 'Auditoría', to: 'auditoria', match: ['auditoria'] });
-  return tabs;
+  if (can(institution, 'CONSULTAR_EQUIPO')) {
+    modules.push({ key: 'supervision', to: 'supervision', match: ['supervision', 'actividad'], icon: TrendingUp });
+  }
+  // Recursos abre directamente su primera subsección (el inventario de dispositivos si el rol lo permite).
+  if (resources.length) {
+    modules.push({
+      key: 'recursos', to: resources[0].to, match: ['recursos', ...resources.map((item) => item.key)], icon: Cpu,
+      children: resources.map((item) => ({ ...item, label: SECTION_LABELS[item.key], match: [item.key] })),
+    });
+  }
+  if (can(institution, 'CONSULTAR_AUDITORIA')) modules.push({ key: 'auditoria', to: 'auditoria', match: ['auditoria'], icon: ShieldCheck });
+  // Configuración institucional: propietario y moderador (el operador no administra la institución).
+  if (can(institution, 'CONSULTAR_EQUIPO')) {
+    modules.push({ key: 'administracion', to: 'administracion/datos', match: ['administracion'], icon: Settings2 });
+  }
+  return modules.map((module) => ({ ...module, label: SECTION_LABELS[module.key] }));
 }
 
-/** Clave de la sección activa según la ruta (`pathname`) de la institución `idInstitucion`; undefined si no hay ninguna (p. ej. Configuración). */
+/** Pestañas del encabezado: los mismos módulos sin Configuración (que está como botón en el encabezado). */
+export function institutionTabs(institution) {
+  return institutionModules(institution)
+    .filter((module) => module.key !== 'administracion')
+    .map(({ key, label, to, match }) => ({ key, label, to, match }));
+}
+
+/** Clave del módulo activo según la ruta (`pathname`) de la institución `idInstitucion`; undefined si no hay ninguno. */
 export function activeTabKey(tabs, pathname, idInstitucion) {
   const [first = ''] = (pathname.split(`/${idInstitucion}`)[1] ?? '').split('/').filter(Boolean);
   return tabs.find((tab) => tab.match.includes(first))?.key;
+}
+
+/** Módulo activo del menú lateral y, si es Recursos, su subsección: { key, child }. */
+export function activeSection(modules, pathname, idInstitucion) {
+  const [first = ''] = (pathname.split(`/${idInstitucion}`)[1] ?? '').split('/').filter(Boolean);
+  const module = modules.find((item) => item.match.includes(first));
+  if (!module) return { key: undefined, child: undefined };
+  const child = module.children?.find((item) => item.match.includes(first));
+  return { key: module.key, child: child?.key };
 }
 
 /** Institución abierta: la registra InstitutionLayout y la lee el sidebar para mostrar el submenú. */

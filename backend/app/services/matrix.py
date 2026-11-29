@@ -176,13 +176,14 @@ def _usage(db: Session, idMatriz: uuid.UUID) -> int:
     return db.scalar(select(func.count()).select_from(Measurement).where(Measurement.idMatriz == idMatriz))
 
 
-def _item(db: Session, matrix: Matrix) -> MatrixItem:
+def _item(db: Session, matrix: Matrix, verUso: bool = True) -> MatrixItem:
+    """`verUso=False`: no informar cuántas mediciones usaron la versión (una global mide a toda la plataforma; una institución no lo ve)."""
     return MatrixItem(
         idMatriz=matrix.idMatriz, nombre=matrix.nombre, version=matrix.version, ambito=matrix.ambito,
         estado=matrix.estado, fechaVigenciaDesde=matrix.fechaVigenciaDesde, fechaVigenciaHasta=matrix.fechaVigenciaHasta,
         descripcion=matrix.descripcion, referenciaBase=matrix.referenciaBase, urlReferencia=matrix.urlReferencia,
         fechaCreacion=matrix.fechaCreacion, cantidadReglas=_ruleCount(db, matrix.idMatriz),
-        medicionesRegistradas=_usage(db, matrix.idMatriz),
+        medicionesRegistradas=_usage(db, matrix.idMatriz) if verUso else None, vigente=_vigente(matrix, nowForDb().date()),
     )
 
 
@@ -210,8 +211,17 @@ def _modifier(db: Session, idMatriz: uuid.UUID, first: bool) -> MatrixModifier |
     return MatrixModifier(fecha=audit.fechaHora, por=f"{user.nombre or ''} {user.apellido or ''}".strip() if user else None)
 
 
-def _vencida(matrix: Matrix) -> bool:
-    return matrix.fechaVigenciaHasta is not None and matrix.fechaVigenciaHasta < nowForDb().date()
+def _vigenteWhere(today: date) -> tuple:
+    """Regla única de aplicabilidad: ACTIVA y con «today» dentro de su vigencia (desde incluido, hasta incluido; sin «hasta», sin fin).
+    La usan la consulta que elige la matriz de cada medición (resolveMatrix) y el indicador «vigente» de cada versión."""
+    return (Matrix.estado == ACTIVA, Matrix.fechaVigenciaDesde <= today,
+            or_(Matrix.fechaVigenciaHasta.is_(None), Matrix.fechaVigenciaHasta >= today))
+
+
+def _vigente(matrix: Matrix, today: date) -> bool:
+    """Misma regla que _vigenteWhere, en memoria. Una ACTIVA con vigencia vencida no se aplica aunque figure como activa."""
+    return (matrix.estado == ACTIVA and matrix.fechaVigenciaDesde <= today
+            and (matrix.fechaVigenciaHasta is None or matrix.fechaVigenciaHasta >= today))
 
 
 def _permissions(db: Session, access: Access) -> MatrixPermissions:
@@ -236,7 +246,7 @@ def _detail(db: Session, access: Access) -> MatrixDetail:
                        .order_by(MatrixRule.codigoRegla)).all()
     institution = db.get(Institution, matrix.idInstitucion) if matrix.idInstitucion else None
     return MatrixDetail(
-        **_item(db, matrix).model_dump(), idInstitucion=matrix.idInstitucion,
+        **_item(db, matrix, verUso=matrix.ambito != GLOBAL or access.canManage).model_dump(), idInstitucion=matrix.idInstitucion,
         nombreInstitucion=institution.nombre if institution else None,
         reglas=[MatrixRuleView(
             idReglaMatriz=r.idReglaMatriz, codigoRegla=r.codigoRegla, sexoModelo=r.sexoModelo, edadDesde=r.edadDesde,
@@ -272,6 +282,7 @@ def institutionOverview(db: Session, actor: User, idInstitucion: uuid.UUID) -> I
     return InstitutionMatrixOverview(
         institucionActiva=summary(own), globalActiva=summary(globalActive), efectiva=summary(own or globalActive),
         versiones=[_item(db, m) for m in sorted(versions, key=_versionOrder, reverse=True)],
+        globales=[_item(db, m, verUso=False) for m in sorted(db.scalars(select(Matrix).where(Matrix.ambito == GLOBAL)).all(), key=_versionOrder, reverse=True)],
     )
 
 
@@ -301,9 +312,7 @@ def auditTrail(db: Session, actor: User, idMatriz: uuid.UUID) -> list[MatrixAudi
 def resolveMatrix(db: Session, idInstitucion: uuid.UUID | None, today: date, *, includeGlobal: bool = True) -> Matrix | None:
     """Matriz ACTIVA y vigente que se aplica: la de la institución y, si no tiene, la global. Nunca la de otra."""
     def active(scope):
-        return db.scalar(select(Matrix).where(
-            scope, Matrix.estado == ACTIVA, Matrix.fechaVigenciaDesde <= today,
-            or_(Matrix.fechaVigenciaHasta.is_(None), Matrix.fechaVigenciaHasta >= today)))
+        return db.scalar(select(Matrix).where(scope, *_vigenteWhere(today)))
     if idInstitucion is not None:
         own = active((Matrix.ambito == INSTITUCION) & (Matrix.idInstitucion == idInstitucion))
         if own is not None or not includeGlobal:

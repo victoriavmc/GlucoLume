@@ -9,7 +9,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as acquisitionApi from '../../../api/acquisitionApi.js';
 import { ApiError } from '../../../api/client.js';
-import { institutionSections } from '../institutions/institutionMenu.js';
+import { institutionModules } from '../institutions/institutionMenu.js';
 import { DeviceIdentification } from './DeviceIdentification.jsx';
 
 vi.mock('../../../api/acquisitionApi.js', () => ({
@@ -176,10 +176,11 @@ describe('Menú de la institución', () => {
   const institution = (rolInstitucion, permisos) => ({ idInstitucion: 'i-1', rolInstitucion, permisos });
 
   it('el operador conecta dispositivos dentro de su institución; el propietario y el moderador no', () => {
-    const labels = (role, permisos) => institutionSections(institution(role, permisos)).map((section) => section.label);
-    expect(labels('OPERADOR', ['CONSULTAR_PACIENTES'])).toContain('Conectar dispositivo');
-    expect(labels('MODERADOR', ['GESTIONAR_DISPOSITIVOS'])).not.toContain('Conectar dispositivo');
-    expect(labels('PROPIETARIO', ['GESTIONAR_DISPOSITIVOS'])).not.toContain('Conectar dispositivo');
-    expect(institutionSections(institution('OPERADOR', [])).find((section) => section.label === 'Conectar dispositivo').to).toBe('conectar-dispositivo');
+    // «Conectar dispositivo» es una subsección de Recursos en el menú lateral (y en el encabezado, Recursos lo agrupa).
+    const subsections = (role, permisos) => institutionModules(institution(role, permisos)).flatMap((module) => module.children ?? []);
+    expect(subsections('OPERADOR', ['CONSULTAR_PACIENTES']).map((item) => item.label)).toContain('Conectar dispositivo');
+    expect(subsections('MODERADOR', ['GESTIONAR_DISPOSITIVOS']).map((item) => item.label)).not.toContain('Conectar dispositivo');
+    expect(subsections('PROPIETARIO', ['GESTIONAR_DISPOSITIVOS']).map((item) => item.label)).not.toContain('Conectar dispositivo');
+    expect(subsections('OPERADOR', []).find((item) => item.label === 'Conectar dispositivo').to).toBe('conectar-dispositivo');
   });
 });

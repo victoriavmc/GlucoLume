@@ -392,7 +392,7 @@ describe('Panel según el rol', () => {
     renderAt(`/app/instituciones/${ID}/configuracion`);
     expect(await screen.findByRole('heading', { name: 'Configuración institucional' })).toBeInTheDocument();
     const crumbs = screen.getByRole('navigation', { name: 'Ruta de navegación' });
-    expect(within(crumbs).getByText('Configuración institucional')).toHaveAttribute('aria-current', 'page');
+    expect(within(crumbs).getByText('Configuración')).toHaveAttribute('aria-current', 'page'); // mismo nombre que en el menú lateral
     expect(screen.queryByRole('navigation', { name: 'Secciones de administración' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Zona de riesgo' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Eliminar institución' })).toBeInTheDocument();

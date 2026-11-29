@@ -1,4 +1,4 @@
-/* Inventario de dispositivos (rediseño): aviso informativo, estado vacío, tabla que pasa a tarjetas en pantallas angostas. */
+/* Inventario de dispositivos: resumen de estados, explicaciones plegables, tabla que pasa a tarjetas en pantallas angostas. */
 
 .inventory {
   display: grid;
@@ -6,36 +6,100 @@
   min-width: 0;
 }
 
-.inventory-lead {
+/* Resumen: total y cuatro estados en una fila (escritorio). Cada estado lleva su color semántico. */
+.device-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
   margin: 0;
-  color: var(--ink-500);
+  padding: 0;
+  list-style: none;
 }
 
-.info-note {
+.device-summary-item {
+  min-width: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line-soft);
+  border-top: 3px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.device-summary-item > span {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 14px 18px;
-  border: 1px solid #cfe0ff;
-  border-radius: 14px;
-  background: #eef5ff;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-500);
+  font-size: 14px;
+}
+
+.device-summary-item > b {
+  margin: 2px 0 0;
   color: var(--ink-900);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
-.info-note > svg {
-  flex: none;
-  margin-top: 2px;
-  color: #2563eb;
-}
+.device-summary-item.is-total { border-top-color: var(--red-600); }
+.device-summary-item.is-ok { border-top-color: var(--ok-700); }
+.device-summary-item.is-ok > span { color: var(--ok-700); }
+.device-summary-item.is-warn { border-top-color: var(--warn-500); }
+.device-summary-item.is-warn > span { color: var(--warn-700); }
+.device-summary-item.is-danger { border-top-color: var(--danger-700); }
+.device-summary-item.is-danger > span { color: var(--danger-700); }
+.device-summary-item.is-muted { border-top-color: var(--ink-300); }
 
-.info-note b {
-  display: block;
-}
-
-.info-note p {
-  margin: 4px 0 0;
+/* Explicaciones: un desplegable compacto, cerrado por defecto. */
+.device-note {
+  padding: 10px 14px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
   color: var(--ink-700);
-  font-size: 15px;
+  font-size: 14px;
+}
+
+.device-note summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.device-note ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+.device-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.device-panel-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+}
+
+.device-count {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--red-50);
+  color: var(--red-700);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.device-menu-button {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0 8px;
 }
 
 .device-filters {

@@ -349,7 +349,7 @@ describe('Auditoría institucional (propietario)', () => {
     });
     renderAt(`/app/instituciones/${ID}/auditoria`);
     const menu = await screen.findByRole('navigation', { name: 'Secciones de la institución' });
-    expect(within(menu).getAllByRole('link').map((link) => link.textContent).slice(-2)).toEqual(['Administración', 'Auditoría']); // Auditoría va al final
+    expect(within(menu).getAllByRole('link').map((link) => link.textContent).slice(-2)).toEqual(['Auditoría', 'Configuración']); // Auditoría y Configuración van al final
     expect(within(menu).getByRole('link', { name: 'Auditoría' })).toHaveAttribute('href', `/app/instituciones/${ID}/auditoria`);
     expect(within(menu).getByRole('link', { name: 'Auditoría' })).toHaveClass('is-active');
     // Sin la barra Datos/Auditoría: el contenido empieza con el título «Auditoría institucional».

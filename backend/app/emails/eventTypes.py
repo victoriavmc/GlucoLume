@@ -118,6 +118,8 @@ class EmailEventType(StrEnum):
     TRANSFERENCIA_ADMIN_RESPONDIDA = "TRANSFERENCIA_ADMIN_RESPONDIDA"
     # Matriz global activa que vence o ya venció (services/matrixExpiryAlerts.py): al administrador.
     MATRIZ_VENCIMIENTO = "MATRIZ_VENCIMIENTO"
+    # La misma matriz, ya vencida: el correo lo dice («venció»), no «está por vencer».
+    MATRIZ_VENCIDA = "MATRIZ_VENCIDA"
     ADMINISTRACION_ASIGNADA = "ADMINISTRACION_ASIGNADA"
     INSTITUCION_PAUSADA = "INSTITUCION_PAUSADA"
     INSTITUCION_REACTIVADA = "INSTITUCION_REACTIVADA"
@@ -492,6 +494,10 @@ EMAIL_EVENTS: dict[EmailEventType, EmailEventSpec] = {
     ),
     _E.MATRIZ_VENCIMIENTO: EmailEventSpec(
         "plataforma/matrizVencimiento.html", "Una matriz de GlucoLume está por vencer", CATEGORIA_PLATAFORMA,
+        ("descripcion", "nombreMatriz", "version", "fechaVencimiento", "fechaEvento", "urlMatriz"), ("urlMatriz",),
+    ),
+    _E.MATRIZ_VENCIDA: EmailEventSpec(
+        "plataforma/matrizVencida.html", "Una matriz de GlucoLume venció", CATEGORIA_PLATAFORMA,
         ("descripcion", "nombreMatriz", "version", "fechaVencimiento", "fechaEvento", "urlMatriz"), ("urlMatriz",),
     ),
     _E.TRANSFERENCIA_ADMIN_RESPONDIDA: EmailEventSpec(

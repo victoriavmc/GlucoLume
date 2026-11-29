@@ -709,7 +709,7 @@ describe('Dashboard por operador', () => {
     renderAt(`/app/instituciones/${IID}`);
     expect(await screen.findByRole('heading', { name: 'Mi dashboard de trabajo' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Nueva medición/ })).toHaveAttribute('href', `/app/instituciones/${IID}/pacientes?mios=1&medir=1`);
-    expect(screen.queryByRole('link', { name: /Conectar dispositivo/ })).not.toBeInTheDocument(); // se conecta dentro del flujo de medición
+    expect(within(screen.getByRole('main')).queryByRole('link', { name: /Conectar dispositivo/ })).not.toBeInTheDocument(); // el panel no ofrece conectar: se hace desde Recursos o el flujo de medición
     expect(within(screen.getByRole('list', { name: 'Pacientes asignados' })).getByRole('link', { name: 'Medir a Rosa Díaz' })).toBeInTheDocument();
   });
 

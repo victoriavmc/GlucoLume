@@ -1,18 +1,18 @@
-// Inventario de dispositivos: indicadores reales, listado con búsqueda, filtros y paginación, alta y cambio de estado.
-// Compartido por el inventario global (plataforma) y el de cada institución; cambia solo `api` y lo que el backend permite.
-// En una institución el alta asigna el dispositivo al propietario (lo decide FastAPI) y lo único que se modifica desde la
-// lista es el estado; la autorización de cada operación se vuelve a validar en el servidor.
+// Inventario de dispositivos: encabezado con la única acción de alta, resumen de estados, listado con búsqueda, filtros,
+// paginación y exportación. Compartido por el inventario global (plataforma) y el de cada institución; cambia solo `api` y lo que
+// el backend permite. En una institución el alta asigna el dispositivo al propietario (lo decide FastAPI) y lo único que se
+// modifica desde la lista es el estado; la autorización de cada operación se vuelve a validar en el servidor.
 
 import {
-  AlertCircle, Building2, CheckCircle2, ChevronLeft, ChevronRight, Cpu, Download, Info, Link2Off, List, PackageOpen, Plus, Search, Trash2, Wrench,
+  AlertCircle, Archive, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, PackageOpen, Plus, Search, Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { ActionMenu } from '../../../components/ActionMenu.jsx';
 import { Badge, toneFromClass } from '../../../components/Badge.jsx';
 import { EmptyState } from '../../../components/EmptyState.jsx';
 import { Alert, SelectField, TextField } from '../../../components/FormControls.jsx';
-import { Kpi, KpiGrid } from '../../../components/dashboard.jsx';
 import { Modal } from '../../../components/Modal.jsx';
 import { PageHeader } from '../../../components/PageHeader.jsx';
 import { saveBlob } from '../../../utils/downloadFile.js';
@@ -26,43 +26,57 @@ import { DEVICE_STATES, EDITABLE_STATES, personLabel, stateBadge } from './devic
 
 const PAGE_SIZE = 10;
 const EMPTY_FILTERS = { busqueda: '', estado: '', asignado: '', uso: '' };
+const EMPTY_SUMMARY = { total: 0, operativos: 0, enMantenimiento: 0, fueraDeServicio: 0, descomisionados: 0, asignados: 0, sinAsignar: 0 };
 
-function Summary({ summary, institutional }) {
-  if (!summary) return <p className="field-hint" role="status">Cargando indicadores…</p>;
+/** Total y cuatro estados en una sola fila (en pantallas angostas, se apilan). Cada estado lleva su color semántico y su icono. */
+const STATUS_ITEMS = [
+  { key: 'operativos', label: 'Operativos', tone: 'ok', icon: CheckCircle2 },
+  { key: 'enMantenimiento', label: 'En mantenimiento', tone: 'warn', icon: Wrench },
+  { key: 'fueraDeServicio', label: 'Fuera de servicio', tone: 'danger', icon: AlertCircle },
+  { key: 'descomisionados', label: 'Descomisionados', tone: 'muted', icon: Archive },
+];
+
+function Summary({ summary, failed, institutional }) {
+  if (!summary) {
+    return <p className="field-hint" role="status">{failed ? 'No pudimos cargar los indicadores.' : 'Cargando indicadores…'}</p>;
+  }
   return (
-    <KpiGrid label="Indicadores del inventario" compact>
-      <Kpi icon={Cpu} label="Total de dispositivos" value={summary.total} />
-      <Kpi icon={CheckCircle2} tone="ok" label="Operativos" value={summary.operativos} />
-      <Kpi icon={Wrench} tone="warn" label="En mantenimiento" value={summary.enMantenimiento} />
-      <Kpi icon={AlertCircle} tone="danger" label="Fuera de servicio" value={summary.fueraDeServicio} />
-      <Kpi icon={Trash2} tone="muted" label="Descomisionados" value={summary.descomisionados} />
-      {!institutional && <Kpi icon={Building2} label="Asignados" value={summary.asignados} />}
-      {!institutional && <Kpi icon={Link2Off} tone="muted" label="Sin asignar" value={summary.sinAsignar} />}
-    </KpiGrid>
+    <ul className="device-summary" aria-label="Indicadores del inventario">
+      <li className="device-summary-item is-total">
+        <span>Total de dispositivos</span>
+        <b>{summary.total}</b>
+      </li>
+      {STATUS_ITEMS.map(({ key, label, tone, icon: Icon }) => (
+        <li key={key} className={`device-summary-item is-${tone}`}>
+          <span><Icon size={16} aria-hidden="true" /> {label}</span>
+          <b>{summary[key]}</b>
+        </li>
+      ))}
+      {!institutional && (
+        <>
+          <li className="device-summary-item is-muted"><span>Asignados</span><b>{summary.asignados}</b></li>
+          <li className="device-summary-item is-muted"><span>Sin asignar</span><b>{summary.sinAsignar}</b></li>
+        </>
+      )}
+    </ul>
   );
 }
 
-/** Aviso sobre la asignación y sobre qué significa «operativo» (estado administrativo ≠ conexión ≠ disponibilidad real). */
-function AssignmentNote({ institutional }) {
-  if (institutional) {
-    return (
-      <div className="info-note" role="note">
-        <Info size={22} aria-hidden="true" />
-        <div>
-          <b>Los dispositivos se registran solos cuando un operador conecta un Arduino nuevo, y quedan a cargo del propietario/a de la institución.</b>
-          <p>
-            Acá se consultan, se les cambia el nombre y se administra su estado; quien los conectó no adquiere su titularidad. El «Registrar dispositivo»
-            manual queda para cargar un equipo que todavía no se conectó (o con firmware sin identificador): si ya está, no se duplica.
-            «Operativo» significa que el dispositivo
-            está habilitado administrativamente para utilizarse, pero no necesariamente conectado en tiempo real: el estado
-            administrativo, la conexión y la disponibilidad real para medir son conceptos distintos. Los dispositivos descomisionados
-            se conservan en el inventario como historial: no pueden reactivarse ni volver a usarse.
-          </p>
-        </div>
-      </div>
-    );
-  }
-  return null;
+/** Explicaciones del inventario en un desplegable compacto. Las advertencias de operaciones irreversibles viven en esas operaciones. */
+function InventoryNote() {
+  return (
+    <div className="device-note" role="note">
+      <details>
+        <summary>Cómo se registran los dispositivos y qué significa cada estado</summary>
+        <ul>
+          <li><b>Registro automático:</b> cuando un operador conecta un Arduino nuevo, el dispositivo se registra solo y los dispositivos quedan a cargo del propietario/a de la institución. Quien lo conectó no adquiere su titularidad.</li>
+          <li><b>Registro manual:</b> sirve para cargar un equipo que todavía no se conectó (o con firmware sin identificador). Si ya está registrado, no se duplica: el sistema lo impide.</li>
+          <li><b>Estado y disponibilidad:</b> «Operativo» indica que el dispositivo está habilitado administrativamente, pero no necesariamente conectado en tiempo real. El estado administrativo, la conexión y la disponibilidad real para medir son conceptos distintos.</li>
+          <li><b>Descomisionado:</b> es definitivo. El dispositivo se conserva como historial y no se puede reactivar ni volver a usar para medir.</li>
+        </ul>
+      </details>
+    </div>
+  );
 }
 
 /** Cambio de estado administrativo desde la lista: pide confirmación explícita y no ofrece el retiro definitivo. */
@@ -116,6 +130,7 @@ export function DevicesInventory({
   const [pagina, setPagina] = useState(1);
   const [page, setPage] = useState(null);
   const [summary, setSummary] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [changing, setChanging] = useState(null);
   const [notice, setNotice] = useState('');
@@ -135,12 +150,13 @@ export function DevicesInventory({
       if (!isCurrent()) return;
       setPage(list);
       setSummary(counts);
+      setLoadFailed(false);
       setError('');
     } catch (loadError) {
       if (!isCurrent()) return;
+      // Error de carga: se informa como tal (no como inventario vacío) y se puede reintentar.
+      setLoadFailed(true);
       setError(handleOperationError(loadError));
-      setPage({ items: [], total: 0, pagina: 1, tamanioPagina: PAGE_SIZE });
-      setSummary((current) => current ?? { total: 0, operativos: 0, enMantenimiento: 0, fueraDeServicio: 0, descomisionados: 0, asignados: 0, sinAsignar: 0, conectividadDisponible: false });
     }
   }, [api, filters, pagina, handleOperationError, beginRequest]);
 
@@ -223,23 +239,25 @@ export function DevicesInventory({
     </button>
   );
 
+  const rowActions = (device) => {
+    // El código ya lleva al detalle; el menú agrupa las operaciones individuales. Un descomisionado no ofrece ninguna.
+    if (!canChangeState || device.estado === 'BAJA') return [];
+    return [{ key: 'state', label: 'Cambiar estado', onSelect: () => { setNotice(''); setChanging(device); } }];
+  };
+
+  const countText = page ? `${page.total}` : '';
+
   return (
     <div className={embedded ? 'inventory' : 'page inventory'}>
-      {!embedded && <PageHeader title={title} description={lead} />}
-      {embedded && <p className="inventory-lead">{lead}</p>}
+      <PageHeader as={embedded ? 'h2' : 'h1'} title={title} description={lead}
+        actions={canRegister && !registering ? register : undefined} />
       {notice && <Alert kind="success">{notice}</Alert>}
-      {error && <Alert>{error}</Alert>}
+      {error && !loadFailed && <Alert>{error}</Alert>}
 
-      <section className="panel" aria-labelledby="inventario-resumen">
-        <div className="panel-head">
-          <div className="panel-title">
-            <span className="panel-icon"><Cpu size={22} aria-hidden="true" /></span>
-            <div><h2 id="inventario-resumen">Inventario de dispositivos</h2><p>Prototipos con Arduino y sensor MAX30100 o MAX30102.</p></div>
-          </div>
-          {canRegister && !registering && register}
-        </div>
-        <Summary summary={summary} institutional={institutional} />
-        <AssignmentNote institutional={institutional} />
+      <section className="panel device-panel" aria-labelledby="inventario-resumen">
+        <h3 id="inventario-resumen" className="sr-only">Resumen del inventario</h3>
+        <Summary summary={summary} failed={loadFailed && !summary} institutional={institutional} />
+        {institutional && <InventoryNote />}
       </section>
 
       {registering && (
@@ -248,10 +266,12 @@ export function DevicesInventory({
           onSaved={(saved) => { setRegistering(false); setNotice(`Registramos el dispositivo ${saved.codigoDispositivo}.`); load(); }} />
       )}
 
-      <section className="panel" aria-labelledby="inventario-listado">
-        <div className="panel-title">
-          <span className="panel-icon"><List size={22} aria-hidden="true" /></span>
-          <h2 id="inventario-listado">Dispositivos</h2>
+      <section className="panel device-panel" aria-labelledby="inventario-listado">
+        <div className="device-panel-head">
+          <h3 id="inventario-listado">
+            Dispositivos registrados
+            {countText && <span className="device-count" aria-label={`${countText} dispositivos`}>{countText}</span>}
+          </h3>
         </div>
         <form className="form-grid measurement-filters device-filters" aria-label="Filtros del inventario" onSubmit={(event) => event.preventDefault()}>
           <TextField label="Buscar" icon={Search} value={filters.busqueda} maxLength={100} onChange={update('busqueda')} placeholder="Código, nombre, modelo o responsable" />
@@ -271,17 +291,23 @@ export function DevicesInventory({
           )}
           {filtered && <button type="button" className="btn btn-ghost" onClick={() => { setFilters(EMPTY_FILTERS); setPagina(1); }}>Limpiar filtros</button>}
         </form>
-        {page === null ? (
+
+        {loadFailed && page === null ? (
+          <EmptyState variant="framed" icon={AlertCircle} title="No pudimos cargar el inventario."
+            description="Revisá la conexión e intentá de nuevo."
+            action={<button type="button" className="btn btn-outline" onClick={load}>Reintentar</button>} />
+        ) : page === null ? (
           <p className="field-hint" role="status">Cargando dispositivos…</p>
         ) : page.items.length === 0 ? (
           filtered ? (
-            <EmptyState variant="framed" icon={Search} title="No hay dispositivos que coincidan con los filtros." description="Probá con otro código, nombre o modelo, o limpiá los filtros." />
+            <EmptyState variant="framed" icon={Search} title="No hay dispositivos que coincidan con los filtros."
+              description="Probá con otro código, nombre o modelo, o limpiá los filtros."
+              action={<button type="button" className="btn btn-outline" onClick={() => { setFilters(EMPTY_FILTERS); setPagina(1); }}>Limpiar filtros</button>} />
           ) : (
-            <EmptyState icon={PackageOpen} title="Todavía no hay dispositivos en el inventario."
+            <EmptyState variant="framed" icon={PackageOpen} title="Todavía no hay dispositivos en el inventario."
               description={institutional
                 ? 'Registrá el primer dispositivo para comenzar a gestionar el inventario de esta institución.'
-                : 'Registrá el primer dispositivo para comenzar a gestionar el inventario.'}
-              action={canRegister && !registering ? register : undefined} />
+                : 'Registrá el primer dispositivo para comenzar a gestionar el inventario.'} />
           )
         ) : (
           <>
@@ -294,9 +320,9 @@ export function DevicesInventory({
                 onClick={() => handleExport('seleccion', { alcance: 'SELECCION', idsDispositivo: [...selected] })}>
                 <Download size={16} aria-hidden="true" /> Exportar seleccionados{selected.size > 0 ? ` (${selected.size})` : ''}
               </button>
-              <button type="button" className="btn btn-primary btn-sm" disabled={exporting !== null}
+              <button type="button" className="btn btn-outline btn-sm" disabled={exporting !== null}
                 onClick={() => handleExport('todos', { alcance: 'TODOS', ...exportFilters() })}>
-                <Download size={16} aria-hidden="true" /> Exportar todos{filtered ? ' los filtrados' : ''} ({page.total})
+                <Download size={16} aria-hidden="true" /> Exportar {filtered ? 'los filtrados' : 'todos'} ({page.total})
               </button>
             </div>
             <div className="table-scroll">
@@ -320,19 +346,24 @@ export function DevicesInventory({
                         <input type="checkbox" className="export-check" aria-label={`Seleccionar ${device.codigoDispositivo}`}
                           checked={selected.has(device.idDispositivo)} onChange={() => toggleOne(device.idDispositivo)} />
                       </td>
-                      <th scope="row" data-label="Código">{device.codigoDispositivo}</th>
+                      <th scope="row" data-label="Código">
+                        <Link to={detailPath(device.idDispositivo)} className="patient-link" aria-label={`Ver detalle de ${device.codigoDispositivo}`}>
+                          {device.codigoDispositivo}
+                        </Link>
+                      </th>
                       <td data-label="Nombre">{device.nombre ?? '—'}</td>
                       <td data-label="Modelo">{device.modelo ?? device.modeloSensor}</td>
-                      <td data-label="Estado"><Badge tone={toneFromClass(stateBadge(device.estado))}>{DEVICE_STATES[device.estado]}</Badge></td>
+                      <td data-label="Estado">
+                        <Badge tone={toneFromClass(stateBadge(device.estado))}>
+                          {device.estado === 'BAJA' && <Archive size={14} aria-hidden="true" />} {DEVICE_STATES[device.estado]}
+                        </Badge>
+                      </td>
                       <td data-label={institutional ? 'Institución' : 'Uso'}>{institutional ? institutionName ?? '—' : usageText(device)}</td>
                       <td data-label={institutional ? 'Propietario asignado' : 'Responsable'}>{ownerText(device)}</td>
                       <td className="device-actions">
-                        <Link to={detailPath(device.idDispositivo)} className="btn btn-ghost" aria-label={`Ver detalle de ${device.codigoDispositivo}`}>Ver detalle</Link>
-                        {canChangeState && device.estado !== 'BAJA' && (
-                          <button type="button" className="btn btn-outline" aria-label={`Cambiar estado de ${device.codigoDispositivo}`}
-                            onClick={() => { setNotice(''); setChanging(device); }}>
-                            Cambiar estado
-                          </button>
+                        {rowActions(device).length > 0 && (
+                          <ActionMenu label={`Acciones de ${device.codigoDispositivo}`} align="right" buttonClassName="btn btn-ghost device-menu-button"
+                            trigger={<MoreHorizontal size={18} aria-hidden="true" />} items={rowActions(device)} />
                         )}
                       </td>
                     </tr>

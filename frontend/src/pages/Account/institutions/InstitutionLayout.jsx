@@ -22,13 +22,18 @@ const SUB_LABELS = { moderadores: 'Moderadores', operadores: 'Operadores', invit
 
 const DETAIL_LABELS = { transferencias: 'Detalle de la transferencia', operadores: 'Detalle del operador' };
 
+const RESOURCE_SECTIONS = ['dispositivos', 'matrices', 'conectar-dispositivo'];
+
 /** Migas de la sección actual (sin la institución): «Administración / Auditoría / Detalle del evento». */
 function breadcrumbs(pathname, idInstitucion) {
   const base = `/app/instituciones/${idInstitucion}`;
   const [section, sub, detail] = pathname.split(`/${idInstitucion}`)[1]?.split('/').filter(Boolean) ?? [];
   if (!section || section === 'panel') return [{ label: 'Panel' }];
-  if (section === 'administracion' && (!sub || sub === 'datos')) return [{ label: 'Configuración institucional' }];
-  const crumbs = [{ label: SECTION_LABELS[section] ?? section, to: `${base}/${section}` }];
+  if (section === 'administracion' && (!sub || sub === 'datos')) return [{ label: SECTION_LABELS.administracion }];
+  // Recursos: «Recursos › Dispositivos» y «Recursos › Matrices de estimación», igual que sus pestañas.
+  const crumbs = RESOURCE_SECTIONS.includes(section)
+    ? [{ label: SECTION_LABELS.recursos, to: `${base}/recursos` }, { label: SECTION_LABELS[section], to: `${base}/${section}` }]
+    : [{ label: SECTION_LABELS[section] ?? section, to: `${base}/${section}` }];
   if (section === 'personal' && sub === 'perfil') return [...crumbs, { label: 'Perfil del trabajador' }];
   if (section === 'auditoria' && sub) return [...crumbs, { label: 'Detalle del evento' }]; // auditoria/:idEvento
   if (sub && SUB_LABELS[sub]) crumbs.push({ label: SUB_LABELS[sub], to: `${base}/${section}/${sub}` });
@@ -74,7 +79,8 @@ export default function InstitutionLayout() {
 
   // El sidebar muestra el submenú de la institución abierta; al salir de ella se limpia.
   useEffect(() => {
-    setCurrent(institution ? { idInstitucion: institution.idInstitucion, nombre: institution.nombre, permisos: institution.permisos } : null);
+    // El menú lateral recibe la institución completa (rol, permisos y estado): el mismo contexto que usa el encabezado.
+    setCurrent(institution ?? null);
   }, [institution, setCurrent]);
   useEffect(() => () => setCurrent(null), [setCurrent]);
 

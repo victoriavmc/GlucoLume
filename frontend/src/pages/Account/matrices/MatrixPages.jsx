@@ -24,6 +24,13 @@ const PLATFORM_ACCOUNTS = ['MODERADOR_PLATAFORMA', 'ADMINISTRADOR_PLATAFORMA'];
 // Solo se borra una versión que nunca se usó y no está activa (el backend lo vuelve a validar).
 const canDelete = (item) => item.estado !== 'ACTIVA' && item.medicionesRegistradas === 0;
 
+/** Estado visible de una versión global: «Vigente» solo si el backend la aplica hoy; una ACTIVA vencida no se presenta como vigente. */
+function versionBadge(item) {
+  if (item.vigente) return { label: 'Vigente', tone: 'success' };
+  if (item.estado === 'ACTIVA') return { label: 'Activa, vencida', tone: 'warn' };
+  return { label: MATRIX_STATES[item.estado], tone: toneFromClass(stateBadge(item.estado)) };
+}
+
 function VersionList({ items, emptyText, onDelete }) {
   const [confirmingId, setConfirmingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -54,7 +61,7 @@ function VersionList({ items, emptyText, onDelete }) {
             title="Abre las reglas de esta versión">
             <ExternalLink size={16} aria-hidden="true" /> Ver reglas
           </Link>
-          <Badge tone={toneFromClass(stateBadge(item.estado))}>{MATRIX_STATES[item.estado]}</Badge>
+          <Badge tone={versionBadge(item).tone}>{versionBadge(item).label}</Badge>
           {onDelete && canDelete(item) && (confirmingId === item.idMatriz ? (
             <span className="member-actions">
               <span className="field-hint">¿Borrar esta versión y sus reglas? No se puede deshacer.</span>
@@ -175,7 +182,9 @@ export function GlobalMatricesPage() {
   }, [platform, load]);
 
   if (!platform) return <Navigate to="/app/inicio" replace />;
-  const active = items?.find((item) => item.estado === 'ACTIVA');
+  // Vigente = la que el backend aplica hoy. Una ACTIVA con la vigencia vencida no se muestra como vigente.
+  const active = items?.find((item) => item.vigente);
+  const expired = items?.find((item) => item.estado === 'ACTIVA' && !item.vigente);
 
   return (
     <div className="page">
@@ -187,7 +196,7 @@ export function GlobalMatricesPage() {
           <div className="panel-title">
             <span className="panel-icon"><Layers size={22} aria-hidden="true" /></span>
             <div>
-              <h2 id="globales-activa">Matriz global activa</h2>
+              <h2 id="globales-activa">Matriz global vigente</h2>
               <p>Solo una versión global puede estar activa a la vez.</p>
             </div>
           </div>
@@ -204,8 +213,27 @@ export function GlobalMatricesPage() {
               <ExternalLink size={16} aria-hidden="true" /> Ver reglas
             </Link>
           </>
+        ) : expired ? (
+          <>
+            <Alert kind="info">
+              «{expired.nombre} · versión {expired.version}» figura como activa, pero su vigencia venció el {formatDate(expired.fechaVigenciaHasta)} y no se aplica.
+              No hay una matriz global vigente: las mediciones de glucosa no se pueden iniciar hasta activar una.
+            </Alert>
+            <p>
+              <b>{expired.nombre} · versión {expired.version}</b> <Badge tone="warn">Activa, vencida</Badge>
+              {' · '}{expired.cantidadReglas} regla{expired.cantidadReglas === 1 ? '' : 's'}
+              {' · '}referencia: <MatrixReference name={expired.referenciaBase} url={expired.urlReferencia} />
+              {' · '}vigente desde {formatDate(expired.fechaVigenciaDesde)} hasta {formatDate(expired.fechaVigenciaHasta)}
+            </p>
+            <Link to={expired.idMatriz} className="btn btn-ghost" title="Abre las reglas de esta versión">
+              <ExternalLink size={16} aria-hidden="true" /> Ver reglas
+            </Link>
+            <p className="field-hint">
+              Mientras siga activa y vencida, la administración recibe un aviso por día, salvo que lo haya silenciado desde el detalle de la matriz.
+            </p>
+          </>
         ) : (
-          <Alert kind="info">No hay una matriz global activa: las mediciones de glucosa no se pueden iniciar hasta activar una.</Alert>
+          <Alert kind="info">No hay una matriz global vigente: las mediciones de glucosa no se pueden iniciar hasta activar una.</Alert>
         )}
         {creating && (
           <CreateMatrixForm ambito="GLOBAL" handleOperationError={friendlyError} onCancel={() => setCreating(false)}
@@ -245,7 +273,7 @@ export function InstitutionMatrixDetailPage() {
   const navigate = useNavigate();
   return (
     <>
-      <Link to=".." relative="path" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Matrices</Link>
+      <Link to=".." relative="path" className="back-link"><ArrowLeft size={16} aria-hidden="true" /> Matrices de estimación</Link>
       <MatrixDetail idMatriz={idMatriz} handleOperationError={handleOperationError}
         onOpenMatrix={(id) => navigate(`../${id}`, { relative: 'path' })} />
     </>

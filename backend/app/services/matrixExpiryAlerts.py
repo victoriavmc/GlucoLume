@@ -100,22 +100,23 @@ def _textoVencida(matrix: Matrix) -> tuple[str, str]:
     return titulo, mensaje
 
 
-def _correo(matrix: Matrix, mensaje: str, url: str) -> tuple[EmailEventType, dict]:
-    """Correo con enlace a la matriz: ahí el administrador puede dejar de recibir el aviso o crear una versión nueva."""
-    return EmailEventType.MATRIZ_VENCIMIENTO, {
+def _correo(matrix: Matrix, mensaje: str, url: str, vencida: bool) -> tuple[EmailEventType, dict]:
+    """Correo con enlace a la matriz: ahí el administrador puede dejar de recibir el aviso o crear una versión nueva.
+    Si ya venció, el correo lo dice («venció»); antes de vencer, dice «está por vencer»."""
+    return (EmailEventType.MATRIZ_VENCIDA if vencida else EmailEventType.MATRIZ_VENCIMIENTO), {
         "descripcion": mensaje, "nombreMatriz": matrix.nombre, "version": matrix.version,
         "fechaVencimiento": f"{matrix.fechaVigenciaHasta:%d/%m/%Y}", "fechaEvento": nowForDb(),
         "urlMatriz": emailService.frontendUrl(url),
     }
 
 
-def _avisar(db: Session, administradores: list[User], matrix: Matrix, titulo: str, mensaje: str, clave: str) -> None:
+def _avisar(db: Session, administradores: list[User], matrix: Matrix, titulo: str, mensaje: str, clave: str, vencida: bool) -> None:
     # notify() es la vía común de la bandeja y del correo: respeta el canal que eligió cada cuenta, la clave evita el duplicado
     # y nunca lanza.
     url = URL_MATRIZ.format(idMatriz=matrix.idMatriz)
     for admin in administradores:
         userNotifications.notify(db, admin, PLATAFORMA_MATRIZ_VENCIMIENTO, titulo, mensaje, url=url, clave=clave,
-                                 email=_correo(matrix, mensaje, url))
+                                 email=_correo(matrix, mensaje, url, vencida))
 
 
 def run(db: Session, now: datetime | None = None) -> dict:
@@ -135,12 +136,12 @@ def run(db: Session, now: datetime | None = None) -> dict:
             if umbral is None or not _reservarUmbral(db, matrix, umbral):
                 continue
             titulo, mensaje = _textoProximo(matrix, diasRestantes)
-            _avisar(db, administradores, matrix, titulo, mensaje, f"{PLATAFORMA_MATRIZ_VENCIMIENTO}:{matrix.idMatriz}:{umbral}")
+            _avisar(db, administradores, matrix, titulo, mensaje, f"{PLATAFORMA_MATRIZ_VENCIMIENTO}:{matrix.idMatriz}:{umbral}", vencida=False)
         else:
             if not _reservarVencida(db, matrix, now):
                 continue
             titulo, mensaje = _textoVencida(matrix)
             _avisar(db, administradores, matrix, titulo, mensaje,
-                    f"{PLATAFORMA_MATRIZ_VENCIMIENTO}:{matrix.idMatriz}:VENCIDA:{now:%Y%m%d%H%M%S%f}")
+                    f"{PLATAFORMA_MATRIZ_VENCIMIENTO}:{matrix.idMatriz}:VENCIDA:{now:%Y%m%d%H%M%S%f}", vencida=True)
         avisos += 1
     return {"avisos": avisos}

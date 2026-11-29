@@ -568,3 +568,43 @@ def test_un_intento_sin_permiso_queda_auditado_como_fallo(db, mails, team, platf
     expectError("PERMISO_INSUFICIENTE", matrices.deactivate, db, team.owner, active.idMatriz)
     failed = [a for a in audits(db, "DESACTIVAR_MATRIZ") if a.resultado == "FALLO"]
     assert len(failed) == 1 and failed[0].idUsuario == team.owner.idUsuario
+
+
+def test_una_activa_con_vigencia_vencida_no_se_aplica_ni_figura_como_vigente(db, mails, platform):
+    # Caso real: una global ACTIVA cuya vigencia terminó ayer. La medición y la pantalla usan la misma regla: no se aplica.
+    from datetime import timedelta
+    today = nowForDb().date()
+    active = activeMatrix(db, platform)
+    assert active.vigente is True
+    assert matrices.resolveMatrix(db, None, today).idMatriz == active.idMatriz
+    row = db.get(Matrix, active.idMatriz)
+    row.fechaVigenciaDesde = today - timedelta(days=10)  # la base exige desde <= hasta: primero se corre el inicio
+    db.flush()
+    row.fechaVigenciaHasta = today - timedelta(days=1)
+    db.flush()
+    assert matrices.resolveMatrix(db, None, today) is None
+    item = next(i for i in matrices.listGlobal(db, platform) if i.idMatriz == active.idMatriz)
+    assert item.estado == "ACTIVA" and item.vigente is False
+    assert matrices.getMatrix(db, platform, active.idMatriz).vigente is False
+
+
+def test_el_panel_de_la_institucion_lista_las_globales_con_su_vigencia(db, mails, team, platform):
+    from datetime import timedelta
+    today = nowForDb().date()
+    active = activeMatrix(db, platform)
+    row = db.get(Matrix, active.idMatriz)
+    row.fechaVigenciaDesde = today - timedelta(days=10)
+    db.flush()
+    row.fechaVigenciaHasta = today - timedelta(days=1)
+    db.flush()
+    overview = matrices.institutionOverview(db, team.owner, team.id)
+    assert overview.efectiva is None
+    item = next(i for i in overview.globales if i.idMatriz == active.idMatriz)
+    assert item.estado == "ACTIVA" and item.vigente is False
+
+
+def test_una_institucion_no_ve_cuantas_mediciones_usaron_una_matriz_global(db, mails, team, platform):
+    # Una global mide a toda la plataforma: el uso solo lo ve la plataforma; la institución ve la matriz y sus reglas, sin ese número.
+    globalMatrix = activeMatrix(db, platform)
+    assert matrices.getMatrix(db, team.owner, globalMatrix.idMatriz).medicionesRegistradas is None
+    assert matrices.getMatrix(db, platform, globalMatrix.idMatriz).medicionesRegistradas == 0

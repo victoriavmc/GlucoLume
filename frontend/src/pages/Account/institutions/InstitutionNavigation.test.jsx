@@ -2,7 +2,7 @@
 // salen de la ruta y del identificador real de la institución (no del historial del navegador), así que funcionan igual al
 // ingresar por una URL directa.
 
-import { configure, screen, within } from '@testing-library/react';
+import { configure, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { clearTokens, saveTokens } from '../../../auth/tokenStore.js';
@@ -126,20 +126,21 @@ describe('Encabezado y navegación institucional', () => {
     expect(screen.queryByRole('link', { name: 'Configuración institucional' })).not.toBeInTheDocument();
   });
 
-  it('dentro de Recursos aparecen las pestañas de dispositivos y matrices según el permiso', async () => {
+  it('dentro de Recursos el menú lateral muestra Dispositivos y Matrices de estimación, con Recursos activo en el encabezado', async () => {
     open('/dispositivos');
-    const tabs = within(await screen.findByRole('navigation', { name: 'Secciones de recursos' }));
-    expect(tabs.getByRole('link', { name: 'Dispositivos' })).toHaveAttribute('href', `${PANEL}/dispositivos`);
-    expect(tabs.getByRole('link', { name: 'Matrices' })).toHaveAttribute('href', `${PANEL}/matrices`);
+    const side = within(await screen.findByRole('navigation', { name: 'Secciones de la institución' }));
+    expect(side.getByRole('link', { name: 'Dispositivos' })).toHaveAttribute('aria-current', 'page');
+    expect(side.getByRole('link', { name: 'Matrices de estimación' })).toHaveAttribute('href', `${PANEL}/matrices`);
+    const header = within(screen.getByRole('navigation', { name: 'Navegación de la institución' }));
+    expect(header.getByRole('link', { name: 'Recursos' })).toHaveAttribute('aria-current', 'page');
   });
 });
 
-describe('Recursos: hub con una tarjeta por módulo según el permiso', () => {
-  it('el propietario ve dispositivos y matrices, cada uno con un único acceso', async () => {
+describe('Recursos abre directo en el inventario de dispositivos', () => {
+  it('/recursos abre Dispositivos y lo marca activo en el menú lateral, sin pantalla intermedia', async () => {
     open('/recursos');
-    expect(await screen.findByRole('heading', { name: 'Dispositivos' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Matrices de glucosa' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Ver inventario' })).toHaveAttribute('href', `${PANEL}/dispositivos`);
-    expect(screen.getByRole('link', { name: 'Administrar matrices' })).toHaveAttribute('href', `${PANEL}/matrices`);
+    const side = within(await screen.findByRole('navigation', { name: 'Secciones de la institución' }));
+    await waitFor(() => expect(side.getByRole('link', { name: 'Dispositivos' })).toHaveAttribute('aria-current', 'page'));
+    expect(screen.queryByRole('heading', { name: 'Matrices de glucosa' })).not.toBeInTheDocument();
   });
 });

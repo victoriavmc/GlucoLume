@@ -317,7 +317,10 @@ class MatrixItem(BaseModel):
     fechaCreacion: datetime
     cantidadReglas: int
     # Cantidad de mediciones registradas con esta versión: si es mayor que 0, es parte del historial y no cambia.
-    medicionesRegistradas: int
+    # None = no informado a quien no puede ver el uso (una matriz global mide a toda la plataforma).
+    medicionesRegistradas: int | None
+    # True solo si la versión se aplica hoy (ACTIVA dentro de su vigencia). Una ACTIVA con vigencia vencida figura como activa pero no vigente.
+    vigente: bool = False
 
 
 class MatrixSummary(BaseModel):
@@ -388,6 +391,8 @@ class InstitutionMatrixOverview(BaseModel):
     globalActiva: MatrixSummary | None
     efectiva: MatrixSummary | None
     versiones: list[MatrixItem]
+    # Matrices globales de referencia (sin reglas): todas, con su vigencia. Una global no vigente no se aplica.
+    globales: list[MatrixItem] = []
 
 
 class MatrixExpiryAlertUpdate(BaseModel):

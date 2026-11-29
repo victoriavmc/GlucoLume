@@ -427,7 +427,8 @@ describe('Inventario institucional', () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/dispositivos`);
-    await user.click(await screen.findByRole('button', { name: 'Cambiar estado de GL-0001' }));
+    await user.click(await screen.findByRole('button', { name: 'Acciones de GL-0001' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Cambiar estado' }));
     const dialog = within(screen.getByRole('alertdialog', { name: 'Cambiar estado de GL-0001' }));
     expect(dialog.getByText(/no puede iniciar ni continuar mediciones/)).toBeInTheDocument();
     expect(within(dialog.getByLabelText('Nuevo estado')).getAllByRole('option').map((o) => o.textContent))
@@ -449,7 +450,8 @@ describe('Inventario institucional', () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/dispositivos`);
-    await user.click(await screen.findByRole('button', { name: 'Cambiar estado de GL-0001' }));
+    await user.click(await screen.findByRole('button', { name: 'Acciones de GL-0001' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Cambiar estado' }));
     const dialog = within(screen.getByRole('alertdialog'));
     await user.selectOptions(dialog.getByLabelText('Nuevo estado'), 'FUERA_DE_SERVICIO');
     await user.click(dialog.getByRole('button', { name: /Confirmar cambio/ }));
@@ -503,7 +505,7 @@ describe('Inventario institucional', () => {
     expect(row).toHaveTextContent('Descomisionado');
     expect(row).toHaveTextContent('Ana Paz'); // conserva la referencia histórica del responsable
     expect(within(row).queryByRole('button', { name: /Cambiar estado/ })).not.toBeInTheDocument();
-    expect(table.getByRole('button', { name: 'Cambiar estado de GL-0001' })).toBeInTheDocument(); // el operativo sí
+    expect(table.getByRole('button', { name: 'Acciones de GL-0001' })).toBeInTheDocument(); // el operativo sí, con su menú
     await user.click(within(row).getByRole('link', { name: 'Ver detalle de GL-0009' }));
     expect(await screen.findByText(/fue descomisionado/)).toBeInTheDocument();
     for (const heading of ['Cambiar estado', 'Retirar', 'Responsable']) {
