@@ -127,6 +127,13 @@ export function updateMemberAdmin(idInstitucion, rol, idInstitucionUsuario, chan
   });
 }
 
+/** Cambia el rol institucional de un integrante (propietario, moderador u operador) según la regla de quién asigna. */
+export function changeMemberRole(idInstitucion, idInstitucionUsuario, rolInstitucion) {
+  return request(`/institutions/${idInstitucion}/members/${idInstitucionUsuario}/rol`, {
+    method: 'PATCH', body: { rolInstitucion }, auth: true,
+  });
+}
+
 /** Reenvía una invitación pendiente (renueva el vencimiento y, si hace falta, el enlace de activación). */
 export function resendInvitation(idInstitucion, rol, idInstitucionUsuario) {
   return request(`${membersPath(idInstitucion, rol)}/${idInstitucionUsuario}/resend`, { method: 'POST', auth: true });

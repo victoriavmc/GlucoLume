@@ -294,9 +294,10 @@ def getProfile(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucion
     live = rep.estadoRelacion != institutions.RELACION_BAJA
     actions = PersonnelActions(
         puedeEliminarDatos=_canErase(membership, relations),
-        puedeEditar=bool(live and ((manage and membership.can(manage))
-                                   or (role == institutions.ROL_PROPIETARIO
-                                       and membership.relation.idInstitucionUsuario == rep.idInstitucionUsuario))),
+        puedeEditar=bool(live and ((role == institutions.ROL_PROPIETARIO
+                                    and membership.relation.idInstitucionUsuario == rep.idInstitucionUsuario)
+                                   or institutions._canEditMember(membership, rep))),
+        puedeCambiarRol=bool(live and institutions._canEditMember(membership, rep)),
         puedeDesvincular=bool(manage and live and membership.can(manage)),
         puedeReenviar=bool(pending and role in institutions.INVITE_PERMISSION and membership.can(institutions.INVITE_PERMISSION[role])),
         puedeVerDashboard=bool(role == institutions.ROL_OPERADOR and rep.estadoRelacion in ("ACTIVO", "BAJA")
@@ -309,7 +310,9 @@ def getProfile(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucion
               for r in sorted(relations, key=lambda r: r.fechaInvitacion, reverse=True) if r.idInstitucionUsuario != rep.idInstitucionUsuario]
     return PersonnelProfile(
         **base.model_dump(), nombreInstitucion=membership.institution.nombre,
-        nombreProfesionalHistorico=rep.nombreProfesionalHistorico, apellidoProfesionalHistorico=rep.apellidoProfesionalHistorico,
+        # El nombre y apellido profesional son los de la cuenta: no se cargan a mano en cada vínculo.
+        nombreProfesionalHistorico=user.nombre if user else rep.nombreProfesionalHistorico,
+        apellidoProfesionalHistorico=user.apellido if user else rep.apellidoProfesionalHistorico,
         origenVinculo=rep.origenVinculo, invitadoPor=inviters.get(rep.idUsuarioInvitador),
         fechaVencimientoInvitacion=institutions._invitationExpiry(rep) if pending else None,
         fechaCuentaCreada=user.fechaCreacion if user.estado != "ELIMINADO" else None,

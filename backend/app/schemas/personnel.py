@@ -105,6 +105,7 @@ class PersonnelActions(BaseModel):
     """Qué puede hacer quien consulta con esta persona (FastAPI lo vuelve a validar en cada operación)."""
 
     puedeEditar: bool = False
+    puedeCambiarRol: bool = False
     puedeDesvincular: bool = False
     puedeReenviar: bool = False
     puedeVerDashboard: bool = False  # dashboard operativo del operador (propietario y moderador)

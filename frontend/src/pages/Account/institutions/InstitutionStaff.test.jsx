@@ -558,10 +558,11 @@ describe("Datos administrativos del vínculo", () => {
     });
   });
 
-  it("el propietario ve y edita los datos de un moderador desde su perfil (solo envía lo que cambió)", async () => {
+  it("el propietario edita matrícula y legajo de un moderador, y su nombre profesional es el de la cuenta (solo envía lo que cambió)", async () => {
     const active = profile({
       estadoRelacion: "ACTIVO", cuentaPendiente: false, fechaIncorporacion: "2026-10-09T10:00:00", matriculaProfesional: "MN 1",
-      legajoInstitucional: "L-1", nombreProfesionalHistorico: "Lucía", apellidoProfesionalHistorico: "Sosa", acciones: { puedeEditar: true, puedeDesvincular: true, puedeReenviar: false, puedeVerDashboard: false },
+      legajoInstitucional: "L-1", nombreProfesionalHistorico: "Lucía", apellidoProfesionalHistorico: "Sosa",
+      acciones: { puedeEditar: true, puedeCambiarRol: true, puedeDesvincular: true, puedeReenviar: false, puedeVerDashboard: false },
     });
     const { calls } = routes("PROPIETARIO", {
       [`GET ${BASE}/personnel/r-1`]: [jsonResponse(200, active), jsonResponse(200, { ...active, legajoInstitucional: "L-2" })],
@@ -572,19 +573,19 @@ describe("Datos administrativos del vínculo", () => {
     const professional = within((await screen.findByRole("heading", { name: "Información profesional" })).closest("section"));
     expect(professional.getByText("L-1")).toBeInTheDocument();
     expect(professional.getByText("MN 1")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Editar datos de Lucía Sosa" }));
+    await user.click(screen.getByRole("button", { name: "Editar información profesional de Lucía Sosa" }));
     const form = screen.getByRole("form", { name: /Datos de Lucía Sosa/ });
-    expect(form).toHaveTextContent("no se modifica desde acá");
-    // El único selector es la función profesional: ninguna opción es un rol de permisos.
-    const options = within(within(form).getByRole("combobox")).getAllByRole("option").map((option) => option.textContent);
-    expect(options).toEqual(["Sin especificar", "Operador/a", "Enfermero/a", "Médico/a"]);
-    expect(options.some((label) => /Propietario|Moderador/.test(label))).toBe(false);
+    expect(within(form).getByText("Lucía")).toBeInTheDocument(); // nombre profesional: el de la cuenta, no editable
+    expect(within(form).queryByLabelText("Nombre profesional")).not.toBeInTheDocument();
+    const roles = within(within(form).getByLabelText("Rol institucional")).getAllByRole("option").map((option) => option.textContent);
+    expect(roles).toEqual(["Moderador/a", "Operador/a", "Propietario/a"]);
     expect(within(form).getByRole("button", { name: "Guardar cambios" })).toBeDisabled();
     await user.clear(within(form).getByLabelText("Legajo institucional (opcional)"));
     await user.type(within(form).getByLabelText("Legajo institucional (opcional)"), "L-2");
     await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
-    expect(await screen.findByText("Guardamos los datos de Lucía Sosa en la institución.")).toBeInTheDocument();
+    expect(await screen.findByText("Guardamos la información profesional de Lucía Sosa.")).toBeInTheDocument();
     expect(calls.find((call) => call.key === `PATCH ${BASE}/moderators/r-1`).body).toEqual({ legajoInstitucional: "L-2" });
+    expect(calls.some((call) => call.key === `PATCH ${BASE}/members/r-1/rol`)).toBe(false);
     expect(await screen.findByText("L-2")).toBeInTheDocument();
   });
 

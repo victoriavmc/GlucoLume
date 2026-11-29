@@ -347,6 +347,14 @@ class MemberInviteRequest(MemberEmailRequest, MemberAdminFields):
 OperatorInviteRequest = MemberInviteRequest
 
 
+class MemberRoleRequest(BaseModel):
+    """Nuevo rol institucional de un integrante (solo los que la regla de quién asigna permite; ver changeMemberRole)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    rolInstitucion: Literal["PROPIETARIO", "MODERADOR", "OPERADOR"]
+
+
 class MemberAdminUpdateRequest(MemberAdminFields):
     """Edición de los datos administrativos de un vínculo. Solo se modifican los campos enviados; el rol no forma
     parte del contrato (un campo desconocido como `rolInstitucion` responde 422)."""

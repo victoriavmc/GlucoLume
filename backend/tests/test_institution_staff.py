@@ -367,7 +367,9 @@ def test_propietario_o_moderador_editan_operadores(db, mails, team, actor):
     link = relationOf(db, team, team.operator).idInstitucionUsuario
     member = institutions.updateMemberAdmin(db, getattr(team, actor), team.id, "OPERADOR", link,
                                             {"legajoInstitucional": "OP-5", "nombreProfesionalHistorico": "Ana"})
-    assert (member.legajoInstitucional, member.nombreProfesionalHistorico) == ("OP-5", "Ana")
+    # El nombre profesional es el de la cuenta (no se edita por vínculo): el legajo sí cambia.
+    assert member.legajoInstitucional == "OP-5"
+    assert member.nombreProfesionalHistorico == "Victoria"
     assert member.matriculaProfesional == "MP-123"  # lo no enviado no cambia
 
 

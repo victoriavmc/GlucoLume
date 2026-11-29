@@ -976,11 +976,14 @@ def updateMemberAdmin(
     """Edita los datos administrativos de un vínculo vigente (activo o pendiente): moderadores, solo el PROPIETARIO;
     operadores, el PROPIETARIO o un MODERADOR. No cambia el rol ni los datos de la cuenta Usuario. Auditado con los
     nombres de los campos modificados (sin sus valores)."""
-    permission = REVOKE_PERMISSION.get(rol)
     membership = requireMembership(db, actor, idInstitucion)
-    # El propietario edita solo los datos profesionales de su propio vínculo; no cambia su rol.
+    target = db.get(InstitutionUser, idInstitucionUsuario)
+    if target is None or target.idInstitucion != idInstitucion or target.rolInstitucion != rol:
+        raise AuthError("MIEMBRO_NO_ENCONTRADO", "No encontramos ese integrante en la institución.")
+    # El propietario edita sus propios datos profesionales; y los de moderadores y operadores según _canEditMember.
     ownOwner = rol == ROL_PROPIETARIO and membership.relation.idInstitucionUsuario == idInstitucionUsuario
-    if not ownOwner and (permission is None or not membership.can(permission)):
+    editable = _canEditMember(membership, target)
+    if not ownOwner and not editable:
         registerEvent(db, "PERMISO", "MODIFICAR_MIEMBRO_INSTITUCION", False, actor.idUsuario, "Institucion",
                       idInstitucion, observacion=f"Sin permiso para modificar {rol}")
         db.commit()
@@ -989,6 +992,8 @@ def updateMemberAdmin(
     if (relation is None or relation.idInstitucion != idInstitucion or relation.rolInstitucion != rol
             or relation.estadoRelacion == RELACION_BAJA):
         raise AuthError("MIEMBRO_NO_ENCONTRADO", "No encontramos ese integrante en la institución.")
+    # El nombre y apellido profesional son los de la cuenta Usuario: no se editan por vínculo.
+    changes = {k: v for k, v in changes.items() if k not in ("nombreProfesionalHistorico", "apellidoProfesionalHistorico")}
     changed = sorted(field for field in MEMBER_ADMIN_FIELDS
                      if field in changes and getattr(relation, field) != changes[field])
     if changed:
@@ -996,6 +1001,51 @@ def updateMemberAdmin(
             setattr(relation, field, changes[field])
         registerEvent(db, "CRUD", "MODIFICAR_MIEMBRO_INSTITUCION", True, actor.idUsuario, "InstitucionUsuario",
                       idInstitucionUsuario, datosNuevos={"rolInstitucion": rol, "campos": changed})
+        db.commit()
+    return _memberRead(relation, db.get(User, relation.idUsuarioInvitado), nowForDb())
+
+
+def _canEditMember(membership: Membership, target: InstitutionUser) -> bool:
+    """Edición de datos profesionales y rol de un integrante. El propietario edita moderadores y operadores; un moderador, otros
+    moderadores y operadores. Nadie se edita a sí mismo, y los propietarios no se editan desde acá."""
+    if target.idInstitucionUsuario == membership.relation.idInstitucionUsuario:
+        return False
+    if target.idInstitucion != membership.institution.idInstitucion or target.estadoRelacion != RELACION_ACTIVO:
+        return False
+    if target.rolInstitucion not in (ROL_MODERADOR, ROL_OPERADOR):
+        return False
+    return membership.role in (ROL_PROPIETARIO, ROL_MODERADOR)
+
+
+# Roles que puede asignar cada rol (nadie cambia su propio rol ni el de un propietario).
+ROLE_CHANGE_TARGETS = {ROL_PROPIETARIO: (ROL_MODERADOR, ROL_OPERADOR, ROL_PROPIETARIO), ROL_MODERADOR: (ROL_MODERADOR, ROL_OPERADOR)}
+
+
+def changeMemberRole(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, nuevoRol: str) -> MemberRead:
+    """Cambia el rol institucional de un moderador u operador (propietario a moderadores y operadores; moderador, a otros moderadores y
+    operadores). No cambia la cuenta Usuario. Un operador con pacientes a cargo primero se reasigna. Auditado."""
+    membership = requireMembership(db, actor, idInstitucion)
+    relation = db.get(InstitutionUser, idInstitucionUsuario)
+    if relation is None or relation.idInstitucion != idInstitucion or relation.estadoRelacion != RELACION_ACTIVO:
+        raise AuthError("MIEMBRO_NO_ENCONTRADO", "No encontramos ese integrante en la institución.")
+    if relation.idInstitucionUsuario == membership.relation.idInstitucionUsuario:
+        raise _forbidden("No podés cambiar tu propio rol.")
+    if not _canEditMember(membership, relation) or nuevoRol not in ROLE_CHANGE_TARGETS.get(membership.role, ()):
+        registerEvent(db, "PERMISO", "CAMBIAR_ROL_MIEMBRO_INSTITUCION", False, actor.idUsuario, "Institucion",
+                      idInstitucion, observacion=f"Sin permiso para asignar {nuevoRol}")
+        db.commit()
+        raise _forbidden()
+    if nuevoRol != relation.rolInstitucion:
+        if relation.rolInstitucion == ROL_OPERADOR and nuevoRol != ROL_OPERADOR:
+            assigned = db.scalar(select(func.count()).select_from(MeasurementProfile).where(
+                MeasurementProfile.idInstitucionUsuarioResponsable == relation.idInstitucionUsuario,
+                MeasurementProfile.fechaExpiracionDatosPersonales.is_(None)))
+            if assigned:
+                raise AuthError("PACIENTES_ASIGNADOS", "Reasigná antes los pacientes a cargo de este operador.")
+        anterior = relation.rolInstitucion
+        relation.rolInstitucion = nuevoRol
+        registerEvent(db, "CRUD", "CAMBIAR_ROL_MIEMBRO_INSTITUCION", True, actor.idUsuario, "InstitucionUsuario",
+                      idInstitucionUsuario, datosNuevos={"rolAnterior": anterior, "rolNuevo": nuevoRol})
         db.commit()
     return _memberRead(relation, db.get(User, relation.idUsuarioInvitado), nowForDb())
 

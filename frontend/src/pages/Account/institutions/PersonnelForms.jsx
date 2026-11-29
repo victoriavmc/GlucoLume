@@ -203,18 +203,30 @@ export function AddMemberForm({ institution, rol, config, onAdded, onCancel, han
   );
 }
 
-/** Edición de los datos administrativos de un vínculo: envía solo lo que cambió (PATCH). */
+/**
+ * Edición dentro de la tarjeta del perfil: matrícula, legajo y rol institucional. El nombre y apellido profesional son los de la
+ * cuenta (no se editan acá). Envía solo lo que cambió: primero los datos administrativos y después el rol. Lo que no permite la
+ * regla de quién asigna (acciones.puedeCambiarRol) aparece deshabilitado.
+ */
 export function EditMemberForm({ institution, rol, member, onSaved, onCancel, handleOperationError }) {
-  const initial = Object.fromEntries(institutionsApi.MEMBER_ADMIN_FIELDS.map((field) => [field, member[field] ?? '']));
+  const canChangeRole = Boolean(member.acciones?.puedeCambiarRol);
+  const actorIsOwner = institution.rolInstitucion === 'PROPIETARIO';
+  const roleOptions = actorIsOwner ? ['MODERADOR', 'OPERADOR', 'PROPIETARIO'] : ['MODERADOR', 'OPERADOR'];
+  const initial = {
+    matriculaProfesional: member.matriculaProfesional ?? '',
+    legajoInstitucional: member.legajoInstitucional ?? '',
+    rolInstitucion: rol,
+  };
   const [form, setForm] = useState(initial);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-  const changes = Object.fromEntries(
-    institutionsApi.MEMBER_ADMIN_FIELDS
+  const adminChanges = Object.fromEntries(
+    ['matriculaProfesional', 'legajoInstitucional']
       .filter((field) => form[field].trim() !== (initial[field] ?? '').trim())
       .map((field) => [field, form[field].trim() || null]),
   );
-  const dirty = Object.keys(changes).length > 0;
+  const roleChanged = canChangeRole && form.rolInstitucion !== rol;
+  const dirty = Object.keys(adminChanges).length > 0 || roleChanged;
 
   function update(field) {
     return (event) => {
@@ -229,7 +241,13 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
     setSaving(true);
     setError('');
     try {
-      onSaved(await institutionsApi.updateMemberAdmin(institution.idInstitucion, rol, member.idInstitucionUsuario, changes));
+      if (Object.keys(adminChanges).length) {
+        await institutionsApi.updateMemberAdmin(institution.idInstitucion, rol, member.idInstitucionUsuario, adminChanges);
+      }
+      if (roleChanged) {
+        await institutionsApi.changeMemberRole(institution.idInstitucion, member.idInstitucionUsuario, form.rolInstitucion);
+      }
+      onSaved();
     } catch (saveError) {
       setError(handleOperationError(saveError));
       setSaving(false);
@@ -238,13 +256,28 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
 
   const idPrefix = `editar-${member.idInstitucionUsuario}`;
   return (
-    <form className="member-add" onSubmit={handleSubmit} noValidate aria-labelledby={idPrefix}>
-      <h3 id={idPrefix}>
-        <Pencil size={18} aria-hidden="true" /> Datos de {personName(member)}
-      </h3>
-      <p className="field-hint">Rol: <b>{ROLE_LABELS[rol]}</b> (no se modifica desde acá).</p>
+    <form className="professional-edit" onSubmit={handleSubmit} noValidate aria-label={`Datos de ${personName(member)}`}>
       {error && <Alert>{error}</Alert>}
-      <AdminFields form={form} update={update} idPrefix={idPrefix} />
+      <div className="form-grid">
+        <div className="readonly-field">
+          <span className="field-label">Nombre profesional</span>
+          <span>{member.nombreProfesionalHistorico || 'Sin informar'}</span>
+          <small className="field-hint">Es el nombre de la cuenta.</small>
+        </div>
+        <div className="readonly-field">
+          <span className="field-label">Apellido profesional</span>
+          <span>{member.apellidoProfesionalHistorico || 'Sin informar'}</span>
+          <small className="field-hint">Es el apellido de la cuenta.</small>
+        </div>
+        <TextField label="Matrícula profesional (opcional)" icon={IdCard} autoComplete="off" maxLength={100}
+          value={form.matriculaProfesional} onChange={update('matriculaProfesional')} />
+        <TextField label="Legajo institucional (opcional)" autoComplete="off" maxLength={100}
+          value={form.legajoInstitucional} onChange={update('legajoInstitucional')} />
+        <SelectField label="Rol institucional" value={form.rolInstitucion} onChange={update('rolInstitucion')} disabled={!canChangeRole}
+          hint={canChangeRole ? 'Define qué puede hacer la persona en la institución.' : 'No podés cambiar este rol.'}>
+          {roleOptions.map((option) => <option key={option} value={option}>{ROLE_LABELS[option]}</option>)}
+        </SelectField>
+      </div>
       <div className="form-actions">
         <button type="button" className="btn btn-ghost" onClick={onCancel} disabled={saving}>
           <X size={16} aria-hidden="true" /> Cancelar

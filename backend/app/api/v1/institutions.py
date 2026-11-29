@@ -419,6 +419,14 @@ def updateOwnerProfessional(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid
                                                 data.model_dump(exclude_unset=True))
 
 
+@router.patch("/{idInstitucion}/members/{idInstitucionUsuario}/rol", response_model=MemberRead,
+              summary="Cambiar el rol institucional de un integrante",
+              description="El propietario asigna moderador, operador o propietario a moderadores y operadores; un moderador, moderador "
+              "u operador a otros moderadores y operadores. Nadie cambia su propio rol. Auditado.")
+def changeMemberRole(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, data: MemberRoleRequest, auth: CurrentAuth, db: DbSession):
+    return institutionService.changeMemberRole(db, auth.user, idInstitucion, idInstitucionUsuario, data.rolInstitucion)
+
+
 @router.post("/{idInstitucion}/moderators/{idInstitucionUsuario}/resend", response_model=MemberRead,
              summary="Reenviar la invitación de un moderador",
              description="Solo PROPIETARIO. Renueva el vencimiento y, si la cuenta no se activó, el enlace de activación.")
