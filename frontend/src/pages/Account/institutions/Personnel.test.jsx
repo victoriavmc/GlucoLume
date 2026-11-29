@@ -639,3 +639,20 @@ describe("Personal: exportar", () => {
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
 });
+
+describe("Personal: exportar desde el perfil", () => {
+  it("la ficha de la persona se exporta desde su perfil con el formato elegido", async () => {
+    URL.createObjectURL = vi.fn(() => "blob:perfil");
+    URL.revokeObjectURL = vi.fn();
+    const { calls } = routes("PROPIETARIO", {
+      [`GET ${BASE}/personnel/r-2`]: jsonResponse(200, profile({ ...OPER })),
+      [`POST ${BASE}/personnel/export`]: csvResponse,
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/personal/perfil/r-2`);
+    await user.click(await screen.findByRole("button", { name: /Exportar a Pablo Ríos/ }));
+    await user.click(screen.getByRole("menuitem", { name: /CSV/ }));
+    expect(await screen.findByText(/Exportación lista/)).toBeInTheDocument();
+    expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).body).toEqual({ alcance: "SELECCION", idsInstitucionUsuario: ["r-2"] });
+  });
+});
