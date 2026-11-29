@@ -401,7 +401,8 @@ def test_funcion_profesional_opcional_se_registra_y_no_cambia_los_permisos(db, m
 def test_funcion_profesional_solo_acepta_las_opciones_definidas():
     assert inviteRequest(funcionProfesional="").funcionProfesional is None
     assert inviteRequest(funcionProfesional="enfermero").funcionProfesional == "ENFERMERO"
-    for invalid in ("DIRECTOR", "PROPIETARIO", "MODERADOR"):  # ni roles de permisos ni valores inventados
+    assert inviteRequest(funcionProfesional="propietario").funcionProfesional == "PROPIETARIO"  # descriptiva, no cambia permisos
+    for invalid in ("DIRECTOR", "MODERADOR"):  # valores inventados ni roles de permisos
         with pytest.raises(ValidationError):
             inviteRequest(funcionProfesional=invalid)
 

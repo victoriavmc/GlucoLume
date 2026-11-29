@@ -625,3 +625,10 @@ def test_fallo_smtp_no_revierte_la_institucion_y_el_reintento_no_duplica(db, mai
 def test_solo_el_propietario_reenvia_la_confirmacion(db, mails, team):
     for actor in (team.moderator, team.operator):
         expectError("PERMISO_INSUFICIENTE", institutions.resendCreationNotice, db, actor, team.id)
+
+
+def test_quien_crea_la_institucion_queda_como_propietario_funcion(db, mails):
+    owner = institutional(db, "creadora@example.com", "creadora")
+    inst = newInstitution(db, owner)
+    relation = db.scalar(select(InstitutionUser).where(InstitutionUser.idInstitucion == inst.idInstitucion))
+    assert relation.rolInstitucion == "PROPIETARIO" and relation.funcionProfesional == "PROPIETARIO"

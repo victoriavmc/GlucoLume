@@ -48,7 +48,7 @@ class InstitutionUser(Base):
         # Descriptivo, no define permisos.
         CheckConstraint(
             "[funcionProfesional] IS NULL OR [funcionProfesional]=N'OPERADOR' OR [funcionProfesional]=N'ENFERMERO'"
-            " OR [funcionProfesional]=N'MEDICO'",
+            " OR [funcionProfesional]=N'MEDICO' OR [funcionProfesional]=N'PROPIETARIO'",
             name="CK_InstitucionUsuario_funcionProfesional",
         ),
         # Un vínculo vigente por cuenta e institución.

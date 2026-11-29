@@ -292,7 +292,7 @@ MEMBER_ADMIN_FIELDS = (
     "apellidoProfesionalHistorico",
 )
 # Función profesional descriptiva del vínculo; NO es el rol institucional (que define los permisos).
-FuncionProfesional = Literal["OPERADOR", "ENFERMERO", "MEDICO"]
+FuncionProfesional = Literal["OPERADOR", "ENFERMERO", "MEDICO", "PROPIETARIO"]
 
 
 class MemberAdminFields(BaseModel):

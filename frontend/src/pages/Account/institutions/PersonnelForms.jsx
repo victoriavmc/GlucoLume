@@ -45,7 +45,7 @@ const EMPTY_FORM = {
 };
 
 // Función profesional opcional (dato descriptivo del vínculo; no es el rol del sistema ni cambia permisos).
-export const FUNCTION_LABELS = { OPERADOR: 'Operador/a', ENFERMERO: 'Enfermero/a', MEDICO: 'Médico/a' };
+export const FUNCTION_LABELS = { OPERADOR: 'Operador/a', ENFERMERO: 'Enfermero/a', MEDICO: 'Médico/a', PROPIETARIO: 'Propietario/a' };
 
 /** Matrícula, legajo y nombre/apellido profesional histórico: mismos campos al agregar y al editar. */
 function AdminFields({ form, update, idPrefix, errors = {} }) {
@@ -69,7 +69,7 @@ function AdminFields({ form, update, idPrefix, errors = {} }) {
         <SelectField label="Rol institucional (opcional)" value={form.funcionProfesional} onChange={update('funcionProfesional')}
           hint="Es la función profesional de la persona; no cambia sus permisos en la institución.">
           <option value="">Sin especificar</option>
-          {Object.entries(FUNCTION_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {Object.entries(FUNCTION_LABELS).filter(([key]) => key !== 'PROPIETARIO').map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </SelectField>
       </div>
     </fieldset>

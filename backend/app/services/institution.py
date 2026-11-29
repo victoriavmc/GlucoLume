@@ -86,6 +86,7 @@ logger = logging.getLogger(__name__)
 
 TIPO_INSTITUCIONAL = "USUARIO_INSTITUCIONAL"
 ROL_PROPIETARIO = "PROPIETARIO"
+FUNCION_PROPIETARIO = "PROPIETARIO"  # función informada de quien crea la institución (la fija el sistema)
 ROL_MODERADOR = "MODERADOR"
 ROL_OPERADOR = "OPERADOR"
 RELACION_PENDIENTE = "PENDIENTE"
@@ -414,6 +415,7 @@ def createInstitution(db: Session, user: User, data: InstitutionCreateRequest) -
                 idInstitucion=institution.idInstitucion,
                 idUsuarioInvitado=user.idUsuario,
                 rolInstitucion=ROL_PROPIETARIO,
+                funcionProfesional=FUNCION_PROPIETARIO,
                 estadoRelacion=RELACION_ACTIVO,
                 origenVinculo=ORIGEN_CREACION_INSTITUCION,
                 fechaInvitacion=now,

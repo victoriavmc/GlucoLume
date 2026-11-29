@@ -382,6 +382,7 @@ def erasePersonalData(db: Session, actor: User, idInstitucion: uuid.UUID, idInst
 # = + - @ se escapan con una comilla simple: no pueden ejecutarse como fórmula al abrir el archivo.
 
 EXPORT_TIPO_DATOS = "PERSONAL_INSTITUCION"
+FUNCION_LABELS = {"OPERADOR": "Operador/a", "ENFERMERO": "Enfermero/a", "MEDICO": "Médico/a", "PROPIETARIO": "Propietario/a"}
 EXPORT_COLUMNS = (
     "Nombre", "Apellido", "Correo electrónico", "Rol en el sistema", "Función profesional (informada)", "Roles anteriores", "Estado",
     "Legajo", "Matrícula profesional", "Fecha de invitación", "Fecha de incorporación", "Fecha de baja",
@@ -389,7 +390,8 @@ EXPORT_COLUMNS = (
 def _csvRow(item: PersonnelItem) -> list[str]:
     return [
         csvText(item.nombre), csvText(item.apellido), csvText(item.correoElectronico), csvText(_role(item.rolInstitucion)),
-        csvText(item.funcionProfesional), csvText(", ".join(_role(r) for r in item.rolesAnteriores)),
+        csvText(FUNCION_LABELS.get(item.funcionProfesional or "", item.funcionProfesional)),
+        csvText(", ".join(_role(r) for r in item.rolesAnteriores)),
         csvText(STATE_VALUES.get(item.estadoRelacion, item.estadoRelacion)),
         csvText(item.legajoInstitucional), csvText(item.matriculaProfesional), csvDate(item.fechaInvitacion),
         csvDate(item.fechaIncorporacion), csvDate(item.fechaBaja),
