@@ -179,12 +179,12 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
     };
   }, [open]);
 
-  async function download() {
+  async function download(chosen) {
     setOpen(false);
     setExporting(true);
     setError('');
     try {
-      const { blob, filename } = await measurementsApi.exportOwnMeasurements({ alcance: 'SELECCION', idsMedicion: [idMedicion] }, format);
+      const { blob, filename } = await measurementsApi.exportOwnMeasurements({ alcance: 'SELECCION', idsMedicion: [idMedicion] }, chosen);
       saveBlob(blob, filename);
     } catch (exportFailure) {
       setError(handleOperationError(exportFailure));
@@ -205,14 +205,12 @@ function MeasurementExport({ idMedicion, handleOperationError }) {
               <legend>Formato</legend>
               {EXPORT_FORMATS.map((item) => (
                 <label key={item.value} className="export-menu-option">
-                  <input type="radio" name="formato-medicion" value={item.value} checked={format === item.value} onChange={() => setFormat(item.value)} />
+                  <input type="radio" name="formato-medicion" value={item.value} checked={format === item.value}
+                    onChange={() => { setFormat(item.value); download(item.value); }} />
                   {item.label}
                 </label>
               ))}
             </fieldset>
-            <div className="export-menu-scopes">
-              <button type="button" className="btn btn-primary" onClick={download}>Descargar esta medición</button>
-            </div>
           </div>
         )}
       </div>
