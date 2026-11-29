@@ -409,6 +409,16 @@ def updateModerator(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, d
                                                 data.model_dump(exclude_unset=True))
 
 
+@router.patch("/{idInstitucion}/owner/{idInstitucionUsuario}", response_model=MemberRead,
+              summary="Modificar los datos profesionales del propio propietario",
+              description="Solo el propietario, sobre su propio vínculo (403 en otro caso). Matrícula, legajo, función y nombre "
+              "profesional histórico; solo los campos enviados. No cambia el rol ni la cuenta Usuario. Auditado.")
+def updateOwnerProfessional(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, data: MemberAdminUpdateRequest,
+                            auth: CurrentAuth, db: DbSession):
+    return institutionService.updateMemberAdmin(db, auth.user, idInstitucion, institutionService.ROL_PROPIETARIO, idInstitucionUsuario,
+                                                data.model_dump(exclude_unset=True))
+
+
 @router.post("/{idInstitucion}/moderators/{idInstitucionUsuario}/resend", response_model=MemberRead,
              summary="Reenviar la invitación de un moderador",
              description="Solo PROPIETARIO. Renueva el vencimiento y, si la cuenta no se activó, el enlace de activación.")

@@ -978,7 +978,9 @@ def updateMemberAdmin(
     nombres de los campos modificados (sin sus valores)."""
     permission = REVOKE_PERMISSION.get(rol)
     membership = requireMembership(db, actor, idInstitucion)
-    if permission is None or not membership.can(permission):
+    # El propietario edita solo los datos profesionales de su propio vínculo; no cambia su rol.
+    ownOwner = rol == ROL_PROPIETARIO and membership.relation.idInstitucionUsuario == idInstitucionUsuario
+    if not ownOwner and (permission is None or not membership.can(permission)):
         registerEvent(db, "PERMISO", "MODIFICAR_MIEMBRO_INSTITUCION", False, actor.idUsuario, "Institucion",
                       idInstitucion, observacion=f"Sin permiso para modificar {rol}")
         db.commit()

@@ -48,7 +48,7 @@ export function deleteInstitution(idInstitucion, data) {
 }
 
 // Moderadores ('moderators') y operadores ('operators') comparten el mismo contrato.
-const MEMBER_PATHS = { MODERADOR: 'moderators', OPERADOR: 'operators' };
+const MEMBER_PATHS = { PROPIETARIO: 'owner', MODERADOR: 'moderators', OPERADOR: 'operators' };
 
 function membersPath(idInstitucion, rol) {
   return `/institutions/${idInstitucion}/${MEMBER_PATHS[rol]}`;

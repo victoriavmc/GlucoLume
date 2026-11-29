@@ -294,7 +294,9 @@ def getProfile(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucion
     live = rep.estadoRelacion != institutions.RELACION_BAJA
     actions = PersonnelActions(
         puedeEliminarDatos=_canErase(membership, relations),
-        puedeEditar=bool(manage and live and membership.can(manage)),
+        puedeEditar=bool(live and ((manage and membership.can(manage))
+                                   or (role == institutions.ROL_PROPIETARIO
+                                       and membership.relation.idInstitucionUsuario == rep.idInstitucionUsuario))),
         puedeDesvincular=bool(manage and live and membership.can(manage)),
         puedeReenviar=bool(pending and role in institutions.INVITE_PERMISSION and membership.can(institutions.INVITE_PERMISSION[role])),
         puedeVerDashboard=bool(role == institutions.ROL_OPERADOR and rep.estadoRelacion in ("ACTIVO", "BAJA")
