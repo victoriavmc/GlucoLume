@@ -91,23 +91,11 @@ describe("Cupos institucionales en el dashboard", () => {
 });
 
 describe("Cupos en Personal y en Datos institucionales", () => {
-  it("Personal muestra «325 de 1.000 cuentas activas» con los mismos números que el dashboard", async () => {
+  it("Personal no muestra la barra de capacidad: esa información está en Resumen", async () => {
     routes("MODERADOR", quota(325));
     renderAt(`/app/instituciones/${ID}/personal`);
-    const line = within(await screen.findByLabelText("Cupos del personal institucional"));
-    expect(await line.findByText("325 de 1.000 cuentas activas")).toBeInTheDocument();
-    expect(line.getByText(/675 cupos disponibles/)).toBeInTheDocument();
-    expect(line.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "32.5");
-  });
-
-  it("con capacidad completa Personal lo advierte y se actualiza al cambiar los activos", async () => {
-    const answers = [quota(999), quota(1000)];
-    routes("PROPIETARIO", null, { [`GET ${BASE}/quota`]: () => jsonResponse(200, answers.length > 1 ? answers.shift() : answers[0]),
-      [`GET ${BASE}/personnel`]: [jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 15, resumen: { ...SUMMARY, totalActivos: 999 } }),
-        jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 15, resumen: { ...SUMMARY, totalActivos: 1000 } })] });
-    renderAt(`/app/instituciones/${ID}/personal`);
-    expect(await screen.findByText("999 de 1.000 cuentas activas")).toBeInTheDocument();
-    expect(screen.getByText(/1 cupo disponible/)).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "Integrantes" });
+    expect(screen.queryByLabelText("Cupos del personal institucional")).not.toBeInTheDocument();
   });
 
   it("Datos institucionales muestra la capacidad como información de solo lectura para propietario y moderador", async () => {

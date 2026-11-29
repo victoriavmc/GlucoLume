@@ -81,7 +81,7 @@ describe("Personal: vista general", () => {
   it("muestra a todo el personal, una fila por persona, con pestañas e indicadores del backend", async () => {
     routes("PROPIETARIO", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
     renderAt(`/app/instituciones/${ID}/personal`);
-    const table = await screen.findByRole("table", { name: "Personal de la institución" });
+    const table = await screen.findByRole("table", { name: "Integrantes de la institución" });
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows).toHaveLength(5);
     expect(within(table).getByText("Victoria Cortés")).toBeInTheDocument();
@@ -98,34 +98,33 @@ describe("Personal: vista general", () => {
     expect(within(tabs).getByRole("link", { name: "Todos" })).toHaveAttribute("aria-current", "page"); // NavTabs: la ruta actual se anuncia
     expect(within(tabs).getByRole("link", { name: "Moderadores" })).not.toHaveAttribute("aria-current");
     const kpis = screen.getByLabelText("Indicadores del personal");
-    for (const label of ["Personal activo", "Moderadores activos", "Operadores activos"]) {
+    for (const label of ["Personal activo", "Moderadores activos", "Operadores activos", "Invitaciones pendientes"]) {
       expect(within(kpis).getByText(label)).toBeInTheDocument();
     }
-    expect(kpis).toHaveTextContent("3");
-    expect(screen.getByText(/dados de baja · .* invitaciones pendientes/)).toBeInTheDocument(); // dato secundario
+    expect(within(kpis).getByText(/1 propietario · 1 moderador · 1 operador/)).toBeInTheDocument(); // composición como dato secundario
   });
 
   it("cada fila lleva data-label para mostrarse como tarjeta en pantallas chicas", async () => {
     routes("PROPIETARIO", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
     renderAt(`/app/instituciones/${ID}/personal`);
-    const table = await screen.findByRole("table", { name: "Personal de la institución" });
+    const table = await screen.findByRole("table", { name: "Integrantes de la institución" });
     const labels = Array.from(table.querySelectorAll("tbody tr:first-child [data-label]")).map((cell) => cell.getAttribute("data-label"));
-    expect(labels).toEqual(["Seleccionar", "Persona", "Rol", "Legajo", "Matrícula", "Fecha de incorporación", "Fecha de baja", "Estado"]);
+    expect(labels).toEqual(["Seleccionar", "Integrante", "Rol", "Legajo", "Matrícula", "Fecha de incorporación", "Fecha de baja", "Estado"]);
   });
 
   it("filtra por rol (incluido propietario), por estado y combina filtros", async () => {
     const { calls } = routes("PROPIETARIO", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/personal`);
-    const table = await screen.findByRole("table", { name: "Personal de la institución" });
-    await user.selectOptions(screen.getByLabelText("Rol"), "PROPIETARIO");
-    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2));
+    const table = await screen.findByRole("table", { name: "Integrantes de la institución" });
+    // Todos incluye al propietario (no hay filtro de rol aparte): las pestañas por rol cubren el resto.
     expect(within(screen.getByRole("table")).getByText("Victoria Cortés")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Rol"), "OPERADOR");
+    await user.click(screen.getByRole("link", { name: "Operadores" }));
     await user.selectOptions(screen.getByLabelText("Estado"), "PENDIENTE");
     await waitFor(() => expect(screen.getByRole("table")).toHaveTextContent("Ana Paz"));
     expect(screen.getByRole("table")).not.toHaveTextContent("Pablo Ríos");
     expect(calls.some((c) => c.url.includes("rol=OPERADOR") && c.url.includes("estado=PENDIENTE"))).toBe(true);
+    expect(screen.queryByLabelText("Rol")).not.toBeInTheDocument();
     expect(table).toBeDefined();
   });
 
@@ -167,7 +166,7 @@ describe("Personal: vista general", () => {
     renderAt(`/app/instituciones/${ID}/personal`);
     await screen.findByRole("table");
     await user.type(screen.getByLabelText("Buscar"), "zzzz");
-    expect(await screen.findByText("No hay personal que coincida con los filtros.")).toBeInTheDocument();
+    expect(await screen.findByText("No hay integrantes que coincidan con los filtros.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Limpiar filtros" })).toBeInTheDocument();
   });
 
@@ -187,7 +186,7 @@ describe("Personal: vista general", () => {
     const { calls } = routes("OPERADOR", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
     renderAt(`/app/instituciones/${ID}/personal`);
     await screen.findByRole("link", { name: "Volver a instituciones" }); // lo lleva al panel de la institución
-    expect(screen.queryByRole("table", { name: "Personal de la institución" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Integrantes de la institución" })).not.toBeInTheDocument();
     expect(calls.some((c) => c.key === `GET ${BASE}/personnel`)).toBe(false);
   });
 
@@ -328,7 +327,8 @@ describe("Personal: navegación", () => {
     await screen.findByRole("table");
     await user.selectOptions(screen.getByLabelText("Estado"), "ACTIVO");
     await waitFor(() => expect(screen.getByRole("table")).not.toHaveTextContent("Ana Paz"));
-    await user.click(screen.getByRole("link", { name: "Ver perfil de Pablo Ríos" }));
+    await user.click(screen.getByRole("button", { name: "Operaciones de Pablo Ríos" }));
+    await user.click(screen.getByRole("menuitem", { name: "Ver perfil" }));
     expect(await screen.findByRole("heading", { name: "Pablo Ríos" })).toBeInTheDocument();
     expect(screen.queryByRole("navigation", { name: "Secciones del personal" })).not.toBeInTheDocument();
     const back = screen.getByRole("link", { name: /Volver a Personal/ });
@@ -544,19 +544,22 @@ describe("Personal: exportar", () => {
     URL.revokeObjectURL = vi.fn();
   });
 
-  it("el propietario exporta solo las personas marcadas y descarga el archivo que devuelve la API", async () => {
+  it("el propietario exporta solo las personas marcadas; «Registros seleccionados» queda deshabilitado sin selección", async () => {
     const { calls } = routes("PROPIETARIO", {
       [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE),
       [`POST ${BASE}/personnel/export`]: csvResponse,
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/personal`);
-    await screen.findByRole("table", { name: "Personal de la institución" });
-    expect(screen.getByRole("button", { name: /Exportar seleccionados/ })).toBeDisabled();
+    await screen.findByRole("table", { name: "Integrantes de la institución" });
+    await user.click(screen.getByRole("button", { name: "Exportar" }));
+    expect(screen.getByRole("button", { name: "Registros seleccionados" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Exportar" })); // cierra el menú
 
     await user.click(screen.getByRole("checkbox", { name: "Seleccionar a Lucía Sosa" }));
     await user.click(screen.getByRole("checkbox", { name: "Seleccionar a Pablo Ríos" }));
-    await user.click(screen.getByRole("button", { name: "Exportar seleccionados (2)" }));
+    await user.click(screen.getByRole("button", { name: "Exportar" }));
+    await user.click(screen.getByRole("button", { name: "Registros seleccionados (2)" }));
 
     expect(await screen.findByText("Exportación lista: personal-institucion-prueba.csv.")).toBeInTheDocument();
     expect(URL.createObjectURL).toHaveBeenCalled();
@@ -564,28 +567,36 @@ describe("Personal: exportar", () => {
     expect(exported.body).toEqual({ alcance: "SELECCION", idsInstitucionUsuario: ["r-1", "r-2"] });
   });
 
-  it("una persona se exporta sola desde su fila", async () => {
+  it("una persona se exporta sola desde su menú de operaciones", async () => {
     const { calls } = routes("PROPIETARIO", {
       [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE),
       [`POST ${BASE}/personnel/export`]: csvResponse,
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/personal`);
-    await user.click(await screen.findByRole("button", { name: "Exportar los datos de Pablo Ríos" }));
+    await user.click(await screen.findByRole("button", { name: "Operaciones de Pablo Ríos" }));
+    await user.click(screen.getByRole("menuitem", { name: "Exportar datos" }));
     await screen.findByText(/Exportación lista/);
     expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).body).toEqual({ alcance: "SELECCION", idsInstitucionUsuario: ["r-2"] });
   });
 
-  it("«Exportar todos» envía los filtros del listado, no la selección", async () => {
+  it("«Resultados filtrados» envía los filtros del listado; «Todos los integrantes» no envía filtros", async () => {
     const { calls } = routes("PROPIETARIO", {
       [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE),
       [`POST ${BASE}/personnel/export`]: csvResponse,
     });
     const user = userEvent.setup();
-    renderAt(`/app/instituciones/${ID}/personal?rol=OPERADOR`);
-    await user.click(await screen.findByRole("button", { name: "Exportar todos los filtrados (2)" }));
+    renderAt(`/app/instituciones/${ID}/personal/operadores`);
+    await screen.findByRole("table");
+    await user.selectOptions(screen.getByLabelText("Estado"), "ACTIVO");
+    await user.click(screen.getByRole("button", { name: "Exportar" }));
+    await user.click(screen.getByRole("button", { name: "Resultados filtrados" }));
     await screen.findByText(/Exportación lista/);
-    expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).body).toEqual({ alcance: "TODOS", rol: "OPERADOR" });
+    expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).body).toEqual({ alcance: "TODOS", rol: "OPERADOR", estado: "ACTIVO" });
+    await user.click(screen.getByRole("button", { name: "Exportar" }));
+    await user.click(screen.getByRole("button", { name: "Todos los integrantes" }));
+    await waitFor(() => expect(calls.filter((call) => call.key === `POST ${BASE}/personnel/export`)).toHaveLength(2));
+    expect(calls.filter((call) => call.key === `POST ${BASE}/personnel/export`)[1].body).toEqual({ alcance: "TODOS" });
   });
 
   it("el formato elegido se pide a la API y el archivo se descarga con su extensión", async () => {
@@ -599,8 +610,10 @@ describe("Personal: exportar", () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/personal`);
-    await user.selectOptions(await screen.findByLabelText("Formato"), "xlsx");
-    await user.click(screen.getByRole("button", { name: "Exportar todos (5)" }));
+    await screen.findByRole("table");
+    await user.click(screen.getByRole("button", { name: "Exportar" }));
+    await user.click(screen.getByRole("radio", { name: "Excel (.xlsx)" }));
+    await user.click(screen.getByRole("button", { name: "Todos los integrantes" }));
     expect(await screen.findByText("Exportación lista: personal-institucion-prueba.xlsx.")).toBeInTheDocument();
     expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).url).toMatch(/\?formato=xlsx$/);
   });
@@ -620,7 +633,8 @@ describe("Personal: exportar", () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/personal`);
-    await user.click(await screen.findByRole("button", { name: "Exportar los datos de Pablo Ríos" }));
+    await user.click(await screen.findByRole("button", { name: "Operaciones de Pablo Ríos" }));
+    await user.click(screen.getByRole("menuitem", { name: "Exportar datos" }));
     expect(await screen.findByText("Tu rol no permite esta operación.")).toBeInTheDocument();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
