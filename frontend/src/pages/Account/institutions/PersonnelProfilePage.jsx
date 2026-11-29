@@ -174,7 +174,7 @@ export function PersonnelProfilePage() {
         </div>
         {canExport && !editing && (
           <div className="person-actions">
-            <ActionMenu label={`Exportar a ${profile.nombreCompleto}`} align="right" buttonClassName="btn btn-outline"
+            <ActionMenu label={`Exportar a ${profile.nombreCompleto}`} align="right" buttonClassName="btn btn-primary"
               trigger={<span className="inline-action"><Download size={16} aria-hidden="true" /> Exportar</span>}
               items={EXPORT_FORMATS.map((format) => ({
                 key: format.value, label: format.label, disabled: exporting,
