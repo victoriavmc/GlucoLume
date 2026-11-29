@@ -1,6 +1,6 @@
 // /app/inicio: pantalla inicial del espacio privado.
 //   Cuenta individual: últimos valores medidos y glucosa reciente.
-//   Cuenta institucional: saludo y fecha (los accesos están en el menú lateral).
+//   Cuenta institucional: saludo, fecha y la lista de sus instituciones.
 // Los valores salen de las mediciones guardadas (nada inventado ni clasificado): se muestran con su origen, experimental o DEMO.
 
 import { useState } from 'react';
@@ -9,6 +9,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { Alert } from '../../components/FormControls.jsx';
 import { DateBlock, HomeFilters, LatestKpis, MeasurementMix, RecentEvolution, WellbeingNotice } from './home/HomeParts.jsx';
+import { InstitutionsList } from './home/InstitutionsList.jsx';
 import { useHomeData } from './home/useHomeData.js';
 import { effectiveGrouping } from './measurements/evolutionModel.js';
 import './home/home.css';
@@ -52,6 +53,8 @@ export default function HomePage() {
       {individual && <MeasurementMix chart={chart} days={chartDays} grouping={grouping} />}
 
       {individual && <RecentEvolution chart={chart} days={chartDays} grouping={grouping} />}
+
+      {!individual && <InstitutionsList />}
     </div>
   );
 }
