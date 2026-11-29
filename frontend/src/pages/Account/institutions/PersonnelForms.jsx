@@ -215,13 +215,14 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
   const initial = {
     matriculaProfesional: member.matriculaProfesional ?? '',
     legajoInstitucional: member.legajoInstitucional ?? '',
+    funcionProfesional: member.funcionProfesional ?? '',
     rolInstitucion: rol,
   };
   const [form, setForm] = useState(initial);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const adminChanges = Object.fromEntries(
-    ['matriculaProfesional', 'legajoInstitucional']
+    ['matriculaProfesional', 'legajoInstitucional', 'funcionProfesional']
       .filter((field) => form[field].trim() !== (initial[field] ?? '').trim())
       .map((field) => [field, form[field].trim() || null]),
   );
@@ -273,6 +274,11 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
           value={form.matriculaProfesional} onChange={update('matriculaProfesional')} />
         <TextField label="Legajo institucional (opcional)" autoComplete="off" maxLength={100}
           value={form.legajoInstitucional} onChange={update('legajoInstitucional')} />
+        <SelectField label="Función profesional (opcional)" value={form.funcionProfesional} onChange={update('funcionProfesional')}
+          hint="Describe el trabajo de la persona. No cambia su rol institucional ni sus permisos.">
+          <option value="">Sin especificar</option>
+          {Object.entries(FUNCTION_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </SelectField>
         <SelectField label="Rol institucional" value={form.rolInstitucion} onChange={update('rolInstitucion')} disabled={!canChangeRole}
           hint={canChangeRole ? 'Define qué puede hacer la persona en la institución.' : 'No podés cambiar este rol.'}>
           {roleOptions.map((option) => <option key={option} value={option}>{ROLE_LABELS[option]}</option>)}

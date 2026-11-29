@@ -279,7 +279,6 @@ export function PersonnelProfilePage() {
               <Row label="Legajo institucional" value={profile.legajoInstitucional} />
               <Row label="Matrícula profesional" value={profile.matriculaProfesional} />
               <Row label="Función profesional" value={FUNCTION_LABELS[profile.funcionProfesional]} />
-              <Row label="Nombre profesional registrado" value={[profile.nombreProfesionalHistorico, profile.apellidoProfesionalHistorico].filter(Boolean).join(' ')} />
             </dl>
           )}
         </Card>
