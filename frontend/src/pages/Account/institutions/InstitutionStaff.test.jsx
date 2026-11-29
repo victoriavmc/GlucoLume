@@ -598,11 +598,11 @@ describe("Datos administrativos del vínculo", () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/personal/perfil/r-1`);
-    await user.click(await screen.findByRole("button", { name: "Editar datos de Ana Paz" }));
+    await user.click(await screen.findByRole("button", { name: "Editar información profesional de Ana Paz" }));
     const form = screen.getByRole("form", { name: /Datos de Ana Paz/ });
     await user.type(within(form).getByLabelText("Matrícula profesional (opcional)"), "MP 5");
     await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
-    await screen.findByText("Guardamos los datos de Ana Paz en la institución.");
+    await screen.findByText("Guardamos la información profesional de Ana Paz.");
     expect(calls.find((call) => call.key === `PATCH ${BASE}/operators/r-1`).body).toEqual({ matriculaProfesional: "MP 5" });
   });
 
