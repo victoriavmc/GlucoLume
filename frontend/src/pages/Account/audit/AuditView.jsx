@@ -47,11 +47,12 @@ function cleanFilters(filters, { withInstitution, admin }) {
   return params;
 }
 
-/** A. Resumen de actividad: indicadores, accesos y controles de seguridad, y la distribución por módulo (y por institución en la auditoría general). */
-function Summary({ summary, failed, global }) {
+/** A. Resumen de actividad: indicadores principales, críticos, y la distribución por módulo (y por institución en la auditoría general).
+ *  La auditoría institucional no muestra indicadores generales de seguridad: sus cifras salen solo de la institución consultada. */
+function Summary({ summary, failed, global, institutional = false }) {
   if (failed) return <Alert>No pudimos cargar el resumen de actividad ahora. El listado de eventos sigue disponible.</Alert>;
   if (!summary) return <p className="field-hint" role="status">Cargando resumen…</p>;
-  const security = summary.accesosFallidos !== undefined;
+  const security = !institutional && summary.accesosFallidos !== undefined;
   return (
     <>
       <KpiGrid label="Resumen de la auditoría" compact>
@@ -61,6 +62,16 @@ function Summary({ summary, failed, global }) {
         <Kpi icon={XCircle} tone={summary.fallidos > 0 ? 'danger' : undefined} label="Fallidos" value={summary.fallidos} />
         <Kpi icon={ShieldAlert} tone={summary.criticas > 0 ? 'warn' : undefined} label="Operaciones críticas" value={summary.criticas} />
       </KpiGrid>
+      {institutional && (
+        <section className="audit-critical" aria-label="Operaciones críticas">
+          <KpiGrid label="Operaciones críticas: análisis" compact>
+            <Kpi icon={ShieldAlert} tone={summary.criticas > 0 ? 'warn' : undefined} label="Total de críticos" value={summary.criticas} />
+            <Kpi icon={CheckCircle2} tone="ok" label="Críticos analizados" value={summary.criticasAnalizadas} />
+            <Kpi icon={AlertTriangle} tone={summary.criticasSinAnalizar > 0 ? 'danger' : undefined} label="Críticos sin analizar"
+              value={summary.criticasSinAnalizar} />
+          </KpiGrid>
+        </section>
+      )}
       {security && (
         <KpiGrid label="Seguridad según los filtros" compact>
           <Kpi icon={KeyRound} tone={summary.accesosFallidos > 0 ? 'warn' : undefined} label="Accesos fallidos" value={summary.accesosFallidos} />
@@ -129,7 +140,7 @@ function ActorCell({ item, admin }) {
 
 export function AuditView({
   title, lead, global, embedded = false, showSummary = true, loadPage, loadSummary, handleOperationError, institutionOptions,
-  admin = global, hideInstitution = false, fixedParams, urlParams, headingLevel, preset,
+  admin = global, hideInstitution = false, fixedParams, urlParams, headingLevel, preset, institutional = false, institutionName,
 }) {
   // Filtros y página viven en la URL: al volver desde un detalle se recupera el mismo listado. `urlParams` (ámbito elegido) se conserva en la
   // URL sin enviarse como filtro; `fixedParams` (la institución o la cuenta elegida) se envía siempre, en el listado y en el resumen.
@@ -251,6 +262,11 @@ export function AuditView({
   return (
     <div className={embedded ? 'audit' : 'page audit'}>
       {title && <PageHeader as={embedded || headingLevel === 2 ? 'h2' : 'h1'} title={title} description={lead} />}
+      {institutional && institutionName && (
+        <p className="field-hint audit-institution" role="status">
+          Auditoría de <strong>{institutionName}</strong>. Solo se muestran los eventos de esta institución.
+        </p>
+      )}
       {error && <Alert>{error}</Alert>}
 
       {showSummary && (
@@ -259,7 +275,7 @@ export function AuditView({
             <span className="panel-icon is-lg"><ShieldAlert size={26} aria-hidden="true" /></span>
             <div><h2 id="auditoria-resumen">Resumen de actividad</h2><p>Según los filtros elegidos. Fechas en tu hora local.</p></div>
           </div>
-          <Summary summary={summary} failed={summaryFailed} global={withInstitution} />
+          <Summary summary={summary} failed={summaryFailed} global={withInstitution} institutional={institutional} />
         </section>
       )}
 
@@ -286,13 +302,15 @@ export function AuditView({
             <TextField label="Desde" type="date" value={filters.desde} onChange={update('desde')} />
             <TextField label="Hasta" type="date" value={filters.hasta} onChange={update('hasta')} />
             <TextField label="Usuario" value={filters.usuario} maxLength={100} onChange={update('usuario')} placeholder="Nombre, apellido, correo o usuario" />
-            <SelectField label="Uso" value={filters.uso} onChange={update('uso')}>
-              <option value="">Todos</option>
-              <option value="INSTITUCION">Institución</option>
-              <option value="INDIVIDUAL">Individual</option>
-              <option value="PLATAFORMA">Plataforma</option>
-              <option value="SIN_CUENTA">— (sin cuenta)</option>
-            </SelectField>
+            {!institutional && (
+              <SelectField label="Uso" value={filters.uso} onChange={update('uso')}>
+                <option value="">Todos</option>
+                <option value="INSTITUCION">Institución</option>
+                <option value="INDIVIDUAL">Individual</option>
+                <option value="PLATAFORMA">Plataforma</option>
+                <option value="SIN_CUENTA">— (sin cuenta)</option>
+              </SelectField>
+            )}
             <SelectField label="Tipo de evento" value={filters.categoria} onChange={update('categoria')}>
               <option value="">Todos</option>
               {Object.entries(AUDIT_CATEGORIES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -304,11 +322,15 @@ export function AuditView({
             <SelectField label="Resultado" value={filters.resultado} onChange={update('resultado')}>
               <option value="">Todos</option><option value="EXITO">Exitosos</option><option value="FALLO">Fallidos</option>
             </SelectField>
-            <TextField label="Acción" value={filters.accion} maxLength={50} onChange={update('accion')} placeholder="Ej.: matriz, transferencia" />
-            <SelectField label="Clasificación" value={filters.clasificacion} onChange={update('clasificacion')}>
-              <option value="">Todas</option>
-              {Object.entries(AUDIT_CLASSIFICATIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </SelectField>
+            {!institutional && (
+              <>
+                <TextField label="Acción" value={filters.accion} maxLength={50} onChange={update('accion')} placeholder="Ej.: matriz, transferencia" />
+                <SelectField label="Clasificación" value={filters.clasificacion} onChange={update('clasificacion')}>
+                  <option value="">Todas</option>
+                  {Object.entries(AUDIT_CLASSIFICATIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </SelectField>
+              </>
+            )}
             {admin && <TextField label="IP de origen" value={filters.ip} maxLength={45} onChange={update('ip')} placeholder="Ej.: 203.0.113.7 o 203.0.113.*" />}
           </div>
           {filtered && (

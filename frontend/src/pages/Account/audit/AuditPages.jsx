@@ -38,8 +38,8 @@ export function InstitutionAuditPage() {
     return <Alert>Solo el propietario de la institución puede consultar la auditoría.</Alert>;
   }
   return (
-    <AuditView embedded title="Auditoría institucional"
-      lead="Operaciones realizadas en esta institución por su personal y por la administración de GlucoLume: altas y bajas de cuentas, accesos fallidos del personal, exportaciones, cambios administrativos, transferencias, mediciones, matrices y operaciones rechazadas. Solo lectura."
+    <AuditView embedded institutional institutionName={institution.nombre} title="Auditoría institucional"
+      lead="Operaciones de esta institución: personal, pacientes, dispositivos, matrices, mediciones con contexto institucional, exportaciones y operaciones de la administración que la afectan. No incluye la actividad individual de los usuarios ni de otras instituciones. Solo lectura."
       loadPage={loadPage} loadSummary={loadSummary} handleOperationError={handleOperationError} />
   );
 }
