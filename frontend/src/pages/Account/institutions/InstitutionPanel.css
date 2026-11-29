@@ -978,9 +978,14 @@ a.activity-link:focus-visible {
   padding: 0;
   overflow-x: auto;
   list-style: none;
-  scrollbar-width: thin;
+  /* Sin barra visible: el desplazamiento sigue por gesto, rueda horizontal y teclado; en escritorio la fila entra completa. */
+  scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: x proximity;
+}
+
+.inst-nav-list::-webkit-scrollbar {
+  display: none;
 }
 
 .inst-nav-list li {
