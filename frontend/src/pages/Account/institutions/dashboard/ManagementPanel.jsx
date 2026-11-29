@@ -20,14 +20,14 @@ import { MEALS, MODES, STATES } from '../../measurements/measurementFormat.js';
 import { can } from '../institutionFormat.js';
 
 const DEFAULT_FILTERS = { period: { dias: 30 }, operador: '', modo: '', estado: '', origen: 'TODOS' };
-const GRANULARITIES = { dia: 'Por día', semana: 'Por semana', mes: 'Por mes' };
-const STATE_ORDER = ['COMPLETADA', 'CANCELADA', 'INVALIDA', 'PENDIENTE', 'ADQUIRIENDO', 'PROCESANDO'];
+export const GRANULARITIES = { dia: 'Por día', semana: 'Por semana', mes: 'Por mes' };
+export const STATE_ORDER = ['COMPLETADA', 'CANCELADA', 'INVALIDA', 'PENDIENTE', 'ADQUIRIENDO', 'PROCESANDO'];
 
 const option = (value, label) => ({ value, label });
-const personName = (person) => [person?.nombre, person?.apellido].filter(Boolean).join(' ') || 'Operador desvinculado';
+export const personName = (person) => [person?.nombre, person?.apellido].filter(Boolean).join(' ') || 'Operador desvinculado';
 
 /** Inicio del día, de la semana (lunes) o del mes de una fecha «AAAA-MM-DD», sin tocar zonas horarias. */
-function bucketOf(iso, granularity) {
+export function bucketOf(iso, granularity) {
   const [year, month, day] = iso.split('-').map(Number);
   if (granularity === 'mes') return `${year}-${String(month).padStart(2, '0')}-01`;
   if (granularity === 'semana') {
@@ -38,7 +38,7 @@ function bucketOf(iso, granularity) {
   return iso;
 }
 
-function requestFilters(filters, fixedOperator) {
+export function requestFilters(filters, fixedOperator) {
   const params = { origen: filters.origen };
   const operator = fixedOperator ?? filters.operador;
   if (operator) params.operador = operator;
@@ -147,7 +147,7 @@ function HealthGroupView({ group, minimum, demo = false }) {
   );
 }
 
-function HealthResults({ health }) {
+export function HealthResults({ health }) {
   const { experimentales, demo } = health;
   return (
     <div className="mg-health-groups">
@@ -157,7 +157,7 @@ function HealthResults({ health }) {
   );
 }
 
-function ChartBox({ icon: Icon, title, subtitle, wide = false, action, children }) {
+export function ChartBox({ icon: Icon, title, subtitle, wide = false, action, children }) {
   return (
     <article className={`chart-card mg-chart${wide ? ' is-wide' : ''}`}>
       <header className="chart-card-head has-subtitle">

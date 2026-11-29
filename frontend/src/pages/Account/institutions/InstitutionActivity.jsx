@@ -27,9 +27,10 @@ function activityWhen(value) {
 /**
  * Actividad reciente: resumen administrativo y operativo (no el historial técnico). Lo curado y filtrado por permisos lo decide el
  * backend a partir de la auditoría; cada actividad enlaza a su pantalla cuando el rol puede abrirla. «Ver toda la actividad» lleva a la
- * página Actividad (no a Auditoría, que es la trazabilidad técnica y solo la consulta el propietario).
+ * página Actividad (no a Auditoría, que es la trazabilidad técnica y solo la consulta el propietario). En modo `compact` (Resumen) no
+ * hay acceso propio: la pestaña Supervisión y Auditoría de la navegación ya cubren ese recorrido.
  */
-export function InstitutionActivity({ institution, full = false, compact = false, link = null }) {
+export function InstitutionActivity({ institution, full = false, compact = false }) {
   const own = institution.rolInstitucion === 'OPERADOR'; // el operador ve solo su propia actividad (el backend la filtra por su usuario)
   const [items, setItems] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -55,11 +56,7 @@ export function InstitutionActivity({ institution, full = false, compact = false
               : full ? 'Lo último que pasó en la institución: resumen administrativo y operativo. El detalle técnico está en Auditoría.' : 'Lo último que pasó en la institución.'}</p>}
           </div>
         </div>
-        {link ? (
-          <Link to={link.to} className="summary-link">
-            {link.label} <ArrowRight size={16} aria-hidden="true" />
-          </Link>
-        ) : !full && (
+        {!full && !compact && (
           <Link to="actividad" className="summary-link">
             Ver toda la actividad <ArrowRight size={16} aria-hidden="true" />
           </Link>

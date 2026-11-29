@@ -124,7 +124,7 @@ describe('Actividad reciente del panel', () => {
     expect(rows[2]).toHaveTextContent('Rechazado');
     expect(rows[2]).toHaveTextContent('Realizado por el sistema');
     expect(within(rows[2]).getByRole('link')).toHaveAttribute('href', `/app/instituciones/${ID}/auditoria/a-3`);
-    expect(screen.getByRole('link', { name: /Historial de auditoría/ })).toHaveAttribute('href', `/app/instituciones/${ID}/auditoria`);
+    expect(screen.queryByRole('link', { name: /Historial de auditoría/ })).not.toBeInTheDocument(); // Auditoría ya está en la navegación del encabezado
     expect(screen.queryByRole('link', { name: /Ver toda la actividad/ })).not.toBeInTheDocument(); // el resumen tiene un solo acceso a la actividad
   });
 

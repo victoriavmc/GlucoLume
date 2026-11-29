@@ -107,6 +107,7 @@ export function CapacityPanel({ institution }) {
 
 /** Pendientes de gestión: pacientes sin operador asignado y transferencias pendientes (ver usePendingCounts). */
 export function PendingPanel({ institution }) {
+  const base = `/app/instituciones/${institution.idInstitucion}`;
   const { manager, sinOperador, transferencias } = usePendingCounts(institution);
   const loading = (manager && sinOperador.value === null && !sinOperador.failed) || (transferencias.value === null && !transferencias.failed);
   const none = (!manager || sinOperador.value === 0) && transferencias.value === 0;
@@ -124,7 +125,7 @@ export function PendingPanel({ institution }) {
         <ul className="exec-pending">
           {manager && sinOperador.value > 0 && (
             <li>
-              <Link to="pacientes/reasignaciones" className="exec-pending-link">
+              <Link to={`${base}/pacientes/reasignaciones`} className="exec-pending-link">
                 <span><UserRound size={16} aria-hidden="true" /> Pacientes sin operador asignado</span>
                 <b>{number(sinOperador.value)}</b> <ArrowRight size={16} aria-hidden="true" />
               </Link>
@@ -132,7 +133,7 @@ export function PendingPanel({ institution }) {
           )}
           {transferencias.value > 0 && (
             <li>
-              <Link to="pacientes/transferencias" className="exec-pending-link">
+              <Link to={`${base}/pacientes/transferencias`} className="exec-pending-link">
                 <span><ArrowLeftRight size={16} aria-hidden="true" /> Transferencias pendientes</span>
                 <b>{number(transferencias.value)}</b> <ArrowRight size={16} aria-hidden="true" />
               </Link>

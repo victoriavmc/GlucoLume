@@ -1296,3 +1296,8 @@ a.activity-link:focus-visible {
     transition: none;
   }
 }
+
+/* Resumen: paneles planos (sin sombra); la jerarquía la dan el borde fino, la tipografía y el rojo solo en la identidad y los pendientes. */
+.institution-page .exec-panel {
+  box-shadow: none;
+}
