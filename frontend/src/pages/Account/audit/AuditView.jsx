@@ -318,7 +318,10 @@ export function AuditView({
             </SelectField>
             <SelectField label="Módulo" value={filters.modulo} onChange={update('modulo')}>
               <option value="">Todos</option>
-              {Object.entries(AUDIT_MODULES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              {Object.entries(AUDIT_MODULES)
+                // En la auditoría de una institución, «Grupos» e «Instituciones» no aplican: todo el alcance ya es esa institución.
+                .filter(([key]) => !(institutional && (key === 'GRUPOS' || key === 'INSTITUCIONES')))
+                .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
             </SelectField>
             <SelectField label="Resultado" value={filters.resultado} onChange={update('resultado')}>
               <option value="">Todos</option><option value="EXITO">Exitosos</option><option value="FALLO">Fallidos</option>
