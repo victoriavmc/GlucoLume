@@ -43,11 +43,11 @@ export const webSerialSupported = () => typeof navigator !== 'undefined' && 'ser
 
 // Filtros del selector del navegador: que solo aparezca el puerto que corresponde al medio elegido (sin COM1, COM4, etc.).
 // Bluetooth: el puerto SPP («Serie estándar sobre Bluetooth») del HC-05/HC-06 emparejado. USB: adaptadores habituales del Arduino UNO
-// (oficial 0x2341, clones con CH340 0x1A86, CP210x 0x10C4, FTDI 0x0403, Arduino.org 0x2A03).
+// (oficial 0x2341, clones con CH340 0x1A86, CP210x 0x10C4, FTDI 0x0403, Arduino.org 0x2A03, y el 0x0843 del Arduino que usa el equipo real).
 const SERIAL_PORT_PROFILE = '00001101-0000-1000-8000-00805f9b34fb';
 const PICKER_FILTERS = {
   BLUETOOTH: [{ bluetoothServiceClassId: SERIAL_PORT_PROFILE }],
-  USB: [0x2341, 0x1a86, 0x10c4, 0x0403, 0x2a03].map((usbVendorId) => ({ usbVendorId })),
+  USB: [0x2341, 0x1a86, 0x10c4, 0x0403, 0x2a03, 0x0843].map((usbVendorId) => ({ usbVendorId })),
 };
 // Sin medio elegido de antemano: el selector muestra los dos tipos y el medio se reconoce del puerto que la persona elige.
 const PICKER_FILTERS_ANY = [...PICKER_FILTERS.USB, ...PICKER_FILTERS.BLUETOOTH];
@@ -122,6 +122,7 @@ export function createBrowserLink(deps = {}) {
   const listeners = new Set();
   let snapshot = { estado: STATES.IDLE, medio: null, puerto: null, error: null, verificado: false, lineasEnviadas: 0, ultimoEnvio: null };
   let run = null; // conexión en curso: { id, port, medium, label, seq, queue, timer, reader, loop, exiting, closing, lastSent, inFlight, onDisconnect }
+  let picking = false; // el selector del navegador está abierto: la reconexión automática no debe abrir otro puerto mientras tanto
 
   const emit = (changes) => {
     snapshot = { ...snapshot, ...changes };
@@ -236,26 +237,34 @@ export function createBrowserLink(deps = {}) {
 
   /** Sin `medium` se muestran USB y Bluetooth en el selector y el medio se reconoce del puerto elegido. Con `medium` se limita a ese tipo. */
   async function connect(medium) {
-    if (run || snapshot.estado === STATES.CONNECTING) return;
+    if (picking) return;
     if (medium !== undefined && !BAUD[medium]) throw new Error('Medio inválido');
     const serial = getSerial();
     if (!serial) {
       emit({ estado: STATES.ERROR, error: 'Este navegador no puede leer puertos serie. Usá Chrome o Edge en una computadora.' });
       return;
     }
-    emit({ estado: STATES.CONNECTING, medio: medium ?? null, error: null, lineasEnviadas: 0, ultimoEnvio: null });
-    let port;
+    picking = true;
     try {
-      port = await serial.requestPort({
-        filters: medium ? PICKER_FILTERS[medium] : PICKER_FILTERS_ANY,
-        allowedBluetoothServiceClassIds: [SERIAL_PORT_PROFILE],
-      });
-    } catch (error) {
-      const message = describeSerialError(error, 'pick');
-      emit({ estado: message ? STATES.ERROR : STATES.IDLE, error: message });
-      return;
+      // Pedir conexión a mano reemplaza el enlace anterior (p. ej. el Bluetooth que reintenta solo): si no, el botón no haría nada.
+      if (run) await shutdown(run, { estado: STATES.IDLE, error: null }, true);
+      emit({ estado: STATES.CONNECTING, medio: medium ?? null, error: null, lineasEnviadas: 0, ultimoEnvio: null });
+      let port;
+      try {
+        port = await serial.requestPort({
+          filters: medium ? PICKER_FILTERS[medium] : PICKER_FILTERS_ANY,
+          allowedBluetoothServiceClassIds: [SERIAL_PORT_PROFILE],
+        });
+      } catch (error) {
+        const message = describeSerialError(error, 'pick');
+        emit({ estado: message ? STATES.ERROR : STATES.IDLE, error: message });
+        return;
+      }
+      picking = false;
+      await openAndRun(port, medium ?? detectMedium(port), false);
+    } finally {
+      picking = false;
     }
-    await openAndRun(port, medium ?? detectMedium(port), false);
   }
 
   /** Abre el puerto ya elegido y arranca la lectura. `quiet`: en la reconexión automática un fallo no muestra error, queda inactiva. */
@@ -287,7 +296,7 @@ export function createBrowserLink(deps = {}) {
 
   /** Reconecta sola al último puerto usado, sin selector. Solo funciona si el navegador ya tiene permiso para ese puerto. */
   async function autoConnect() {
-    if (run || snapshot.estado === STATES.CONNECTING) return false;
+    if (run || picking || snapshot.estado === STATES.CONNECTING) return false;
     const serial = getSerial();
     const saved = readRemembered();
     if (!serial?.getPorts || !saved) return false;

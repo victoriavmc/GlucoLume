@@ -35,7 +35,6 @@ const MEDIUM_LABEL = { USB: 'USB', BLUETOOTH: 'Bluetooth' };
  * se reconoce del puerto elegido. El clic es obligatorio: el navegador pide elegir el puerto la primera vez; después «Nueva medición» lo reconecta sola. */
 function ConnectArduino() {
   const link = useBrowserLink();
-  const busy = link.estado === STATES.CONNECTING;
   const noData = link.error === NO_DATA_ERROR;
   // La ventana se cierra una vez y no vuelve a abrirse sola: la reconexión automática reintenta en segundo plano y, si el Arduino
   // sigue sin enviar datos, cada intento volvería a mostrarla. Solo se reabre al pedir «Conectar» o «Reintentar» a mano.
@@ -44,7 +43,7 @@ function ConnectArduino() {
   return (
     <div className="connect-arduino">
       <div className="form-actions">
-        <button type="button" className="btn btn-outline" disabled={busy} onClick={connectNow}>
+        <button type="button" className="btn btn-outline" onClick={connectNow}>
           <PlugZap size={16} aria-hidden="true" /> Conectar con el dispositivo
         </button>
       </div>
