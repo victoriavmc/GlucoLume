@@ -20,7 +20,7 @@ import { PpgChart, hasPpgSignal } from '../../../components/PpgChart.jsx';
 import { Badge, OriginBadge } from '../../../components/Badge.jsx';
 import { DemoBadge } from './DeviceReadout.jsx';
 import { SERIES_CAPACITY, useSessionSeries } from './useSessionSeries.js';
-import { AcquisitionLight, GlucoseLights } from './LiveIndicator.jsx';
+import { GlucoseLights, OximetryLight } from './LiveIndicator.jsx';
 
 const ORIGIN_CODES = { DEMO: 'DEMO', EXPERIMENTAL: 'EXPERIMENTAL', SIN_CALIBRAR: 'SIN_CALIBRAR' };
 
@@ -183,7 +183,7 @@ export function DeviceSession({ status, profileLabel = 'Mi perfil', patient = fa
           note="Una lectura por segundo; si no se detectan pulsaciones, no se informa frecuencia." />
         <MetricCard title="SpO₂" icon={Wind} tone="lungs" current={currentOf(points, 'spo2')} unit="%" decimals={1} points={points.map((p) => ({ key: p.key, value: p.spo2 }))}
           emptyText="Sin señal" availability={available(currentOf(points, 'spo2'))}
-          light={session.modo === 'OXIMETRIA' ? <AcquisitionLight stage={stage} /> : null} />
+          light={session.modo === 'OXIMETRIA' ? <OximetryLight stage={stage} valor={currentOf(points, 'spo2')} /> : null} />
         <MetricCard title="Glucosa" icon={Droplet} tone="glucose" current={glucose} unit="mg/dL" decimals={1} points={points.map((p) => ({ key: p.key, value: p.glucosa }))}
           emptyText="Sin dato" availability={available(glucose)}
           light={session.modo === 'GLUCOSA_EXPERIMENTAL' && session.idMedicion ? <GlucoseLights idMedicion={session.idMedicion} valor={glucose} /> : null}

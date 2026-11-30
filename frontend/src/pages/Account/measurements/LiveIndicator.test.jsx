@@ -4,7 +4,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as measurementsApi from '../../../api/measurementsApi.js';
-import { AcquisitionLight, GlucoseLights } from './LiveIndicator.jsx';
+import { AcquisitionLight, GlucoseLights, OximetryLight } from './LiveIndicator.jsx';
 
 vi.mock('../../../api/measurementsApi.js', () => ({ getLiveLights: vi.fn() }));
 
@@ -59,6 +59,21 @@ describe('GlucoseLights', () => {
     const { container } = render(<GlucoseLights idMedicion="m1" valor={90} />);
     await waitFor(() => expect(screen.getByText(/No se pudieron cargar/)).toBeInTheDocument());
     expect(container.querySelectorAll('.semaforo')).toHaveLength(0);
+  });
+});
+
+describe('OximetryLight', () => {
+  it('con SpO₂ válida muestra el semáforo orientativo con sus rótulos (no los de glucosa)', () => {
+    const { container } = render(<OximetryLight stage="ANALIZANDO" valor={92} />);
+    expect(screen.getByText('Revisar')).toBeInTheDocument();
+    expect(screen.queryByText('Muy alto')).toBeNull();
+    expect(container.querySelector('.semaforo-luz.is-on')).toHaveClass('is-amarillo');
+    expect(screen.getByText(/no es un diagnóstico/)).toBeInTheDocument();
+  });
+
+  it('sin valor muestra el progreso de la adquisición', () => {
+    render(<OximetryLight stage="ESPERANDO_DEDO" valor={null} />);
+    expect(screen.getByText('Esperando señal')).toBeInTheDocument();
   });
 });
 

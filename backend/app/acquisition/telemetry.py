@@ -95,6 +95,15 @@ class TelemetryError(ValueError):
 
 
 @dataclass(frozen=True)
+class FirmwareResult:
+    """Resultado que el firmware muestra en su pantalla (RESULTADO, 10 s): valores enteros congelados. Es el que se guarda."""
+    id: int  # número del resultado en el dispositivo: cambia cada vez que vuelve a medir
+    bpm: int
+    spo2: int
+    glucosa: float | None  # None = «--» (sin glucosa informada)
+
+
+@dataclass(frozen=True)
 class Reading:
     bpm: float | None
     spo2: float | None
@@ -104,6 +113,7 @@ class Reading:
     senalValida: bool
     dedo: bool
     muestras: int
+    resultado: FirmwareResult | None = None  # presente solo mientras el firmware muestra un resultado
     at: float = 0.0  # reloj monotónico del servidor al que corresponde la lectura (ya corregido por la edad que informa el puente)
     when: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -202,6 +212,7 @@ def parseLine(line: str) -> Reading | Notice | PpgChunk | Identity | None:
     missing = [key for key in REQUIRED_KEYS if key not in fields]
     if missing:
         raise TelemetryError(f"faltan campos: {', '.join(missing)}")
+    resultado = _firmwareResult(fields)
 
     def optional(key: str, maximum: float, zeroIsMissing: bool = False) -> float | None:
         raw = fields[key]
@@ -223,7 +234,28 @@ def parseLine(line: str) -> Reading | Notice | PpgChunk | Identity | None:
     spo2 = optional("SpO2", 100, zeroIsMissing=True)
     return Reading(bpm=bpm, spo2=spo2, glucosa=optional("GluExp_mgdl", 1000), origen=origen,
                    indiceOptico=optional("IndiceOptico", 10000), senalValida=fields["SenalValida"] == "1",
-                   dedo=fields["Dedo"] == "1", muestras=int(samples))
+                   dedo=fields["Dedo"] == "1", muestras=int(samples), resultado=resultado)
+
+
+RESULT_KEYS = ("Resultado", "ResBPM", "ResSpO2", "ResGlu")
+
+
+def _firmwareResult(fields: dict[str, str]) -> FirmwareResult | None:
+    """Campos opcionales del resultado de pantalla del firmware. Ausentes: None (firmware anterior). A medias: línea corrupta."""
+    present = [key for key in RESULT_KEYS if key in fields]
+    if not present:
+        return None
+    if len(present) != len(RESULT_KEYS):
+        raise TelemetryError("resultado del dispositivo incompleto")
+    number, bpm, spo2 = fields["Resultado"], fields["ResBPM"], fields["ResSpO2"]
+    if not number.isdigit() or not 1 <= int(number) <= 65535:
+        raise TelemetryError("Resultado: número inválido")
+    if not bpm.isdigit() or not 0 < int(bpm) <= 300:
+        raise TelemetryError("ResBPM: fuera de rango")
+    if not spo2.isdigit() or not 0 < int(spo2) <= 100:
+        raise TelemetryError("ResSpO2: fuera de rango")
+    glucose = None if fields["ResGlu"] == "NA" else _number("ResGlu", fields["ResGlu"], 1000)
+    return FirmwareResult(id=int(number), bpm=int(bpm), spo2=int(spo2), glucosa=glucose)
 
 
 # --- Estabilidad -------------------------------------------------------------------------------------------------------
@@ -258,7 +290,18 @@ UNSTABLE_MESSAGES = {
 }
 
 
-def evaluateStability(readings: list[Reading], now: float, requireGlucose: bool = False) -> Stable | Unstable:
+def _deviceResult(reading: Reading, count: int, requireGlucose: bool) -> Stable | Unstable:
+    """El resultado que muestra el firmware es el que se guarda: los mismos valores de su pantalla, sin promediar las lecturas en vivo."""
+    shown = reading.resultado
+    keepsGlucose = reading.origen in ("DEMO", "EXPERIMENTAL") and shown.glucosa is not None
+    if requireGlucose and not keepsGlucose:
+        return Unstable("GLUCOSA_NO_DISPONIBLE", UNSTABLE_MESSAGES["GLUCOSA_NO_DISPONIBLE"], valid=count)
+    return Stable(bpm=shown.bpm, spo2=float(shown.spo2), glucosa=round(shown.glucosa, 2) if keepsGlucose else None,
+                  origen=reading.origen, indiceOptico=round(reading.indiceOptico, 5), lecturas=count)
+
+
+def evaluateStability(readings: list[Reading], now: float, requireGlucose: bool = False,
+                      resultReading: Reading | None = None) -> Stable | Unstable:
     """Criterio documentado arriba. Función pura: no toca ningún estado ni la base. `requireGlucose`: la medición es de GLUCOSA_EXPERIMENTAL
     y solo se puede guardar con un valor de glucosa informado por el dispositivo (DEMO o EXPERIMENTAL); sin él no hay resultado válido para ese modo."""
     if not readings:
@@ -266,6 +309,8 @@ def evaluateStability(readings: list[Reading], now: float, requireGlucose: bool 
     newest = readings[-1]
     if now - newest.at > MAX_READING_AGE_SECONDS:
         return Unstable("DATOS_DESACTUALIZADOS", UNSTABLE_MESSAGES["DATOS_DESACTUALIZADOS"])
+    if resultReading is not None and resultReading.resultado is not None and resultReading.indiceOptico is not None:
+        return _deviceResult(resultReading, len(readings), requireGlucose)
     # Rachas de lecturas utilizables seguidas, de la más reciente a la más antigua. Cuenta la última racha COMPLETA
     # (STABLE_READINGS o más) cuya última lectura sea reciente (MAX_VALID_WINDOW_SECONDS): se puede guardar aunque después se haya
     # retirado el dedo o se haya vuelto a apoyar (una racha nueva e incompleta no descarta la ventana que ya se midió). Si no hay
@@ -387,6 +432,7 @@ class Session:
     ppgSeq: int | None = None
     ppgAt: float | None = None  # instante en que terminó el último bloque
     modo: str = "OXIMETRIA"  # modo elegido para esta medición
+    resultReading: "Reading | None" = None  # última lectura que trajo un resultado de pantalla del firmware (desde que empezó la sesión)
 
     def addPpg(self, chunk: "PpgChunk", at: float) -> bool:
         """Agrega un bloque. Un bloque repetido se ignora; un salto en el tiempo (dedo retirado, bloques perdidos) deja un hueco."""
@@ -602,6 +648,9 @@ class TelemetryHub:
                     session = self.session
                     if session is not None and session.idMedicion is not None and reading.at >= session.startedAt:
                         session.readings.append(reading)
+                        if reading.resultado is not None and (session.resultReading is None
+                                                              or reading.resultado.id != session.resultReading.resultado.id):
+                            session.resultReading = reading  # resultado nuevo de la pantalla: reemplaza al anterior de esta sesión
                     events.append({"tipo": "lectura", **reading.asDict()})
             if stopped:
                 current.lastBeat = now - BRIDGE_STALE_SECONDS - 1
@@ -742,7 +791,8 @@ class TelemetryHub:
         with self.lock:
             session = self.session
             return evaluateStability(list(session.readings) if session else [], self.clock(),
-                                     requireGlucose=bool(session and session.modo == "GLUCOSA_EXPERIMENTAL"))
+                                     requireGlucose=bool(session and session.modo == "GLUCOSA_EXPERIMENTAL"),
+                                     resultReading=session.resultReading if session else None)
 
     # -- consulta y eventos --------------------------------------------------------------------------------------------
 
@@ -758,7 +808,8 @@ class TelemetryHub:
             age = round(max(0.0, now - self.latest.at), 1) if (self.latest is not None and state == "CONECTADO") else None
             stability = None
             if session is not None and not busy and session.idMedicion is not None:
-                verdict = evaluateStability(list(session.readings), now, requireGlucose=session.modo == "GLUCOSA_EXPERIMENTAL")
+                verdict = evaluateStability(list(session.readings), now, requireGlucose=session.modo == "GLUCOSA_EXPERIMENTAL",
+                                            resultReading=session.resultReading)
                 stability = ({"estable": True, "motivo": None, "mensaje": None, "lecturasValidas": verdict.lecturas}
                              if isinstance(verdict, Stable)
                              else {"estable": False, "motivo": verdict.code, "mensaje": verdict.message, "lecturasValidas": verdict.valid})

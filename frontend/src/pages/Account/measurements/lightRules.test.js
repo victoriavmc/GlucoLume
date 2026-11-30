@@ -2,7 +2,24 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { semaforoDeRegla } from './lightRules.js';
+import { semaforoDeRegla, semaforoSpo2 } from './lightRules.js';
+
+describe('semaforoSpo2 (orientativo)', () => {
+  it.each([
+    [100, 'VERDE'],
+    [95, 'VERDE'],
+    [94.9, 'AMARILLO'],
+    [90, 'AMARILLO'],
+    [89.9, 'ROJO'],
+  ])('con SpO₂ %s %% el semáforo es %s', (valor, color) => {
+    expect(semaforoSpo2(valor)).toBe(color);
+  });
+
+  it('sin valor no califica nada', () => {
+    expect(semaforoSpo2(null)).toBeNull();
+    expect(semaforoSpo2(undefined)).toBeNull();
+  });
+});
 
 const ayuno = { glucosaMinReferencia: 70, glucosaMaxReferencia: 105 }; // margen = 3.5 mg/dL
 const sinPiso = { glucosaMinReferencia: null, glucosaMaxReferencia: 140 }; // margen = 14 mg/dL

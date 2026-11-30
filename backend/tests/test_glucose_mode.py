@@ -493,3 +493,15 @@ def test_indicador_luminico_con_alimentacion_no_informada_muestra_dos_luces(db, 
     assert (ayuno.glucosaMinReferencia, ayuno.glucosaMaxReferencia) == (70.0, 105.0)  # límites para evaluar sin pedir al servidor
     assert postprandial.semaforo is None and postprandial.mensaje  # no hay regla de después de comer
     assert lights.aviso and "no fue informada" in lights.aviso
+
+
+def test_http_luces_durante_la_sesion_con_el_dispositivo_responde_200(api, db, mails, consumer, bridge, clock):
+    """Lo que pide la pantalla durante una sesión con el dispositivo: GET /luces sin `valor` (las reglas se piden una vez)."""
+    user, profileId = consumer
+    twoSexMatrix(db)
+    dev = device(db, codigo=CODE)
+    bridge.seconds(1, glu="90.0", origen="EXPERIMENTAL")
+    started = startFor(db, user, profileId, dev, modoMedicion=GLUCOSE)
+    response = api(user).get(f"/api/v1/measurements/{started.idMedicion}/luces")
+    assert response.status_code == 200, response.text
+    assert [light["condicionComida"] for light in response.json()["luces"]] == ["AYUNO", "POSTPRANDIAL"]

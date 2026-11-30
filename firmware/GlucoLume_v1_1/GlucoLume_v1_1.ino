@@ -7,6 +7,8 @@
 //
 // Protocolo para el sistema (puente acquisition/bridge), una linea por segundo, mismo formato que GlucoLume_MAX30100:
 //   BPM:76.43,SpO2:99.65,GluExp_mgdl:117.0,Origen:EXPERIMENTAL,IndiceOptico:2.41492,SenalValida:1,Dedo:1,Muestras:100
+//   Durante la pantalla RESULTADO (10 s) se agregan Resultado:<n>,ResBPM:<bpm>,ResSpO2:<spo2>,ResGlu:<mg/dL|NA>: el resultado que
+//   muestra el dispositivo (los mismos valores enteros de la pantalla), que el sistema guarda.
 // y la identificacion GLUCOLUME,ID=<uuid>,SENSOR=MAX30102,FW=...,SR=100 cada 10 s (y ante el comando ID).
 // Con clave provisionada (KEY,<32 hex> por USB) cada linea lleva la firma *arranque.contador.etiqueta (ver GlucoLumeEnlace.h).
 //
@@ -593,6 +595,7 @@ static uint32_t tEstado = 0;
 static int      bpmFinal = 0, spo2Final = 0;
 static char     gluFinal[8];             // "117" o "--" (congelado 10 s)
 static bool     demoFinal = false;       // el resultado de pantalla es de prueba (DEMO)
+static uint16_t resultadoId = 0;         // número del último resultado mostrado: cada vez que entra en RESULTADO suma 1
 
 static void cambiarEstado(uint8_t nuevo, uint32_t ahora) {
   estado = (Estado)nuevo;
@@ -619,6 +622,7 @@ static void actualizarEstado(uint32_t ahora, float bpmOut, float spo2Out) {
         if (og == 0) snprintf(gluFinal, sizeof(gluFinal), "%d", (int)(valorGlucosaDemo() + 0.5f));
         else if (og == 1) snprintf(gluFinal, sizeof(gluFinal), "%d", (int)(glucose + 0.5f));
         else strcpy(gluFinal, "--");
+        resultadoId++;
         cambiarEstado(RESULTADO, ahora);
       } else if (ahora - tEstado > TIMEOUT_MEDIR_MS) {
         reiniciarAlgoritmo();
@@ -722,6 +726,18 @@ static void lineaMetricas(float bpmOut, float spo2Out) {
   out.print(indiceVigente() ? 1 : 0);
   out.print(F(",Dedo:"));
   out.print(dedo ? 1 : 0);
+  // Mientras se muestra un resultado en pantalla, la linea repite EXACTAMENTE esos valores congelados (10 s): el sistema guarda lo que
+  // el dispositivo muestra, no un promedio de las lecturas en vivo. ResGlu:NA cuando la pantalla muestra «--».
+  if (estado == RESULTADO) {
+    out.print(F(",Resultado:"));
+    out.print(resultadoId);
+    out.print(F(",ResBPM:"));
+    out.print(bpmFinal);
+    out.print(F(",ResSpO2:"));
+    out.print(spo2Final);
+    out.print(F(",ResGlu:"));
+    if (gluFinal[0] == '-') out.print(F("NA")); else out.print(gluFinal);
+  }
   out.print(F(",Muestras:"));
   out.println(muestrasSeg);
 }
