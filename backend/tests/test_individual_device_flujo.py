@@ -18,6 +18,7 @@ from tests.test_demo_seed import actor, seeded  # noqa: F401 - fixtures y helper
 from tests.test_individual_device_reuse import _logicalDevices, cuentaA  # noqa: F401 - fixture
 from tests.test_telemetry import FakeBridge, clock, freshHub, startFor  # noqa: F401 - fixtures
 from tests.test_telemetry import bridge as bridgeFixture  # noqa: F401 - fixture
+from tests.test_measurements import consumer  # noqa: F401 - fixture
 
 
 def _linkOf(db, user):
@@ -183,3 +184,19 @@ def test_confirmacion_hecha_antes_de_identificar_el_arduino_se_completa_al_medir
     hub.confirmation = {"userId": user.idUsuario, "idDispositivo": device.idDispositivo, "code": ""}  # confirmado sin identidad
     started = startFor(db, user, profileId, device)
     assert started is not None and hub.confirmation["code"] != ""
+
+
+# --- Arduino real identificado por su ID propio: se vincula a la cuenta individual (no se crea un dispositivo de prueba) ---------
+
+def test_arduino_fisico_registrado_se_vincula_a_la_cuenta_individual(db, consumer, bridgeFixture):
+    from tests.test_telemetry import device
+    user, _ = consumer
+    physicalCode = "938e82bf-c657-4a50-8d9d-9325472acafa"
+    physical = device(db, codigo=physicalCode)  # registrado por el puente, sin institución
+    before = _deviceCount(db)
+    bridgeFixture.send([f"GLUCOLUME,ID={physicalCode},SENSOR=MAX30102,FW=1.3.0,SR=100"])
+    bridgeFixture.seconds(1)
+    result = individualDevice.connectTestDevice(db, user)
+    assert result.idDispositivo == physical.idDispositivo
+    assert _linkOf(db, user).idDispositivo == physical.idDispositivo
+    assert _deviceCount(db) == before  # no se creó ningún dispositivo de prueba

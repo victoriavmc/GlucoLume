@@ -88,6 +88,25 @@ def connectTestDevice(db: Session, actor) -> Device:
     db.scalar(lockAccountQuery(actor.idUsuario))
     link = db.scalar(select(AccountDeviceLink).where(AccountDeviceLink.idUsuario == actor.idUsuario))
     current = db.get(Device, link.idDispositivo) if link is not None else None
+    # Arduino real identificado por su ID propio (registrado por el puente, sin institución): se vincula ESTE equipo a la cuenta, y no
+    # se crea un dispositivo de prueba. Solo reemplaza un vínculo de prueba: nunca desplaza a otro Arduino ya vinculado.
+    physical = _physicalDevice(db, hub.identity())
+    if physical is not None and (link is None or link.idDispositivo != physical.idDispositivo) and (current is None or current.modelo == MODELO_PRUEBA):
+        now = nowForDb()
+        previous = link.idDispositivo if link is not None else None
+        if link is None:
+            link = AccountDeviceLink(idUsuario=actor.idUsuario, idDispositivo=physical.idDispositivo, fechaVinculo=now)
+            db.add(link)
+        else:
+            link.idDispositivo = physical.idDispositivo
+            link.fechaVinculo = now
+        db.flush()
+        registerEvent(db, "CRUD", "VINCULAR_CUENTA_DISPOSITIVO", True, actor.idUsuario, "VinculoCuentaDispositivo", link.idVinculo,
+                      modulo="DISPOSITIVOS", datosPrevios={"idDispositivo": str(previous)} if previous else None,
+                      datosNuevos={"idDispositivo": str(physical.idDispositivo), "origen": "CONEXION_CUENTA_INDIVIDUAL_FISICA"})
+        db.commit()
+        hub.confirm(actor.idUsuario, physical.idDispositivo)
+        return physical
     if current is not None and current.estado == ESTADO_OPERATIVO:
         _auditDeclaredConfirmation(db, actor, current, hub.identity(), reused=True)
         db.commit()  # libera el bloqueo: se reutiliza el dispositivo lógico de la cuenta, sin crear otro
@@ -127,6 +146,17 @@ def connectTestDevice(db: Session, actor) -> Device:
         hub.confirm(actor.idUsuario, existing.idDispositivo)
         return existing
     hub.confirm(actor.idUsuario, device.idDispositivo)
+    return device
+
+
+def _physicalDevice(db: Session, identity: dict) -> Device | None:
+    """El dispositivo del inventario que corresponde al Arduino conectado, solo si su ID propio está confirmado (FISICA), está
+    OPERATIVO y no tiene institución asignada. Con identidad DECLARADA (sin ID propio) no se vincula nada."""
+    if identity.get("nivel") != "FISICA" or not identity.get("codigo"):
+        return None
+    device = db.scalar(select(Device).where(func.lower(Device.codigoDispositivo) == identity["codigo"].lower()))
+    if device is None or device.estado != ESTADO_OPERATIVO or device.idInstitucionAsignada is not None:
+        return None
     return device
 
 
