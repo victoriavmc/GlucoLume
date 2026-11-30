@@ -37,13 +37,14 @@ function ConnectArduino() {
   const link = useBrowserLink();
   const busy = link.estado === STATES.CONNECTING;
   const noData = link.error === NO_DATA_ERROR;
-  // Una sola ventana por error: se descarta al cerrarla y vuelve a abrirse solo si aparece un error nuevo.
+  // La ventana se cierra una vez y no vuelve a abrirse sola: la reconexión automática reintenta en segundo plano y, si el Arduino
+  // sigue sin enviar datos, cada intento volvería a mostrarla. Solo se reabre al pedir «Conectar» o «Reintentar» a mano.
   const [dismissed, setDismissed] = useState(false);
-  useEffect(() => { if (!noData) setDismissed(false); }, [noData]);
+  const connectNow = () => { setDismissed(false); link.connect(); };
   return (
     <div className="connect-arduino">
       <div className="form-actions">
-        <button type="button" className="btn btn-outline" disabled={busy} onClick={() => link.connect()}>
+        <button type="button" className="btn btn-outline" disabled={busy} onClick={connectNow}>
           <PlugZap size={16} aria-hidden="true" /> Conectar con el dispositivo
         </button>
       </div>
@@ -54,7 +55,7 @@ function ConnectArduino() {
           actions={(
             <>
               <button type="button" className="btn btn-ghost" onClick={() => setDismissed(true)}>Cerrar</button>
-              <button type="button" className="btn btn-primary" onClick={() => { setDismissed(true); link.connect(); }}>Reintentar</button>
+              <button type="button" className="btn btn-primary" onClick={connectNow}>Reintentar</button>
             </>
           )}
         >
