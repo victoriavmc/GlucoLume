@@ -29,6 +29,10 @@ export function startMeasurement(data) {
 }
 
 /** Matriz que el backend aplicaría a una medición de glucosa de ese perfil (informativa): { ambito, nombre, version } o null. */
+export function getLiveLights(idMedicion, valor) {
+  return request(`/measurements/${idMedicion}/luces${queryString({ valor })}`, { auth: true });
+}
+
 export function getMatrixPreview(idPerfilMedicion) {
   return request(`/measurements/matrix${queryString({ idPerfilMedicion })}`, { auth: true });
 }

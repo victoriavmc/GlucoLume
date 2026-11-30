@@ -475,3 +475,20 @@ def test_con_la_edad_conocida_se_prefiere_la_franja_a_la_regla_de_edad_no_especi
     setSex(db, saved.idMedicion, sexo="MASCULINO", edad=None, condicion="AYUNO")  # sin edad: la prevista para edad no especificada
     group = measurements.getMeasurement(db, user, saved.idMedicion).referenciaGlucosa.grupos[0]
     assert group.reglaSeleccionada.codigo == "M_A_U" and group.posicion == "DENTRO"
+
+
+# --- Indicador lumínico durante la medición ----------------------------------------------------------------------------------------
+
+def test_indicador_luminico_con_alimentacion_no_informada_muestra_dos_luces(db, mails, consumer, bridge, clock):
+    from app.services import measurement as measurementService
+    user, profileId = consumer
+    twoSexMatrix(db)
+    dev = device(db, codigo=CODE)
+    bridge.seconds(1, glu="90.0", origen="EXPERIMENTAL")
+    started = startFor(db, user, profileId, dev, modoMedicion=GLUCOSE)
+    lights = measurementService.liveLights(db, user, started.idMedicion, 90.0)
+    assert [light.condicionComida for light in lights.luces] == ["AYUNO", "POSTPRANDIAL"]
+    ayuno, postprandial = lights.luces
+    assert ayuno.semaforo == "VERDE" and ayuno.rango == "70–105 mg/dL"  # regla de ayunas para la mujer del perfil
+    assert postprandial.semaforo is None and postprandial.mensaje  # no hay regla de después de comer
+    assert lights.aviso and "no fue informada" in lights.aviso

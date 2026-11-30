@@ -447,3 +447,19 @@ class OwnMeasurementExportRequest(BaseModel):
     origen: Literal["DEMO", "REAL"] | None = None
     condicion: Literal["AYUNO", "POSTPRANDIAL", "NO_INFORMADA"] | None = None
     orden: Literal["asc", "desc"] = "desc"
+
+
+class LiveLight(BaseModel):
+    """Una luz del indicador lumínico durante la medición (orientativo, no una clasificación clínica)."""
+    condicionComida: str
+    etiqueta: str
+    rango: str | None = None
+    semaforo: str | None = None
+    posicion: str | None = None
+    mensaje: str | None = None
+
+
+class LiveLights(BaseModel):
+    valor: float | None = None
+    luces: list[LiveLight]
+    aviso: str | None = None

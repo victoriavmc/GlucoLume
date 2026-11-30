@@ -89,6 +89,7 @@ from app.services import institution as institutions
 from app.services import patientAccess
 from app.services import matrix as matrixService
 from app.services import consent as consentService
+from app.schemas.measurement import LiveLight, LiveLights  # noqa: E402
 from app.services import glucoseReference, measurementRetention, schemaCompat, technicalAudit
 from app.services.measurementVisibility import hiddenCondition, isHidden, visibleUntil
 from app.services import notifications
@@ -262,6 +263,47 @@ def _resolveGlucoseRule(db, idInstitucion, sexo, edad, condicion, minutos, today
             "glucosa experimental.",
         )
     return matrix, rule
+
+
+LIVE_CONDITIONS = ("AYUNO", "POSTPRANDIAL")
+LIVE_LABELS = {"AYUNO": "En ayunas", "POSTPRANDIAL": "Después de comer"}
+
+
+def liveLights(db: Session, actor: User, idMedicion: uuid.UUID, valor: float | None) -> LiveLights:
+    """Indicador lumínico de una medición de glucosa experimental en curso: el semáforo de la regla de la matriz que corresponde a la
+    alimentación informada. Con la alimentación sin informar muestra dos luces (en ayunas y después de comer), porque no se sabe
+    cuál aplica. Es orientativo: no cambia la medición ni es una clasificación clínica."""
+    measurement = db.get(Measurement, idMedicion)
+    if measurement is None or measurement.modoMedicion != "GLUCOSA_EXPERIMENTAL":
+        raise _error("MEDICION_NO_ENCONTRADA", "La medición no existe o no es de glucosa experimental.")
+    access = _access(db, actor, db.get(MeasurementProfile, measurement.idPerfilMedicion), "PERFIL_NO_ENCONTRADO", PROFILE_NOT_FOUND)
+    _requireOperate(access)
+    condition = measurement.condicionComida or "NO_INFORMADA"
+    conditions = [condition] if condition in LIVE_CONDITIONS else list(LIVE_CONDITIONS)
+    aviso = None
+    if condition == "NO_INFORMADA":
+        aviso = "La alimentación no fue informada: se muestran las dos referencias posibles (en ayunas y después de comer)."
+    if measurement.idMatriz is None:
+        return LiveLights(valor=valor, luces=[], aviso="No hay una matriz aplicable a esta medición.")
+    if measurement.edadAlMomento is None:
+        return LiveLights(valor=valor, luces=[], aviso="Falta la edad: no se puede elegir una regla de referencia.")
+    minutes = glucoseReference._minutes(measurement)
+    lights = []
+    for cond in conditions:
+        rule = matrixService.resolveRule(db, measurement.idMatriz, measurement.sexoModelo, measurement.edadAlMomento, cond, minutes)
+        read = glucoseReference._ruleRead(rule, valor) if rule is not None else None
+        if read is None:
+            mensaje = "Sin regla de referencia para esta condición."
+        else:
+            mensaje = None
+        rango = None
+        if read is not None:
+            low, high = read.glucosaMinReferencia, read.glucosaMaxReferencia
+            rango = f"hasta {high:g} mg/dL" if low is None else f"{low:g}–{high:g} mg/dL"
+        lights.append(LiveLight(condicionComida=cond, etiqueta=LIVE_LABELS[cond], rango=rango,
+                                semaforo=read.semaforo if read else None,
+                                posicion=glucoseReference.position(read, valor) if read else None, mensaje=mensaje))
+    return LiveLights(valor=valor, luces=lights, aviso=aviso)
 
 
 def matrixPreview(db: Session, actor: User, idPerfilMedicion: uuid.UUID) -> MatrixSummary | None:

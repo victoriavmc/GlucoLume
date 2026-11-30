@@ -20,6 +20,7 @@ import { PpgChart, hasPpgSignal } from '../../../components/PpgChart.jsx';
 import { Badge, OriginBadge } from '../../../components/Badge.jsx';
 import { DemoBadge } from './DeviceReadout.jsx';
 import { SERIES_CAPACITY, useSessionSeries } from './useSessionSeries.js';
+import { LiveIndicator } from './LiveIndicator.jsx';
 
 const ORIGIN_CODES = { DEMO: 'DEMO', EXPERIMENTAL: 'EXPERIMENTAL', SIN_CALIBRAR: 'SIN_CALIBRAR' };
 
@@ -191,6 +192,7 @@ export function DeviceSession({ status, profileLabel = 'Mi perfil', patient = fa
           note="Indicador óptico asociado al procesamiento del sensor (Beer-Lambert); no es una magnitud clínica." />
       </div>
 
+      {status.sesion?.modo === 'GLUCOSA_EXPERIMENTAL' && <LiveIndicator idMedicion={status.sesion.idMedicion} valor={glucose} />}
       <section className="ppg-panel" aria-label="Señal de pulso">
         <div className="ppg-head">
           <h4>Señal de pulso (PPG) en tiempo real</h4>

@@ -14,6 +14,7 @@ from app.api.deps import CurrentAuth, DbSession
 from app.schemas.dashboard import PersonalDashboard
 from app.schemas.group import SharedStatisticsRead
 from app.schemas.matrix import MatrixSummary
+from app.schemas.measurement import LiveLights
 from app.schemas.resultDelivery import ResultSendRead, ResultSendRequest
 from app.schemas.measurement import (
     CapillaryReferenceRequest,
@@ -57,6 +58,13 @@ def listDevices(idPerfilMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession):
             "tiene, la global (perfiles individuales: la global). No se puede elegir ni cambiar desde el cliente.")
 def matrixPreview(idPerfilMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession):
     return measurementService.matrixPreview(db, auth.user, idPerfilMedicion)
+
+
+@router.get("/{idMedicion}/luces", response_model=LiveLights, summary="Indicador lumínico de una medición en curso",
+            description="Semáforo de la regla de la matriz según la alimentación informada, frente al valor de glucosa que llega. Con la "
+            "alimentación sin informar devuelve dos luces (en ayunas y después de comer). Orientativo: no cambia la medición.")
+def liveLights(idMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession, valor: float | None = None):
+    return measurementService.liveLights(db, auth.user, idMedicion, valor)
 
 
 @router.post("", response_model=MeasurementDetail, status_code=status.HTTP_201_CREATED, summary="Iniciar una medición",
