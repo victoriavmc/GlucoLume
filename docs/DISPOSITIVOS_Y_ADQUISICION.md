@@ -185,7 +185,7 @@ autorización para medir.
 1. Se abre la sesión (`POST /api/v1/acquisition/telemetry/session`) con un perfil autorizado y un dispositivo usable; toma el control y
    crea la `Medicion` en `ADQUIRIENDO`. Exige el consentimiento de datos experimentales del perfil propio.
 2. Solo cuentan las lecturas posteriores al inicio.
-3. «Guardar medición» (`…/session/save`) evalúa las **últimas 8 lecturas consecutivas** (separación ≤ 3 s, la última ≤ 5 s): `Dedo=1`,
+3. «Guardar medición» (`…/session/save`) evalúa las **últimas 5 lecturas consecutivas** (separación ≤ 3 s, la última ≤ 5 s): `Dedo=1`,
    `SenalValida=1`, `Muestras ≥ 25`, BPM 20–250, SpO₂ e índice disponibles, mismo origen, variación ≤ 8 lpm, ≤ 2 puntos de SpO₂ y ≤ 15 mg/dL
    de glucosa `EXPERIMENTAL`. Guarda la **mediana** en una transacción con auditoría; si no, `409 LECTURA_NO_ESTABLE`.
    **Guardado automático:** siempre activo; la pantalla llama a este mismo endpoint en cuanto la estabilidad llega a `estable=true`, una sola vez por sesión. No cambia las reglas del servidor ni

@@ -245,7 +245,7 @@ def startSession(data: TelemetrySessionStart, auth: CurrentAuth, db: DbSession):
 
 
 @router.post("/telemetry/session/save", response_model=MeasurementDetail, summary="Guardar la medición",
-             description="Toma una lectura estabilizada de la sesión (mediana de las últimas 8 lecturas consecutivas válidas "
+             description="Toma una lectura estabilizada de la sesión (mediana de las últimas 5 lecturas consecutivas válidas "
              "con poca variación), completa la medición en una transacción y libera el dispositivo. 409 `LECTURA_NO_ESTABLE` "
              "si falta dedo, señal válida o estabilidad.")
 def saveSession(auth: CurrentAuth, db: DbSession):

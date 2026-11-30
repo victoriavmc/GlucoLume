@@ -374,56 +374,56 @@ def readings(*items, step=1.0, start=100.0):
 
 
 def test_criterio_de_estabilidad():
-    good = readings(*[{}] * 8)
-    stable = telemetry.evaluateStability(good, now=108.0)
-    assert isinstance(stable, telemetry.Stable) and stable.lecturas == 8 and stable.bpm == 72 and stable.spo2 == 98.0
+    good = readings(*[{}] * 5)
+    stable = telemetry.evaluateStability(good, now=104.0)
+    assert isinstance(stable, telemetry.Stable) and stable.lecturas == 5 and stable.bpm == 72 and stable.spo2 == 98.0
     # La mediana ignora una lectura atípica dentro del margen.
-    mixed = telemetry.evaluateStability(readings(*[{"bpm": 70.0}] * 3, *[{"bpm": 74.0}] * 3, {"bpm": 71.0}, {"bpm": 72.0}), 108.0)
+    mixed = telemetry.evaluateStability(readings(*[{"bpm": 70.0}] * 2, *[{"bpm": 74.0}] * 2, {"bpm": 72.0}), 104.0)
     assert mixed.bpm == 72
     for items, now, code in [
         ([], 100.0, "SIN_LECTURAS"),
         (good, 120.0, "DATOS_DESACTUALIZADOS"),
-        (readings(*[{}] * 7, {"dedo": False}), 108.0, "DEDO_NO_DETECTADO"),
-        (readings(*[{}] * 7, {"senalValida": False}), 108.0, "SENAL_NO_VALIDA"),
-        (readings(*[{}] * 7, {"indiceOptico": None}), 108.0, "SENAL_NO_VALIDA"),
-        (readings(*[{}] * 7, {"muestras": 10}), 108.0, "SENAL_NO_VALIDA"),
-        (readings(*[{}] * 7), 107.0, "LECTURAS_INSUFICIENTES"),
-        (readings(*[{}] * 4, {"dedo": False}, *[{}] * 3), 108.0, "LECTURAS_INSUFICIENTES"),  # el dedo se retiró en el medio
-        (readings(*[{"bpm": 60.0}] * 4, *[{"bpm": 90.0}] * 4), 108.0, "VARIACION_EXCESIVA"),
-        (readings(*[{"spo2": 90.0}] * 4, *[{"spo2": 98.0}] * 4), 108.0, "VARIACION_EXCESIVA"),
-        (readings(*[{"origen": "DEMO"}] * 4, *[{"origen": "SIN_CALIBRAR", "glucosa": None}] * 4), 108.0, "VARIACION_EXCESIVA"),
+        (readings(*[{}] * 4, {"dedo": False}), 104.0, "DEDO_NO_DETECTADO"),
+        (readings(*[{}] * 4, {"senalValida": False}), 104.0, "SENAL_NO_VALIDA"),
+        (readings(*[{}] * 4, {"indiceOptico": None}), 104.0, "SENAL_NO_VALIDA"),
+        (readings(*[{}] * 4, {"muestras": 10}), 104.0, "SENAL_NO_VALIDA"),
+        (readings(*[{}] * 4), 103.0, "LECTURAS_INSUFICIENTES"),
+        (readings(*[{}] * 2, {"dedo": False}, *[{}] * 2), 104.0, "LECTURAS_INSUFICIENTES"),  # el dedo se retiró en el medio
+        (readings(*[{"bpm": 60.0}] * 2, *[{"bpm": 90.0}] * 3), 104.0, "VARIACION_EXCESIVA"),
+        (readings(*[{"spo2": 90.0}] * 2, *[{"spo2": 98.0}] * 3), 104.0, "VARIACION_EXCESIVA"),
+        (readings(*[{"origen": "DEMO"}] * 2, *[{"origen": "SIN_CALIBRAR", "glucosa": None}] * 3), 104.0, "VARIACION_EXCESIVA"),
     ]:
         verdict = telemetry.evaluateStability(items, now)
         assert isinstance(verdict, telemetry.Unstable) and verdict.code == code, (code, verdict)
-    gap = readings(*[{}] * 8)
-    gap = gap[:4] + [Reading(**{**r.__dict__, "at": r.at + 10}) for r in gap[4:]]
-    assert telemetry.evaluateStability(gap, 118.0).code == "LECTURAS_INSUFICIENTES"  # hueco: se perdieron lecturas
+    gap = readings(*[{}] * 5)
+    gap = gap[:2] + [Reading(**{**r.__dict__, "at": r.at + 10}) for r in gap[2:]]
+    assert telemetry.evaluateStability(gap, 114.0).code == "LECTURAS_INSUFICIENTES"  # hueco: se perdieron lecturas
 
 
 def test_se_puede_guardar_la_ultima_ventana_valida_aunque_se_retire_el_dedo():
-    items = readings(*[{}] * 8, *[{"dedo": False, "senalValida": False, "bpm": None, "spo2": None}] * 3)
+    items = readings(*[{}] * 5, *[{"dedo": False, "senalValida": False, "bpm": None, "spo2": None}] * 3)
     stable = telemetry.evaluateStability(items, now=111.0)
-    assert isinstance(stable, telemetry.Stable) and stable.lecturas == 8 and stable.bpm == 72  # las 8 válidas, no las vacías
+    assert isinstance(stable, telemetry.Stable) and stable.lecturas == 5 and stable.bpm == 72  # las 5 válidas, no las vacías
     # Dentro de los 2 minutos (MAX_VALID_WINDOW_SECONDS) todavía se puede guardar; pasado ese plazo, hay que volver a medir.
     # El dispositivo sigue enviando lecturas sin dedo (1 por segundo): la última válida tiene 100 s o 130 s.
     removed = {"dedo": False, "senalValida": False, "bpm": None, "spo2": None}
-    recent = telemetry.evaluateStability(readings(*[{}] * 8, *[removed] * 100), now=100.0 + 108 + 1)
-    assert isinstance(recent, telemetry.Stable) and recent.lecturas == 8
-    old = telemetry.evaluateStability(readings(*[{}] * 8, *[removed] * 130), now=100.0 + 138 + 1)
+    recent = telemetry.evaluateStability(readings(*[{}] * 5, *[removed] * 100), now=100.0 + 104 + 1)
+    assert isinstance(recent, telemetry.Stable) and recent.lecturas == 5
+    old = telemetry.evaluateStability(readings(*[{}] * 5, *[removed] * 130), now=100.0 + 134 + 1)
     assert isinstance(old, telemetry.Unstable)
     # Retirar el dedo y volver a apoyarlo (racha nueva de 5 lecturas) no descarta la ventana completa ya medida.
-    again = telemetry.evaluateStability(readings(*[{}] * 8, *[removed] * 3, *[{}] * 5), now=100.0 + 16 + 1)
-    assert isinstance(again, telemetry.Stable) and again.lecturas == 8
-    # Con el dedo retirado y SIN 8 válidas antes, sigue sin poder guardar.
-    assert telemetry.evaluateStability(readings(*[{}] * 5, *[{"dedo": False}] * 3), 108.0).code == "DEDO_NO_DETECTADO"
+    again = telemetry.evaluateStability(readings(*[{}] * 5, *[removed] * 3, *[{}] * 5), now=113.0)
+    assert isinstance(again, telemetry.Stable) and again.lecturas == 5
+    # Con el dedo retirado y SIN 5 válidas antes, sigue sin poder guardar.
+    assert telemetry.evaluateStability(readings(*[{}] * 3, *[{"dedo": False}] * 3), 108.0).code == "DEDO_NO_DETECTADO"
 
 
 def test_la_glucosa_demo_cambia_a_proposito_y_no_desestabiliza():
-    items = readings(*[{"glucosa": 105.0 + 2 * i} for i in range(8)])
-    stable = telemetry.evaluateStability(items, 108.0)
-    assert isinstance(stable, telemetry.Stable) and stable.glucosa == 112.0  # mediana de 105…119
-    experimental = readings(*[{"origen": "EXPERIMENTAL", "glucosa": 100.0 + 8 * i} for i in range(8)])
-    assert telemetry.evaluateStability(experimental, 108.0).code == "VARIACION_EXCESIVA"  # 56 mg/dL de variación
+    items = readings(*[{"glucosa": 105.0 + 2 * i} for i in range(5)])
+    stable = telemetry.evaluateStability(items, 104.0)
+    assert isinstance(stable, telemetry.Stable) and stable.glucosa == 109.0  # mediana de 105…113
+    experimental = readings(*[{"origen": "EXPERIMENTAL", "glucosa": 100.0 + 8 * i} for i in range(5)])
+    assert telemetry.evaluateStability(experimental, 104.0).code == "VARIACION_EXCESIVA"  # 32 mg/dL de variación
 
 
 # --- Sesión y guardado -----------------------------------------------------------------------------------------------------
@@ -479,8 +479,8 @@ def test_flujo_completo_demo_se_guarda_y_aparece_en_el_historial_correcto(db, ma
     saved = telemetryService.saveSession(db, user)
     assert saved.estadoMedicion == "COMPLETADA" and saved.esDemo and saved.origenGlucosa == "DEMO"
     assert float(saved.spo2) == 99.65 and saved.frecuenciaCardiaca == 76
-    assert float(saved.glucosaDispositivo) == 114.0 and saved.unidadGlucosa == "mg/dL"  # mediana de las últimas 8: 107…121
-    assert float(saved.indiceOptico) == 2.41492 and saved.lecturasEstabilizadas == 8
+    assert float(saved.glucosaDispositivo) == 117.0 and saved.unidadGlucosa == "mg/dL"  # mediana de las últimas 5: 113…121
+    assert float(saved.indiceOptico) == 2.41492 and saved.lecturasEstabilizadas == 5
     assert saved.versionAlgoritmo == telemetryService.FIRMWARE_ALGORITHM and "DEMO" in saved.observacion
     assert saved.unidades["glucosa"] == "mg/dL" and saved.glucosaEstimada is None  # la estimación con matriz sigue aparte
     assert saved.fechaHoraFin is not None and hub.session is None  # sesión liberada tras el commit
@@ -546,7 +546,7 @@ def test_sin_calibrar_y_experimental_se_guardan_con_su_origen(db, mails, consume
 ])
 def test_dedo_retirado_o_senal_invalida_impide_guardar(db, consumer, bridge, fields, code):
     user, *_ = measuring(db, consumer, bridge)
-    bridge.seconds(5)  # todavía no hay 8 lecturas válidas
+    bridge.seconds(4)  # todavía no hay 5 lecturas válidas
     bridge.seconds(1, **fields)
     with pytest.raises(AuthError) as raised:
         telemetryService.saveSession(db, user)
@@ -563,7 +563,7 @@ def test_dedo_retirado_o_senal_invalida_impide_guardar(db, consumer, bridge, fie
 ])
 def test_con_las_ultimas_lecturas_validas_se_guarda_aunque_se_retire_el_dedo(db, consumer, bridge, fields):
     user, *_ = measuring(db, consumer, bridge)
-    bridge.seconds(9)  # ya hay 8 lecturas válidas seguidas
+    bridge.seconds(6)  # ya hay 5 lecturas válidas seguidas
     bridge.seconds(2, **fields)  # y se retira el dedo
     assert telemetryService.saveSession(db, user).estadoMedicion == "COMPLETADA"
 
@@ -603,7 +603,7 @@ def test_las_lecturas_previas_a_la_sesion_no_se_atribuyen(db, consumer, bridge):
         telemetryService.saveSession(db, user)
     assert raised.value.code == "LECTURA_NO_ESTABLE" and "Todavía no llegaron" in raised.value.message
     bridge.seconds(9)
-    assert telemetryService.saveSession(db, user).lecturasEstabilizadas == 8
+    assert telemetryService.saveSession(db, user).lecturasEstabilizadas == 5
 
 
 def test_perdida_de_bluetooth_durante_la_sesion_se_audita_y_se_recupera(db, consumer, bridge, clock):
@@ -930,7 +930,7 @@ def test_persistencia_y_consulta_en_la_base(db, mails, consumer, bridge, engine)
     try:
         row = fresh.get(Measurement, started.idMedicion)
         assert row.estadoMedicion == "COMPLETADA" and row.idPerfilMedicion == profileId and row.idDispositivo == dev.idDispositivo
-        assert (row.origenGlucosa, row.unidadGlucosa, row.lecturasEstabilizadas) == ("DEMO", "mg/dL", 8)
+        assert (row.origenGlucosa, row.unidadGlucosa, row.lecturasEstabilizadas) == ("DEMO", "mg/dL", 5)
         assert float(row.spo2) == 98.0 and row.frecuenciaCardiaca == 72 and float(row.indiceOptico) == 2.41492
         assert float(row.glucosaDispositivo) == 117.0 and row.glucosaEstimada is None
         assert row.fechaHoraFin >= row.fechaHoraInicio and row.versionFirmwareAlMomento == dev.versionFirmware

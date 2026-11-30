@@ -69,7 +69,7 @@ DATA_STALE_SECONDS = 5.0  # sin una lectura en este tiempo: el dispositivo no es
 # el firmware muestrea a 50 Hz), con el mismo Origen, y varían poco entre sí. El valor guardado es la MEDIANA de cada
 # magnitud (robusta ante un latido mal detectado). Con datos DEMO no se exige estabilidad de la glucosa (el firmware la
 # cambia cada 10 s a propósito).
-STABLE_READINGS = 8
+STABLE_READINGS = 5  # el firmware informa 1 lectura por segundo: 5 s seguidos estables (antes 8 s, más lento que el propio dispositivo)
 MAX_READING_AGE_SECONDS = 5.0
 MAX_GAP_SECONDS = 3.0
 MAX_VALID_WINDOW_SECONDS = 120.0  # antigüedad máxima de la última lectura válida para guardar tras retirar el dedo
