@@ -226,7 +226,21 @@ static bool pulsatileAbsorbance(float dc, float pp, float &dA) {
   return true;
 }
 
+// --- Señal PPG para la app: bloques PPG,<seq>,<máscara>,<v0>,...,<v24> a 25 muestras/s (1 bloque por segundo) ---
+// Protocolo del backend (app/acquisition/telemetry.py): bit i de la máscara = latido detectado en la muestra i.
+// Toma 1 de cada 4 muestras (100 Hz -> 25 Hz) del componente pulsátil del IR. Sin dedo se envía el bloque parcial y se corta el flujo.
+#define PPG_MUESTRAS_BLOQUE 25
+#define PPG_DIEZMADO        4
+static int16_t  ppgBuf[PPG_MUESTRAS_BLOQUE];
+static uint8_t  ppgN = 0;
+static uint32_t ppgMask = 0;
+static uint8_t  ppgSeq = 0;
+static bool     latidoPendiente = false;
+static void enviarPpg();
+static void muestraPpg(float acIr);
+
 static void registrarLatido() {
+  latidoPendiente = true;
   if (ultimoLatido != 0) {
     uint32_t dt = muestra - ultimoLatido;
     if (dt >= REFRACT && dt <= MAX_INT) {
@@ -281,6 +295,7 @@ static void procesarMuestra(uint16_t ir, uint16_t red) {
   ultimoIr = ir;
   dedo = (ir >= DEDO_MIN);
   if (!dedo) {
+    enviarPpg();
     reiniciarAlgoritmo();
     return;
   }
@@ -298,6 +313,7 @@ static void procesarMuestra(uint16_t ir, uint16_t red) {
   smRed += 0.25f * (fRed - smRed);
 
   acIr = smIr - dcIr;
+  if (muestra % PPG_DIEZMADO == 0) muestraPpg(acIr);
   sumAc += acIr;
   nAc++;
   if (acIr > envIr) envIr = acIr;
@@ -414,6 +430,34 @@ static void loadIdentity() {
 // --- Salida (USB + Bluetooth, firmada si hay clave) ---------------------------------------------------------
 static void putBoth(uint8_t c) { Serial.write(c); miBluetooth.write(c); }
 static LinkOut out(putBoth);
+
+// Bloques PPG (ver «Señal PPG» junto a registrarLatido): salen por la misma salida firmada que la telemetría.
+static void enviarPpg() {
+  if (ppgN == 0) return;
+  out.print(F("PPG,"));
+  out.print(ppgSeq++);
+  out.print(',');
+  out.print(ppgMask);
+  for (uint8_t i = 0; i < ppgN; i++) {
+    out.print(',');
+    out.print(ppgBuf[i]);
+  }
+  out.println();
+  ppgN = 0;
+  ppgMask = 0;
+}
+
+static void muestraPpg(float acIr) {
+  long v = lround(acIr);
+  if (v > 32767) v = 32767;
+  if (v < -32767) v = -32767;
+  if (latidoPendiente) {
+    ppgMask |= (1UL << ppgN);
+    latidoPendiente = false;
+  }
+  ppgBuf[ppgN++] = (int16_t)v;
+  if (ppgN == PPG_MUESTRAS_BLOQUE) enviarPpg();
+}
 
 static void saveLinkAuth() { linkAuth.check = linkCheck(linkAuth); EEPROM.put(LINK_EEPROM_ADDR, linkAuth); }
 
