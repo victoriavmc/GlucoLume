@@ -490,5 +490,6 @@ def test_indicador_luminico_con_alimentacion_no_informada_muestra_dos_luces(db, 
     assert [light.condicionComida for light in lights.luces] == ["AYUNO", "POSTPRANDIAL"]
     ayuno, postprandial = lights.luces
     assert ayuno.semaforo == "VERDE" and ayuno.rango == "70–105 mg/dL"  # regla de ayunas para la mujer del perfil
+    assert (ayuno.glucosaMinReferencia, ayuno.glucosaMaxReferencia) == (70.0, 105.0)  # límites para evaluar sin pedir al servidor
     assert postprandial.semaforo is None and postprandial.mensaje  # no hay regla de después de comer
     assert lights.aviso and "no fue informada" in lights.aviso

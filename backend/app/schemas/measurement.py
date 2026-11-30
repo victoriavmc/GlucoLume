@@ -454,6 +454,9 @@ class LiveLight(BaseModel):
     condicionComida: str
     etiqueta: str
     rango: str | None = None
+    # Límites de la regla de la matriz: el cliente evalúa cada lectura del dispositivo con ellos (sin pedir una luz por lectura).
+    glucosaMinReferencia: float | None = None
+    glucosaMaxReferencia: float | None = None
     semaforo: str | None = None
     posicion: str | None = None
     mensaje: str | None = None

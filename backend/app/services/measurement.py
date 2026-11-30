@@ -301,6 +301,8 @@ def liveLights(db: Session, actor: User, idMedicion: uuid.UUID, valor: float | N
             low, high = read.glucosaMinReferencia, read.glucosaMaxReferencia
             rango = f"hasta {high:g} mg/dL" if low is None else f"{low:g}–{high:g} mg/dL"
         lights.append(LiveLight(condicionComida=cond, etiqueta=LIVE_LABELS[cond], rango=rango,
+                                glucosaMinReferencia=read.glucosaMinReferencia if read else None,
+                                glucosaMaxReferencia=read.glucosaMaxReferencia if read else None,
                                 semaforo=read.semaforo if read else None,
                                 posicion=glucoseReference.position(read, valor) if read else None, mensaje=mensaje))
     return LiveLights(valor=valor, luces=lights, aviso=aviso)

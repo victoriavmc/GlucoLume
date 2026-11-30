@@ -20,7 +20,7 @@ import { PpgChart, hasPpgSignal } from '../../../components/PpgChart.jsx';
 import { Badge, OriginBadge } from '../../../components/Badge.jsx';
 import { DemoBadge } from './DeviceReadout.jsx';
 import { SERIES_CAPACITY, useSessionSeries } from './useSessionSeries.js';
-import { LiveIndicator } from './LiveIndicator.jsx';
+import { AcquisitionLight, GlucoseLights } from './LiveIndicator.jsx';
 
 const ORIGIN_CODES = { DEMO: 'DEMO', EXPERIMENTAL: 'EXPERIMENTAL', SIN_CALIBRAR: 'SIN_CALIBRAR' };
 
@@ -50,7 +50,7 @@ function elapsedText(startedAt, now) {
 }
 
 /** Tarjeta de una variable: valor actual + disponibilidad + tendencia real de la sesión. `current` nulo = sin dato (nunca un cero). */
-function MetricCard({ title, icon: Icon, tone, current, unit, decimals = 0, points, emptyText, availability, badge, note, secondary = false }) {
+function MetricCard({ title, icon: Icon, tone, current, unit, decimals = 0, points, emptyText, availability, badge, note, light, secondary = false }) {
   const empty = current === null || current === undefined;
   const hasHistory = points.some((point) => point.value !== null && point.value !== undefined);
   return (
@@ -74,6 +74,7 @@ function MetricCard({ title, icon: Icon, tone, current, unit, decimals = 0, poin
           <LiveChart compact title={title} unit={unit} points={points} capacity={SERIES_CAPACITY} decimals={decimals} emptyText={emptyText} />
         </>
       )}
+      {light && <div className="metric-light">{light}</div>}
       {note && <p className="field-hint">{note}</p>}
     </article>
   );
@@ -181,9 +182,11 @@ export function DeviceSession({ status, profileLabel = 'Mi perfil', patient = fa
           emptyText="Sin señal" availability={available(bpm)}
           note="Una lectura por segundo; si no se detectan pulsaciones, no se informa frecuencia." />
         <MetricCard title="SpO₂" icon={Wind} tone="lungs" current={currentOf(points, 'spo2')} unit="%" decimals={1} points={points.map((p) => ({ key: p.key, value: p.spo2 }))}
-          emptyText="Sin señal" availability={available(currentOf(points, 'spo2'))} />
+          emptyText="Sin señal" availability={available(currentOf(points, 'spo2'))}
+          light={session.modo === 'OXIMETRIA' ? <AcquisitionLight stage={stage} /> : null} />
         <MetricCard title="Glucosa" icon={Droplet} tone="glucose" current={glucose} unit="mg/dL" decimals={1} points={points.map((p) => ({ key: p.key, value: p.glucosa }))}
           emptyText="Sin dato" availability={available(glucose)}
+          light={session.modo === 'GLUCOSA_EXPERIMENTAL' && session.idMedicion ? <GlucoseLights idMedicion={session.idMedicion} valor={glucose} /> : null}
           badge={origin && hasReading && reading.dedo ? <OriginBadge origin={origin}>{ORIGIN_CODES[origin] ?? origin}</OriginBadge> : null}
           note={demo ? 'Valor DEMO: representa una simulación y no una glucemia real. Prueba de comunicación, no sale del dedo.'
             : origin === 'SIN_CALIBRAR' ? 'El dispositivo no está calibrado: no informa glucosa.' : origin ? 'Estimación experimental, no es un diagnóstico.' : null} />
@@ -192,7 +195,6 @@ export function DeviceSession({ status, profileLabel = 'Mi perfil', patient = fa
           note="Indicador óptico asociado al procesamiento del sensor (Beer-Lambert); no es una magnitud clínica." />
       </div>
 
-      {status.sesion?.modo === 'GLUCOSA_EXPERIMENTAL' && <LiveIndicator idMedicion={status.sesion.idMedicion} valor={glucose} />}
       <section className="ppg-panel" aria-label="Señal de pulso">
         <div className="ppg-head">
           <h4>Señal de pulso (PPG) en tiempo real</h4>

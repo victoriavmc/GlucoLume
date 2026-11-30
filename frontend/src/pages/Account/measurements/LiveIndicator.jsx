@@ -1,41 +1,69 @@
-// Indicador lumínico durante la medición de glucosa experimental: un semáforo según la regla de la matriz que corresponde a la
-// alimentación informada. Con la alimentación sin informar hay dos luces, una arriba (en ayunas) y otra abajo (después de comer).
-// Es orientativo: no es una clasificación clínica ni cambia la medición.
+// Contenedores lumínicos de la medición en curso, dentro de la tarjeta de su variable (no debajo de la pantalla):
+//   · Glucosa experimental → `GlucoseLights`: semáforo según la regla de la matriz que corresponde a la alimentación informada. Con la
+//     alimentación sin informar hay dos luces (en ayunas arriba y después de comer abajo). Orientativo: no es una clasificación clínica.
+//   · Oximetría → `AcquisitionLight`: luz de progreso de la adquisición (esperando, midiendo, estable). No hay una regla clínica de SpO₂
+//     en la matriz, así que no se califica el valor: solo muestra cómo va la lectura.
+// Ritmo: las reglas de la matriz se piden UNA vez por medición; cada lectura del dispositivo (≈1 por segundo, por el mismo SSE de la
+// pantalla) recolorea la luz en el acto. No hay retardos ni una consulta por lectura.
 
 import { Lightbulb } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import * as measurementsApi from '../../../api/measurementsApi.js';
 import { Semaforo } from './Semaforo.jsx';
+import { semaforoDeRegla } from './lightRules.js';
 
-export function LiveIndicator({ idMedicion, valor }) {
+export function GlucoseLights({ idMedicion, valor }) {
   const [data, setData] = useState(null);
   useEffect(() => {
     if (!idMedicion) return undefined;
     let active = true;
-    // Espera medio segundo: el valor de glucosa cambia cada segundo y no conviene pedir una luz por cada cambio.
-    const timer = setTimeout(() => {
-      measurementsApi.getLiveLights(idMedicion, valor ?? undefined).then(
-        (result) => { if (active) setData(result); },
-        () => { if (active) setData(null); },
-      );
-    }, 500);
-    return () => { active = false; clearTimeout(timer); };
-  }, [idMedicion, valor]);
+    setData(null);
+    measurementsApi.getLiveLights(idMedicion).then(
+      (result) => { if (active) setData(result); },
+      () => { if (active) setData({ luces: [], aviso: 'No se pudieron cargar las reglas de la matriz.' }); },
+    );
+    return () => { active = false; };
+  }, [idMedicion]);
   if (!data) return null;
   return (
-    <section className="live-indicator" aria-label="Indicador lumínico">
-      <h4><Lightbulb size={18} aria-hidden="true" /> Indicador lumínico</h4>
+    <section className="live-indicator" aria-label="Indicador lumínico de glucosa">
+      <h4><Lightbulb size={16} aria-hidden="true" /> Indicador lumínico</h4>
       <div className={`live-indicator-lights is-${data.luces.length}`}>
-        {data.luces.map((light) => (
-          <div key={light.condicionComida} className="live-indicator-row">
-            <Semaforo color={light.semaforo} />
-            <b>{light.etiqueta}</b>
-            <small>{light.rango ?? light.mensaje}</small>
-          </div>
-        ))}
+        {data.luces.map((light) => {
+          const color = semaforoDeRegla(light, valor);
+          return (
+            <div key={light.condicionComida} className="live-indicator-row">
+              {color ? <Semaforo color={color} /> : <span className="field-hint">Sin dato</span>}
+              <b>{light.etiqueta}</b>
+              <small>{light.rango ?? light.mensaje}</small>
+            </div>
+          );
+        })}
       </div>
       {data.aviso && <p className="field-hint">{data.aviso}</p>}
     </section>
+  );
+}
+
+const ACQUISITION_LIGHTS = [
+  { id: 'esperando', color: 'gris', label: 'Esperando señal' },
+  { id: 'midiendo', color: 'amarillo', label: 'Midiendo' },
+  { id: 'estable', color: 'verde', label: 'Estable' },
+];
+
+/** Luz de progreso de la adquisición de SpO₂ según la etapa que informa el dispositivo (sin umbrales clínicos). */
+export function AcquisitionLight({ stage }) {
+  const on = stage === 'ESTABLE' ? 'estable' : stage === 'ANALIZANDO' || stage === 'DETECTANDO' ? 'midiendo' : 'esperando';
+  const label = ACQUISITION_LIGHTS.find((light) => light.id === on).label;
+  return (
+    <div className="acq-light" role="status" aria-label={`Progreso de la lectura: ${label}`}>
+      <span className="semaforo-luces" aria-hidden="true">
+        {ACQUISITION_LIGHTS.map((light) => (
+          <i key={light.id} className={`semaforo-luz is-${light.color}${light.id === on ? ' is-on' : ''}`} />
+        ))}
+      </span>
+      <b>{label}</b>
+    </div>
   );
 }

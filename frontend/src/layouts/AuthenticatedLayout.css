@@ -2519,3 +2519,8 @@ a.dash-card:hover { border-color: var(--red-600); }
 .live-indicator-lights { display: flex; flex-direction: column; gap: 8px; }
 .live-indicator-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .live-indicator-row small { color: var(--muted, #6b7280); }
+.metric-light { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 6px; border-top: 1px dashed var(--line-soft, #e5e7eb); }
+.metric-light .live-indicator { margin: 0; padding: 0; border: 0; background: none; width: 100%; }
+.metric-light .live-indicator h4 { font-size: 14px; color: var(--ink-500, #6b7280); }
+.acq-light { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; }
+.semaforo-luz.is-gris.is-on { background: #9ca3af; color: #9ca3af; }
