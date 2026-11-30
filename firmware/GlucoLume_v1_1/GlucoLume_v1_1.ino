@@ -184,6 +184,12 @@ static float    spo2Media = 0;
 static uint16_t ultimoIr = 0;
 static uint16_t muestrasSeg = 0;      // muestras en el ultimo segundo (campo Muestras)
 
+// Visualizacion de la señal en pantalla mientras mide: columnas de 1 caracter (barras de 1 a 7 niveles)
+static float    sumAc = 0;            // suma de la componente AC desde el ultimo refresco de la LCD
+static uint16_t nAc = 0;
+static uint8_t  onda[16];             // nivel 0 (vacio) .. 7 de las ultimas 16 columnas
+static uint8_t  latidosTotal = 0;     // latidos validos de esta medicion (progreso en pantalla)
+
 // Indice optico y glucosa experimental (ultimo latido valido)
 static float    lastX = 0;            // x = dA_ir / dA_rojo
 static uint32_t lastXMs = 0;
@@ -197,6 +203,9 @@ static bool     calOk = false;
 static float    calA = 0, calB = 0;   // G = calA + calB * x
 
 static void reiniciarAlgoritmo() {
+  latidosTotal = 0;
+  sumAc = 0;
+  nAc = 0;
   dcIr = dcRed = 0;
   envIr = 0;
   armado = false;
@@ -227,6 +236,7 @@ static void registrarLatido() {
       uint32_t suma = 0;
       for (uint8_t i = 0; i < nInt; i++) suma += intervalos[i];
       bpmMedia = 6000.0f * nInt / (float)suma;   // 1 muestra = 10 ms
+      if (latidosTotal < 255) latidosTotal++;
 
       // Ventana entre dos latidos: absorbancias pulsatiles de rojo e IR
       float acR = maxRed - minRed, acI = maxIr - minIr;
@@ -288,6 +298,8 @@ static void procesarMuestra(uint16_t ir, uint16_t red) {
   smRed += 0.25f * (fRed - smRed);
 
   acIr = smIr - dcIr;
+  sumAc += acIr;
+  nAc++;
   if (acIr > envIr) envIr = acIr;
   else envIr *= ENV_DECAY;
 
@@ -589,6 +601,41 @@ static void filaLcd(uint8_t fila, const char *t) {
   for (; i < 16; i++) lcd.print(' ');
 }
 
+// Caracteres de barra (LCD): nivel k = k filas llenas desde abajo (k = 1..7).
+static void cargarBarras() {
+  for (uint8_t k = 1; k <= 7; k++) {
+    uint8_t bytes[8];
+    for (uint8_t r = 0; r < 8; r++) bytes[r] = (r >= 8 - k) ? 0x1F : 0x00;
+    lcd.createChar(k, bytes);
+  }
+}
+
+// Cada refresco (250 ms) desplaza la onda y agrega la AC media de ese intervalo, escalada por la envolvente.
+static void empujarOnda() {
+  uint8_t nivel = 0;
+  if (dedo && nAc > 0) {
+    float media = sumAc / nAc;
+    float esc = (envIr > MIN_AMP) ? envIr : MIN_AMP;
+    int v = 4 + (int)lroundf(3.0f * media / esc);
+    if (v < 1) v = 1;
+    if (v > 7) v = 7;
+    nivel = (uint8_t)v;
+  }
+  memmove(onda, onda + 1, 15);
+  onda[15] = nivel;
+  sumAc = 0;
+  nAc = 0;
+}
+
+// Fila 1 con la onda: "Midiendo" se ve como oscilaciones mientras hay dedo.
+static void dibujarOnda() {
+  lcd.setCursor(0, 1);
+  for (uint8_t c = 0; c < 16; c++) {
+    if (onda[c]) lcd.write(onda[c]);
+    else lcd.write(' ');
+  }
+}
+
 static void mostrarLcd() {
   char f0[17], f1[17];
   f0[0] = f1[0] = 0;
@@ -598,7 +645,7 @@ static void mostrarLcd() {
       strcpy(f1, "Ingresar un dedo");
       break;
     case CARGANDO:
-      strcpy(f0, "Cargando...");
+      snprintf(f0, sizeof(f0), "Midiendo %d/%d", latidosTotal, LATIDOS_MIN);
       break;
     case RESULTADO:
       snprintf(f0, sizeof(f0), demoFinal ? "SpO2:%d%% DEMO" : "SpO2: %d %%", spo2Final);
@@ -606,7 +653,8 @@ static void mostrarLcd() {
       break;
   }
   filaLcd(0, f0);
-  filaLcd(1, f1);
+  if (estado == CARGANDO) dibujarOnda();
+  else filaLcd(1, f1);
 }
 
 // Linea de metricas para el sistema (1 por segundo, mismo formato que el MAX30100 optimizado).
@@ -647,6 +695,7 @@ void setup() {
 
   lcd.init();
   lcd.backlight();
+  cargarBarras();
   lcd.setCursor(0, 0);
   lcd.print(F("GlucoLume"));
 
@@ -696,6 +745,7 @@ void loop() {
   // 4. LCD cada 250 ms
   if (ahora - ultimaLcd >= LCD_CADA_MS) {
     ultimaLcd = ahora;
+    empujarOnda();
     mostrarLcd();
   }
 
