@@ -415,27 +415,6 @@ static void loadIdentity() {
 static void putBoth(uint8_t c) { Serial.write(c); miBluetooth.write(c); }
 static LinkOut out(putBoth);
 
-// Muestras ópticas para la gráfica de pulso (protocolo: S,<n>,<t_ms>,<red>,<ir>). Solo por USB: a 9600 baudios el Bluetooth no alcanza
-// para la onda y bloquearía el muestreo del sensor. Una de cada S_DECIMACION muestras (100 Hz → 50 Hz).
-static void putUsb(uint8_t c) { Serial.write(c); }
-static LinkOut outUsb(putUsb);
-#define S_DECIMACION 2
-static uint32_t muestraNumero = 0;
-static uint8_t muestraDescartada = 0;
-
-static void emitirMuestra(uint16_t ir, uint16_t red) {
-  if (++muestraDescartada < S_DECIMACION) return;
-  muestraDescartada = 0;
-  outUsb.print(F("S,"));
-  outUsb.print(muestraNumero++);
-  outUsb.print(',');
-  outUsb.print(millis());
-  outUsb.print(',');
-  outUsb.print(red);
-  outUsb.print(',');
-  outUsb.println(ir);
-}
-
 static void saveLinkAuth() { linkAuth.check = linkCheck(linkAuth); EEPROM.put(LINK_EEPROM_ADDR, linkAuth); }
 
 static void loadLinkAuth() {
@@ -746,10 +725,7 @@ void loop() {
     uint8_t n = fifoDisponibles();
     for (uint8_t i = 0; i < n; i++) {
       uint16_t ir, red;
-      if (leerMuestra(ir, red)) {
-        procesarMuestra(ir, red);
-        emitirMuestra(ir, red);
-      }
+      if (leerMuestra(ir, red)) procesarMuestra(ir, red);
     }
   }
 
