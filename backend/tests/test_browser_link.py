@@ -102,11 +102,18 @@ def test_reenviar_un_lote_no_duplica_lecturas(db, browser):
     assert (again.aceptadas, again.duplicadas) == (0, 1)
 
 
-def test_solo_la_cuenta_que_abrio_el_enlace_puede_usar_el_dispositivo(db, browser, other):
+def test_otra_cuenta_toma_el_dispositivo_cuando_no_se_esta_midiendo(db, browser, other, clock):
     browser.seconds(1)
+    assert telemetryService.takeControl(db, other)["controlPropio"] is True
+    assert telemetryService.status(db, other)["puente"]["propio"] is True
+    # El enlace anterior cede en su próximo latido y no puede volver a quedarse con el equipo.
+    assert code(browser.send, [line()]) == "PUENTE_DUPLICADO"
+
+
+def test_no_se_le_quita_el_dispositivo_a_quien_esta_midiendo(db, browser, other):
+    browser.seconds(1)
+    telemetryService.takeControl(db, browser.user)
     assert code(telemetryService.takeControl, db, other) == "DISPOSITIVO_EN_USO"
-    assert telemetryService.takeControl(db, browser.user)["controlPropio"] is True
-    # Otra cuenta lo ve conectado pero no puede iniciar una sesión sobre él.
     assert telemetryService.status(db, other)["puente"]["propio"] is False
 
 

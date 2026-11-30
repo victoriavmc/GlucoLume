@@ -532,7 +532,10 @@ class TelemetryHub:
         with self.lock:
             now = self.clock()
             current = self.bridge
-            if current is not None and current.bridgeId != bridgeId and now - current.lastBeat <= BRIDGE_STALE_SECONDS:
+            # Un navegador nuevo de la MISMA cuenta que ya tomó el equipo puede reemplazar a su enlace anterior (p. ej. recargó la pestaña).
+            sameOwner = ownerId is not None and current is not None and current.ownerId == ownerId
+            if (current is not None and current.bridgeId != bridgeId and now - current.lastBeat <= BRIDGE_STALE_SECONDS
+                    and not sameOwner):
                 raise BridgeConflict("Ya hay otro puente serie activo para este dispositivo.")
             if current is not None and current.bridgeId == bridgeId and current.ownerId != ownerId:
                 raise BridgeConflict("Ese enlace pertenece a otra conexión.")  # nadie toma el identificador de un enlace ajeno
@@ -696,7 +699,10 @@ class TelemetryHub:
             self.expireSession()
             bridge = self.bridge
             if bridge is not None and bridge.ownerId is not None and bridge.ownerId != userId and self.deviceState() != "SIN_PUENTE":
-                raise PermissionError(BROWSER_OWNER_MESSAGE)
+                if self.session is not None and self.session.userId != userId:
+                    raise PermissionError(BROWSER_OWNER_MESSAGE)  # otra cuenta está midiendo con él: no se le quita
+                # Un solo dispositivo: quien lo pide lo toma. El enlace anterior cede en su próximo latido (409 PUENTE_DUPLICADO) y suelta el puerto.
+                bridge.ownerId = userId
             if self.session is not None:
                 if self.session.userId != userId:
                     raise PermissionError(BUSY_MESSAGE)

@@ -32,6 +32,8 @@ export function AuthProvider({ children }) {
   // protegidas redirigen al login.
   useEffect(() => {
     onSessionExpired(() => {
+      // El Arduino leído desde este navegador pertenece a la cuenta que expiró: se suelta para que otra cuenta pueda usarlo.
+      browserLink.disconnect().catch(() => {});
       setAccount(null);
       setStatus('anonymous');
     });
@@ -81,6 +83,9 @@ export function AuthProvider({ children }) {
         }
         return { mfaRequired: false, transferring: true };
       }
+      // Otra cuenta entra en esta pestaña: el enlace del Arduino de la cuenta anterior se suelta antes de cambiar la sesión (si no,
+      // quedaría atado a esa cuenta y bloquearía el equipo para la nueva).
+      await browserLink.disconnect().catch(() => {});
       saveTokens(response.tokens, remember);
       const loaded = await loadAccount();
       return { mfaRequired: false, account: loaded };
