@@ -23,11 +23,11 @@ export function useIndividualOnly() {
   return account.usuario.tipoCuenta === 'CONSUMIDOR_FINAL';
 }
 
-/** Marco común de las pantallas internas de Mediciones: título y regreso al dashboard. */
-export function MeasurementsScreen({ title, subtitle, children }) {
+/** Marco común de las pantallas internas de Mediciones: título y, salvo que `hideBack`, regreso al dashboard. */
+export function MeasurementsScreen({ title, subtitle, hideBack = false, children }) {
   return (
     <div className="page">
-      <PageHeader title={title} description={subtitle} back={{ to: '/app/mediciones', label: 'Mis mediciones' }} />
+      <PageHeader title={title} description={subtitle} back={hideBack ? undefined : { to: '/app/mediciones', label: 'Mis mediciones' }} />
       {children}
     </div>
   );

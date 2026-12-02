@@ -35,7 +35,7 @@ export function NewMeasurementPage() {
   if (!individual) return <Navigate to="/app/inicio" replace />;
 
   return (
-    <MeasurementsScreen title="Nueva medición" subtitle="Conectá el dispositivo, completá los datos opcionales y pulsá «Iniciar medición».">
+    <MeasurementsScreen title="Nueva medición" hideBack subtitle="Conectá el dispositivo, completá los datos opcionales y pulsá «Iniciar medición».">
       <ExperimentalNotice />
       {error && <Alert>{error}</Alert>}
       {profile === null || consent === null ? (

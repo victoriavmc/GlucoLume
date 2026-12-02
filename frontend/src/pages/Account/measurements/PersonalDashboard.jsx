@@ -383,10 +383,7 @@ export function PersonalDashboard({ handleOperationError }) {
                 />
                 {summary.recientes.length > RECENT_PREVIEW && (
                   <p className="field-hint">
-                    Mostrando las {RECENT_PREVIEW} más recientes.{" "}
-                    <Link to="/app/mediciones/historial" className="dash-link">
-                      Ver todas <ChevronRight size={16} aria-hidden="true" />
-                    </Link>
+                    Mostrando las {RECENT_PREVIEW} más recientes.
                   </p>
                 )}
               </>

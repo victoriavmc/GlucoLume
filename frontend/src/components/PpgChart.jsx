@@ -10,7 +10,7 @@ import { Activity } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 
 const WIDTH = 720;
-const HEIGHT = 200;
+const HEIGHT = 96; // proporción ancha: el SVG ocupa todo el ancho sin dejar bandas vacías (alto ≈ ancho / 7,5)
 const PAD = { top: 14, right: 14, bottom: 26, left: 14 };
 const WINDOW_SECONDS = 8; // 5–10 s
 const DELAY_SAMPLES = 40; // ≈ 1,6 s de retardo de visualización
