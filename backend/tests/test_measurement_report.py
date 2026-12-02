@@ -136,7 +136,7 @@ def test_los_indicadores_del_resumen_son_numeros_nativos():
     assert valores["Registros exportados"] == 3 and isinstance(valores["Registros exportados"], int)
     assert valores["Con glucosa del dispositivo"] == 2
     assert valores["Pruebas DEMO (simuladas)"] == 2
-    assert valores["Sin clasificación de semáforo"] == 1
+    assert valores["Sin clasificación de indicador lumínico"] == 1
 
 
 def test_la_hoja_mediciones_tiene_encabezado_rojo_filtros_y_paneles_congelados():

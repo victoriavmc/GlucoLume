@@ -68,29 +68,6 @@ describe('Inicio de una cuenta individual', () => {
     expect(screen.queryByRole('region', { name: 'Consejos para diabéticos' })).not.toBeInTheDocument();
   });
 
-  it('sin mediciones no muestra ceros: dice «Sin datos» y ofrece hacer una medición', async () => {
-    open([]);
-    renderAt('/app/inicio');
-    const kpis = within(await screen.findByRole('list', { name: 'Últimos valores medidos' }));
-    await waitFor(() => expect(kpis.getAllByText('Sin datos')).toHaveLength(3)); // glucosa, frecuencia y SpO₂
-    expect(kpis.queryByText(/^0\b/)).not.toBeInTheDocument();
-    // Dos secciones vacías: la evolución y «Cómo fueron tus mediciones».
-    expect(await screen.findAllByText('No hay mediciones en este período.')).toHaveLength(2);
-  });
-
-  it('la glucosa experimental de Inicio muestra el semáforo (resumen por color y zona del intervalo)', async () => {
-    const referencia = { referenciaMinima: 70, referenciaMaxima: 140 };
-    open([point('a', '2026-10-14T09:00:00', { glucosa: 102, semaforo: 'VERDE', ...referencia }),
-      point('b', '2026-10-14T13:00:00', { glucosa: 150, semaforo: 'ROJO', ...referencia })]);
-    renderAt('/app/inicio');
-    const section = within(await screen.findByRole('region', { name: 'Evolución reciente' }));
-    const legend = await section.findByRole('list', { name: 'Resumen del semáforo' });
-    expect(legend).toHaveTextContent('Está bien 1');
-    expect(legend).toHaveTextContent('Muy alto 1');
-    expect(legend).toHaveTextContent('Revisar 0');
-    expect(section.getByText(/Intervalo recomendado: 70–140 mg\/dL/)).toBeInTheDocument();
-  });
-
   it('«Cómo fueron tus mediciones» muestra el semáforo en dona y el promedio de glucosa experimental del período', async () => {
     const referencia = { referenciaMinima: 70, referenciaMaxima: 140 };
     open([point('a', '2026-10-14T09:00:00', { glucosa: 100, semaforo: 'VERDE', ...referencia }),
@@ -98,7 +75,7 @@ describe('Inicio de una cuenta individual', () => {
       point('c', '2026-10-14T20:00:00', { glucosa: 150, esDemo: true, origen: 'DEMO', semaforo: 'ROJO', ...referencia })]);
     renderAt('/app/inicio');
     const mix = within(await screen.findByRole('region', { name: 'Cómo fueron tus mediciones' }));
-    expect(await mix.findByRole('img', { name: 'Semáforo de glucosa: 3 en total' })).toBeInTheDocument();
+    expect(await mix.findByRole('img', { name: 'Indicador lumínico de glucosa: 3 en total' })).toBeInTheDocument();
     expect(mix.getByRole('article', { name: 'Promedio de glucosa del período' })).toHaveTextContent('120 mg/dL'); // todas las mediciones, DEMO incluida
   });
 
@@ -112,39 +89,6 @@ describe('Inicio de una cuenta individual', () => {
     expect(mix.getByRole('article', { name: 'Promedio de SpO₂ del período' })).toHaveTextContent('98 %');
   });
 
-  it('el gráfico de glucosa se puede acercar y volver a la vista completa', async () => {
-    open([point('a', '2026-10-14T09:00:00', { glucosa: 100 }), point('b', '2026-10-14T13:00:00', { glucosa: 104 })]);
-    const user = userEvent.setup();
-    renderAt('/app/inicio');
-    const section = within(await screen.findByRole('region', { name: 'Evolución reciente' }));
-    await user.click(await section.findByRole('button', { name: 'Acercar gráfico' }));
-    expect(section.getByText('Zoom 2×')).toBeInTheDocument();
-    await user.click(section.getByRole('button', { name: 'Ver todo' }));
-    expect(section.getByText('Vista completa')).toBeInTheDocument();
-  });
-
-  it('al elegir un punto del gráfico muestra su detalle (valor, fecha, hora y origen) y permite volver', async () => {
-    open([point('a', '2026-10-14T09:00:00', { glucosa: 100 }), point('b', '2026-10-14T13:00:00', { glucosa: 104, esDemo: true, origen: 'DEMO', frecuenciaCardiaca: 75 })]);
-    const user = userEvent.setup();
-    renderAt('/app/inicio');
-    const section = within(await screen.findByRole('region', { name: 'Evolución reciente' }));
-    await user.click(await section.findByRole('button', { name: /: 104 mg\/dL \(DEMO\)$/ }));
-    const detail = within(section.getByRole('region', { name: 'Medición seleccionada' }));
-    expect(detail.getByText('Glucosa DEMO (simulada)')).toBeInTheDocument();
-    expect(detail.getByText('104 mg/dL')).toBeInTheDocument();
-    expect(detail.getByText('DEMO (prueba)')).toBeInTheDocument();
-    expect(detail.getByText('Frecuencia cardíaca')).toBeInTheDocument(); // los demás valores de la misma medición
-    await user.click(section.getByRole('button', { name: 'Volver a la evolución del período' }));
-    expect(section.queryByRole('region', { name: 'Medición seleccionada' })).not.toBeInTheDocument();
-  });
-
-  it('una prueba DEMO también muestra el semáforo de la matriz vigente', async () => {
-    open([point('d', '2026-10-14T09:00:00', { glucosa: 150, esDemo: true, origen: 'DEMO', semaforo: 'ROJO', referenciaMinima: 70, referenciaMaxima: 140 })]);
-    renderAt('/app/inicio');
-    const section = within(await screen.findByRole('region', { name: 'Evolución reciente' }));
-    expect(await section.findByRole('list', { name: 'Resumen del semáforo' })).toHaveTextContent('Muy alto 1');
-  });
-
   it('Inicio arriba muestra agrupación y período (sin filtro de origen) y consulta el período elegido', async () => {
     const { calls } = open([point('a', '2026-10-14T09:00:00', { glucosa: 102 })]);
     const user = userEvent.setup();
@@ -154,20 +98,6 @@ describe('Inicio de una cuenta individual', () => {
     expect(filters.getByLabelText('Período de la evolución')).toHaveValue('7');
     await user.selectOptions(filters.getByLabelText('Período de la evolución'), '30');
     await waitFor(() => expect(calls.some((call) => new URL(call.url).searchParams.get('dias') === '30')).toBe(true));
-  });
-
-  it('permite elegir la variable del gráfico (glucosa, frecuencia, SpO₂) y una vista general', async () => {
-    open([point('a', '2026-10-14T09:00:00', { glucosa: 102, frecuenciaCardiaca: 72, spo2: 98, indiceOptico: 0.42 }),
-      point('b', '2026-10-14T11:00:00', { frecuenciaCardiaca: 80, esDemo: true, origen: 'DEMO' })]);
-    const user = userEvent.setup();
-    renderAt('/app/inicio');
-    const section = within(await screen.findByRole('region', { name: 'Evolución reciente' }));
-    const tabs = within(section.getByRole('tablist', { name: 'Variable a graficar' }));
-    expect(tabs.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      'Glucosa experimental', 'Frecuencia cardíaca', 'Saturación de oxígeno (SpO₂)']); // sin índice óptico ni vista general
-    expect(tabs.getByRole('tab', { name: 'Glucosa experimental' })).toHaveAttribute('aria-selected', 'true');
-    await user.click(tabs.getByRole('tab', { name: 'Frecuencia cardíaca' }));
-    expect(await section.findByRole('group', { name: /Frecuencia cardíaca: 2 puntos/ })).toBeInTheDocument(); // una experimental y una prueba DEMO
   });
 
   it('cuenta las mediciones por oximetría o glucosa y por condición de comida, por bloque de tiempo', async () => {

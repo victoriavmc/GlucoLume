@@ -233,7 +233,7 @@ function HomePointDetail({ selection, points }) {
       demo={point.demo}
       summary={[
         !bucket && (MODES[point.mode] ?? null),
-        point.semaforo && `Semáforo: ${SEMAFORO[point.semaforo].label}`,
+        point.semaforo && `Indicador lumínico: ${SEMAFORO[point.semaforo].label}`,
         describePoint(point, variable),
       ]
         .filter(Boolean)
@@ -286,7 +286,7 @@ function VariableChart({
               muestra el de la más reciente.
             </p>
           )}
-          <ul className="evo-semaforo-legend" aria-label="Resumen del semáforo">
+          <ul className="evo-semaforo-legend" aria-label="Resumen del indicador lumínico">
             {Object.entries(SEMAFORO).map(([key, info]) => (
               <li key={key}>
                 <i style={{ background: info.color }} aria-hidden="true" />{" "}
@@ -485,14 +485,14 @@ function GlucoseSemaforoKpi({ series }) {
   return (
     <article
       className="home-mini-kpi home-kpi-semaforo"
-      aria-label="Semáforo de glucosa del período"
+      aria-label="Indicador lumínico de glucosa del período"
     >
-      <h3>Semáforo de glucosa</h3>
+      <h3>Indicador lumínico de glucosa</h3>
       {series.length === 0 ? (
         <p className="field-hint">Sin mediciones de glucosa en este período.</p>
       ) : (
         <DonutChart
-          title="Semáforo de glucosa"
+          title="Indicador lumínico de glucosa"
           items={items}
           centerLabel="mediciones"
         />

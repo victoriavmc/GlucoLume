@@ -61,7 +61,7 @@ def matrixPreview(idPerfilMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession)
 
 
 @router.get("/{idMedicion}/luces", response_model=LiveLights, summary="Indicador lumínico de una medición en curso",
-            description="Semáforo de la regla de la matriz según la alimentación informada, frente al valor de glucosa que llega. Con la "
+            description="Indicador lumínico de la regla de la matriz según la alimentación informada, frente al valor de glucosa que llega. Con la "
             "alimentación sin informar devuelve dos luces (en ayunas y después de comer). Orientativo: no cambia la medición.")
 def liveLights(idMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession, valor: float | None = None):
     return measurementService.liveLights(db, auth.user, idMedicion, valor)

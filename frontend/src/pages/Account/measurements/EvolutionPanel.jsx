@@ -89,7 +89,7 @@ function SelectedPoint({ selection, points, pointPath, actions = false }) {
     <PointDetail variable={variableName(variable, point.demo)} value={formatValue(point.value, bucket ? Math.max(spec.decimals, 1) : spec.decimals)}
       unit={spec.unit} date={formatDay(bucket ? bucket.from : point.t)}
       time={bucket ? (bucket.granularity === 'HORA' ? bucketLabel(point) : undefined) : formatClock(point.t)} demo={point.demo}
-      summary={[!bucket && (MODES[point.mode] ?? null), point.semaforo && `Semáforo: ${SEMAFORO[point.semaforo].label}`, describePoint(point, variable)]
+      summary={[!bucket && (MODES[point.mode] ?? null), point.semaforo && `Indicador lumínico: ${SEMAFORO[point.semaforo].label}`, describePoint(point, variable)]
         .filter(Boolean).join(' · ')}
       others={otherValues(raw, variable)}>
       {actions && <SelectedActions selection={selection} pointPath={pointPath} />}
@@ -215,7 +215,7 @@ export function EvolutionPanel({
       {semaforoOn && (
         <div className="evo-glucose-bar">
           {rangesVary && <p className="field-hint">Hay mediciones con distintos intervalos de referencia: el gráfico muestra el de la más reciente.</p>}
-          <ul className="evo-semaforo-legend" aria-label="Resumen del semáforo">
+          <ul className="evo-semaforo-legend" aria-label="Resumen del indicador lumínico">
             {Object.entries(SEMAFORO).map(([key, info]) => (
               <li key={key}><i style={{ background: info.color }} aria-hidden="true" /> {info.label} <b>{semaforoCounts[key]}</b></li>
             ))}

@@ -36,7 +36,7 @@ from app.utils.timeZone import withArgentinaZone
 
 CSV_COLUMNS = (
     "Fecha y hora", "Modo", "Estado", "Condición de comida", "Última comida", "SpO2 (%)", "Frecuencia cardíaca (lpm)",
-    "Glucosa del dispositivo (mg/dL)", "Origen de la glucosa", "Semáforo", "Origen de los datos",
+    "Glucosa del dispositivo (mg/dL)", "Origen de la glucosa", "Indicador lumínico", "Origen de los datos",
     "Dispositivo", "Observación",
 )
 _EXTENSIONES = {"csv": ".csv", "xlsx": ".xlsx", "pdf": ".pdf"}
@@ -253,10 +253,10 @@ def _hojaResumen(hoja, lines, generado, alcance, periodo, filtros, persona: Pers
         ("Completadas", cifras["completadas"]),
         ("Con glucosa del dispositivo", cifras["conGlucosa"]),
         ("Pruebas DEMO (simuladas)", cifras["demo"]),
-        (f"Semáforo verde ({_SEMAFORO_DESCRIPCION['VERDE']})", cifras["verde"]),
-        (f"Semáforo amarillo ({_SEMAFORO_DESCRIPCION['AMARILLO']})", cifras["amarillo"]),
-        (f"Semáforo rojo ({_SEMAFORO_DESCRIPCION['ROJO']})", cifras["rojo"]),
-        ("Sin clasificación de semáforo", cifras["sinClasificacion"]),
+        (f"Indicador lumínico verde ({_SEMAFORO_DESCRIPCION['VERDE']})", cifras["verde"]),
+        (f"Indicador lumínico amarillo ({_SEMAFORO_DESCRIPCION['AMARILLO']})", cifras["amarillo"]),
+        (f"Indicador lumínico rojo ({_SEMAFORO_DESCRIPCION['ROJO']})", cifras["rojo"]),
+        ("Sin clasificación de indicador lumínico", cifras["sinClasificacion"]),
     ]
     for etiqueta, cantidad in indicadores:
         fila += 1
@@ -343,7 +343,7 @@ def _hojaMediciones(hoja, lines, persona: PersonaExport | None) -> None:
     ultima = encabezado + max(len(lines), 1)
     hoja.freeze_panes = f"A{encabezado + 1}"
     hoja.auto_filter.ref = f"A{encabezado}:M{ultima}"
-    rango = f"J{encabezado + 1}:J{ultima}"  # columna Semáforo
+    rango = f"J{encabezado + 1}:J{ultima}"  # columna Indicador lumínico
     hoja.conditional_formatting.add(rango, CellIsRule(operator="equal", formula=['"Verde"'],
                                                       fill=PatternFill("solid", bgColor="E3F2E8"), font=Font(color="1E6B3F", bold=True)))
     hoja.conditional_formatting.add(rango, CellIsRule(operator="equal", formula=['"Amarillo"'],
@@ -369,7 +369,7 @@ _PAGINA = landscape(A4)
 _ANCHO_UTIL = _PAGINA[0] - 2 * _MARGEN_PDF
 _ANCHO_COLUMNAS_PRINCIPALES = (70, 90, 64, 60, 72, 52, 58, 116, 80, 100)  # suma = ancho útil del PDF (A4 horizontal, margen de 14 mm)
 _ENCABEZADOS_PRINCIPALES = ("Fecha y hora", "Modo", "Estado", "Glucosa (mg/dL)", "Origen de la glucosa", "SpO2 (%)",
-                            "Frecuencia cardíaca (lpm)", "Semáforo", "Origen de los datos", "Dispositivo")
+                            "Frecuencia cardíaca (lpm)", "Indicador lumínico", "Origen de los datos", "Dispositivo")
 
 
 def _estilos():

@@ -232,7 +232,7 @@ export const AYUDA_CLIENTE = [
       { texto: 'Revisá Mi dashboard, el Historial y los gráficos.', ir: { to: '/app/mediciones', label: 'Ver mis mediciones' } },
     ],
     detalles: [
-      { titulo: 'Semáforo', texto: 'Compara una glucosa con el intervalo recomendado de tu regla: «Está bien», «Revisar» o «Muy alto». Es una comparación, no un diagnóstico.', captura: 'medicion-matriz-semaforo.png' },
+      { titulo: 'Indicador lumínico', texto: 'Compara una glucosa con el intervalo recomendado de tu regla: «Está bien», «Revisar» o «Muy alto». Es una comparación, no un diagnóstico.', captura: 'medicion-matriz-semaforo.png' },
       { titulo: 'Oximetría y glucosa', texto: 'Son dos modos de medición. La glucosa se compara con la matriz de referencia de tu perfil y muestra el semáforo. La oximetría no se compara con la matriz: en su detalle no aparece esa sección.', captura: 'medicion-detalle-oximetria.png' },
       { titulo: 'Matriz de referencia', texto: 'Se ve en el detalle de cada medición de glucosa: la oximetría no se compara con ninguna matriz. Permite registrar una referencia capilar de tu glucómetro.', captura: 'medicion-detalle-matriz.png' },
       { titulo: 'Autorización', texto: 'Podés revocarla cuando quieras: frena nuevas mediciones, pero no borra lo medido.' },
@@ -250,7 +250,7 @@ export const AYUDA_CLIENTE = [
       { titulo: 'CASO 7 · Esperando el dedo', texto: 'Al iniciar, aparece «Esperando dedo» hasta que el sensor detecta el dedo. Sin señal válida no se puede guardar.', captura: 'medicion-esperando-dedo.png' },
       { titulo: 'CASO 8 · Señal estable', texto: 'Con 8 lecturas válidas seguidas y parecidas aparece «Señal estable» y se habilita «Guardar medición».', captura: 'medicion-senal-estable.png' },
       { titulo: 'CASO 9 · Medición guardada', texto: 'Queda asociada a tu perfil y figura en tu dashboard e historial. Si es DEMO, no suma a tus indicadores experimentales.', captura: 'medicion-guardada.png' },
-      { titulo: 'CASO 10 · Resultado dentro del intervalo', texto: 'El semáforo muestra «Está bien» cuando el valor cae dentro del intervalo de tu matriz. Es una comparación, no un diagnóstico.', captura: 'medicion-resultado-semaforo.png' },
+      { titulo: 'CASO 10 · Resultado dentro del intervalo', texto: 'El indicador lumínico muestra «Está bien» cuando el valor cae dentro del intervalo de tu matriz. Es una comparación, no un diagnóstico.', captura: 'medicion-resultado-semaforo.png' },
     ],
     tabla: {
       encabezados: ['Qué ves', 'Qué hacer'],

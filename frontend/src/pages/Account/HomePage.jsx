@@ -8,7 +8,7 @@ import { Link, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../../auth/AuthContext.jsx';
 import { Alert } from '../../components/FormControls.jsx';
-import { DateBlock, HomeFilters, LatestKpis, MeasurementMix, RecentEvolution, WellbeingNotice } from './home/HomeParts.jsx';
+import { DateBlock, HomeFilters, LatestKpis, MeasurementMix, WellbeingNotice } from './home/HomeParts.jsx';
 import { InstitutionsList } from './home/InstitutionsList.jsx';
 import { useHomeData } from './home/useHomeData.js';
 import { effectiveGrouping } from './measurements/evolutionModel.js';
@@ -51,8 +51,6 @@ export default function HomePage() {
       {individual && <LatestKpis latest={latest} />}
 
       {individual && <MeasurementMix chart={chart} days={chartDays} grouping={grouping} />}
-
-      {individual && <RecentEvolution chart={chart} days={chartDays} grouping={grouping} />}
 
       {!individual && <InstitutionsList />}
     </div>

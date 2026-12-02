@@ -11,7 +11,7 @@ $baseVars = "`$env:DB_HOST='localhost'; `$env:DB_PORT='1435'; `$env:DB_DRIVER='O
 $api = "$baseVars; Set-Location '$raiz\backend'; python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload"
 Start-Process powershell -ArgumentList @("-NoExit", "-Command", $api)
 
-$web = "`$env:VITE_API_BASE_URL='http://127.0.0.1:8000'; Set-Location '$raiz\frontend'; npm run dev -- --host 127.0.0.1 --port 5173 --strictPort"
+$web = "`$env:VITE_API_BASE_URL='http://127.0.0.1:8000'; Set-Location '$raiz\frontend'; npx vite --host 127.0.0.1 --port 5173 --strictPort"
 Start-Process powershell -ArgumentList @("-NoExit", "-Command", $web)
 
 Write-Host "Arrancando. Cuando las ventanas digan listo:"

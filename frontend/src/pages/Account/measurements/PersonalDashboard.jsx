@@ -30,6 +30,10 @@ import { PageHeader } from "../../../components/PageHeader.jsx";
 import { DemoBadge } from "./DeviceReadout.jsx";
 import { MeasurementsInfo } from "./MeasurementsInfo.jsx";
 import { MEALS, formatDateTime, formatNumber } from "./measurementFormat.js";
+import { HomeFilters, RecentEvolution } from "../home/HomeParts.jsx";
+import { useHomeData } from "../home/useHomeData.js";
+import { effectiveGrouping } from "./evolutionModel.js";
+import "../home/home.css";
 
 const MODE_SHORT = { OXIMETRIA: "Oximetría", GLUCOSA_EXPERIMENTAL: "Glucosa" };
 const RECENT_PREVIEW = 5; // el dashboard muestra las primeras; el resto está en el historial completo
@@ -210,6 +214,11 @@ function RecentTable({ items }) {
 export function PersonalDashboard({ handleOperationError }) {
   // Período fijo: el panel de evolución se quitó, pero las tarjetas de últimos valores y el aviso usan estos 30 días.
   const [period] = useState({ dias: 30 });
+  // Evolución reciente con los mismos filtros de Inicio (agrupación y período), debajo de «Mediciones recientes».
+  const [chartDays, setChartDays] = useState(7);
+  const [chosenGrouping, setChosenGrouping] = useState(null); // null: la agrupación por defecto de cada período
+  const grouping = effectiveGrouping(chartDays, chosenGrouping);
+  const { chart } = useHomeData({ enabled: true, chartDays });
   const [summary, setSummary] = useState(null);
   const [evolution, setEvolution] = useState(null);
   const [error, setError] = useState("");
@@ -383,6 +392,14 @@ export function PersonalDashboard({ handleOperationError }) {
               </>
             )}
           </section>
+
+          <HomeFilters
+            days={chartDays}
+            onDaysChange={setChartDays}
+            grouping={grouping}
+            onGroupingChange={setChosenGrouping}
+          />
+          <RecentEvolution chart={chart} days={chartDays} grouping={grouping} />
 
           <MeasurementsInfo />
         </>
