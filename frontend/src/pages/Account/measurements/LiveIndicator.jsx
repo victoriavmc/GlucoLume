@@ -65,10 +65,10 @@ const ACQUISITION_LIGHTS = [
 ];
 
 /** Luz de progreso de la adquisición de SpO₂ según la etapa que informa el dispositivo (sin umbrales clínicos). */
-/** Luz de la oximetría: el semáforo orientativo de la SpO₂ con un valor válido; sin valor, el progreso de la adquisición. */
-export function OximetryLight({ stage, valor }) {
+/** Luz de la oximetría: solo el semáforo orientativo de la SpO₂ con un valor válido. Sin valor no se muestra luz (ni «Esperando señal»). */
+export function OximetryLight({ valor }) {
   const color = semaforoSpo2(valor);
-  if (!color) return <AcquisitionLight stage={stage} />;
+  if (!color) return null;
   return (
     <section className="live-indicator" aria-label="Indicador lumínico de SpO₂">
       <h4><Lightbulb size={16} aria-hidden="true" /> Indicador lumínico</h4>

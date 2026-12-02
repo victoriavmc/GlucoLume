@@ -71,9 +71,10 @@ describe('OximetryLight', () => {
     expect(screen.getByText(/no es un diagnóstico/)).toBeInTheDocument();
   });
 
-  it('sin valor muestra el progreso de la adquisición', () => {
-    render(<OximetryLight stage="ESPERANDO_DEDO" valor={null} />);
-    expect(screen.getByText('Esperando señal')).toBeInTheDocument();
+  it('sin valor no muestra ninguna luz (ni «Esperando señal»)', () => {
+    const { container } = render(<OximetryLight valor={null} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByText('Esperando señal')).toBeNull();
   });
 });
 

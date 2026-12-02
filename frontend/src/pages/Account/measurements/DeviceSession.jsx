@@ -63,14 +63,14 @@ function MetricCard({ title, icon: Icon, tone, current, unit, decimals = 0, poin
         <div className="metric-empty">
           <p className="metric-live-value"><span className="is-empty">{emptyText}</span></p>
           <span className="metric-dash" aria-hidden="true">—</span>
-          <p className={`metric-availability${empty ? ' is-off' : ''}`}>{availability}</p>
+          {availability !== emptyText && <p className={`metric-availability${empty ? ' is-off' : ''}`}>{availability}</p>}
         </div>
       ) : (
         <>
           <p className="metric-live-value">
             {empty ? <span className="is-empty">{emptyText}</span> : <><b>{Number(current).toLocaleString('es-AR', { maximumFractionDigits: decimals })}</b> <small>{unit}</small></>}
           </p>
-          <p className={`metric-availability${empty ? ' is-off' : ''}`}>{availability}</p>
+          {availability !== emptyText && <p className={`metric-availability${empty ? ' is-off' : ''}`}>{availability}</p>}
           <LiveChart compact title={title} unit={unit} points={points} capacity={SERIES_CAPACITY} decimals={decimals} emptyText={emptyText} />
         </>
       )}
@@ -183,7 +183,7 @@ export function DeviceSession({ status, profileLabel = 'Mi perfil', patient = fa
           note="Una lectura por segundo; si no se detectan pulsaciones, no se informa frecuencia." />
         <MetricCard title="SpO₂" icon={Wind} tone="lungs" current={currentOf(points, 'spo2')} unit="%" decimals={1} points={points.map((p) => ({ key: p.key, value: p.spo2 }))}
           emptyText="Sin señal" availability={available(currentOf(points, 'spo2'))}
-          light={session.modo === 'OXIMETRIA' ? <OximetryLight stage={stage} valor={currentOf(points, 'spo2')} /> : null} />
+          light={session.modo === 'OXIMETRIA' ? <OximetryLight valor={currentOf(points, 'spo2')} /> : null} />
         <MetricCard title="Glucosa" icon={Droplet} tone="glucose" current={glucose} unit="mg/dL" decimals={1} points={points.map((p) => ({ key: p.key, value: p.glucosa }))}
           emptyText="Sin dato" availability={available(glucose)}
           light={session.modo === 'GLUCOSA_EXPERIMENTAL' && session.idMedicion ? <GlucoseLights idMedicion={session.idMedicion} valor={glucose} /> : null}
