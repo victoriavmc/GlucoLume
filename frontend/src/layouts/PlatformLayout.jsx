@@ -16,6 +16,7 @@ import { FullPageLoader } from '../components/FullPageLoader.jsx';
 import { PageSkeleton } from '../components/Skeleton.jsx';
 import { Logo } from '../components/Logo.jsx';
 import { SkipLink } from '../components/SkipLink.jsx';
+import { TourProvider } from '../tour/TourProvider.jsx';
 import './AuthenticatedLayout.css';
 
 const PlatformContext = createContext(null);
@@ -79,7 +80,7 @@ function PlatformSidebar({ me, id, onClose }) {
               <ul>
                 {items.map(({ to, label, icon: Icon }) => (
                   <li key={to}>
-                    <NavLink to={to} className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
+                    <NavLink to={to} data-tour={`menu:${to}`} className={({ isActive }) => `app-nav-link${isActive ? ' is-active' : ''}`}>
                       <Icon size={20} aria-hidden="true" /> {label}
                     </NavLink>
                   </li>
@@ -143,6 +144,7 @@ export function PlatformLayout() {
   const segment = pathname.split('/')[2] ?? 'dashboard';
   return (
     <PlatformContext.Provider value={value}>
+      <TourProvider usuario={account?.usuario} permisos={state.me.permisos} onOpenMenu={() => setDrawerOpen(true)} onCloseMenu={() => setDrawerOpen(false)}>
       <div className={`app-shell${drawerOpen ? ' drawer-open' : ''}`}>
         <SkipLink />
         <header className="app-topbar">
@@ -172,6 +174,7 @@ export function PlatformLayout() {
           </div>
         </main>
       </div>
+      </TourProvider>
     </PlatformContext.Provider>
   );
 }

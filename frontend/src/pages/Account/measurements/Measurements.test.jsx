@@ -4,7 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearTokens, saveTokens } from '../../../auth/tokenStore.js';
-import { ACCOUNT, CONSENTS_PENDING, TOKENS, jsonResponse, mockApi } from '../../../test/helpers.js';
+import { ACCOUNT, CONSENTS_ACCEPTED, CONSENTS_PENDING, TOKENS, jsonResponse, mockApi } from '../../../test/helpers.js';
 import { renderAt } from '../../../test/renderApp.jsx';
 import { ageText } from './GlucoseReferencePanel.jsx';
 
@@ -80,7 +80,7 @@ describe('Mediciones: dashboard', () => {
     expect(calls.some((call) => call.key.startsWith('GET /measurements'))).toBe(false);
   });
 
-  it('«Nueva medición» sin autorización de almacenamiento abre un aviso que lleva a Mi perfil', async () => {
+  it('«Nueva medición» sin autorización de almacenamiento pide la autorización ahí mismo', async () => {
     const { calls } = routes({ 'GET /measurements/profile': jsonResponse(200, OWN_PROFILE), 'GET /auth/consents': jsonResponse(200, CONSENTS_PENDING) });
     renderAt('/app/mediciones');
     const dashboard = (await screen.findByRole('heading', { name: 'Mis mediciones' })).closest('section');
@@ -88,7 +88,26 @@ describe('Mediciones: dashboard', () => {
     await act(async () => {}); // deja que llegue la respuesta de la autorización antes de pulsar
     fireEvent.click(within(dashboard).getByRole('button', { name: /Nueva medición/ }));
     const dialog = await screen.findByRole('dialog', { name: /Necesitamos tu autorización/ });
-    expect(within(dialog).getByRole('link', { name: 'Ir a Mi perfil' })).toHaveAttribute('href', '/app/perfil');
+    expect(within(dialog).getByRole('button', { name: 'Autorizo el almacenamiento' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: 'Ir a Mi perfil' })).not.toBeInTheDocument();
+  });
+
+  it('al autorizar desde ese aviso pasa directo a Nueva medición', async () => {
+    const { calls } = routes({
+      'GET /measurements/profile': jsonResponse(200, OWN_PROFILE),
+      'GET /auth/consents': jsonResponse(200, CONSENTS_PENDING),
+      'PUT /auth/consents/datos-experimentales': jsonResponse(200, CONSENTS_ACCEPTED),
+    });
+    renderAt('/app/mediciones');
+    const dashboard = (await screen.findByRole('heading', { name: 'Mis mediciones' })).closest('section');
+    await waitFor(() => expect(calls.some((call) => call.key === 'GET /auth/consents')).toBe(true));
+    await act(async () => {});
+    fireEvent.click(within(dashboard).getByRole('button', { name: /Nueva medición/ }));
+    const dialog = await screen.findByRole('dialog', { name: /Necesitamos tu autorización/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Autorizo el almacenamiento' }));
+    await waitFor(() => expect(calls.some((call) => call.key === 'PUT /auth/consents/datos-experimentales')).toBe(true));
+    expect(await screen.findByRole('heading', { name: 'Nueva medición', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Necesitamos tu autorización/ })).not.toBeInTheDocument();
   });
 
   it('abre directamente el dashboard, con los tres botones principales y sin las demás secciones', async () => {

@@ -15,6 +15,7 @@ import { SkipLink } from '../components/SkipLink.jsx';
 import { NotificationToasts } from '../notifications/NotificationToasts.jsx';
 import { UnreadNotificationsContext } from '../notifications/UnreadNotificationsContext.js';
 import { InstitutionNavContext } from '../pages/Account/institutions/institutionMenu.js';
+import { TourProvider } from '../tour/TourProvider.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import './AuthenticatedLayout.css';
 
@@ -51,6 +52,7 @@ export function AuthenticatedLayout({ onPrefetch }) {
   return (
     <InstitutionNavContext.Provider value={institutionNav}>
     <UnreadNotificationsContext.Provider value={unreadNotifications}>
+    <TourProvider usuario={account?.usuario} onOpenMenu={() => setDrawerOpen(true)} onCloseMenu={() => setDrawerOpen(false)}>
     <div className={`app-shell${drawerOpen ? ' drawer-open' : ''}`}>
       <SkipLink />
       <header className="app-topbar">
@@ -78,6 +80,7 @@ export function AuthenticatedLayout({ onPrefetch }) {
       <RecommendedDataModal />
       <NotificationToasts />
     </div>
+    </TourProvider>
     </UnreadNotificationsContext.Provider>
     </InstitutionNavContext.Provider>
   );

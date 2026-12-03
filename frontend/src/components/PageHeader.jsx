@@ -6,10 +6,22 @@
 import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+import { useTour } from '../tour/TourProvider.jsx';
+
+// Si la pantalla tiene recorrido propio (ver tour/sectionTours.js), el encabezado ofrece «Recorrido de esta sección».
+// Fuera del espacio privado no hay proveedor del recorrido y no aparece el botón.
 export function PageHeader({ title, description, actions, actionsClassName = '', back, as = 'h1', id, className = '' }) {
   const Title = as === 'h2' ? 'h2' : 'h1';
+  const recorrido = useTour();
+  const botonRecorrido = recorrido?.seccion ? (
+    <button type="button" className="btn btn-outline tour-seccion-boton" disabled={recorrido.active}
+      onClick={() => recorrido.startSection(recorrido.seccion.id)}>
+      Recorrido de esta sección
+    </button>
+  ) : null;
+  const acciones = actions || botonRecorrido ? <>{actions}{botonRecorrido}</> : null;
   return (
-    <header className={`page-head ui-page-head ${className}`.trim()}>
+    <header className={`page-head ui-page-head ${className}`.trim()} data-tour="pagina-titulo">
       {back && (
         <Link to={back.to} className="back-link">
           <ArrowLeft size={16} aria-hidden="true" /> {back.label}
@@ -20,7 +32,7 @@ export function PageHeader({ title, description, actions, actionsClassName = '',
           <Title id={id}>{title}</Title>
           {description && <p>{description}</p>}
         </div>
-        {actions && <div className={`ui-page-head-actions ${actionsClassName}`.trim()}>{actions}</div>}
+        {acciones && <div className={`ui-page-head-actions ${actionsClassName}`.trim()} data-tour="pagina-acciones">{acciones}</div>}
       </div>
     </header>
   );

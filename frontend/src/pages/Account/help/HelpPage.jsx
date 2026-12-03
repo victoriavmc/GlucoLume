@@ -11,6 +11,7 @@ import { PageHeader } from '../../../components/PageHeader.jsx';
 import { SiteFooter } from '../../../components/SiteFooter.jsx';
 import { SkipLink } from '../../../components/SkipLink.jsx';
 import { TabPanel, Tabs } from '../../../components/Tabs.jsx';
+import { useTour } from '../../../tour/TourProvider.jsx';
 import { AYUDA_AVISO, AYUDA_CLIENTE, AYUDA_DISPOSITIVO, AYUDA_INSTITUCIONAL } from './helpContent.js';
 import { PasoBoton, PasoImagen, menuDe } from './GuiaVisual.jsx';
 import './Help.css';
@@ -129,6 +130,7 @@ function Tema({ prefijo, tipo, tema }) {
 
 export function HelpPage() {
   const { account } = useAuth();
+  const recorrido = useTour();  // null fuera del espacio privado (guía pública): sin botón de recorrido
   const cuentaInstitucional = account?.usuario?.tipoCuenta === 'USUARIO_INSTITUCIONAL';
   const [eleccion, setEleccion] = useState(null);
   const tipo = eleccion ?? (cuentaInstitucional ? 'INSTITUCIONAL' : 'CLIENTE');
@@ -138,6 +140,15 @@ export function HelpPage() {
   return (
     <div className="page help-page">
       <PageHeader title="Ayuda" description={`${AYUDA_AVISO} Elegí la guía que necesitás.`} />
+
+      {recorrido?.disponible && (
+        <div className="panel help-recorrido">
+          <p>¿Querés repasar cómo se usa GlucoLume? El recorrido te muestra cada sección paso a paso.</p>
+          <button type="button" className="btn btn-outline" onClick={recorrido.startTour} disabled={recorrido.active}>
+            Repetir el recorrido
+          </button>
+        </div>
+      )}
 
       <Tabs label="Tipo de cuenta" idBase={TAB_BASE} variant="pill" value={pestana.key} onChange={setEleccion}
         items={PESTANAS.map(({ key, label, icon }) => ({ key, label, icon }))} />

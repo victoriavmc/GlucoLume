@@ -73,7 +73,7 @@ function InstitutionMenu({ institution, pathname }) {
             if (!module.children) {
               return (
                 <li key={module.key}>
-                  <Link to={href(module.to)} className={`inst-link${active ? ' is-active' : ''}`} aria-current={active ? 'page' : undefined}>
+                  <Link to={href(module.to)} data-tour={`menu:${href(module.to)}`} className={`inst-link${active ? ' is-active' : ''}`} aria-current={active ? 'page' : undefined}>
                     <Icon size={18} aria-hidden="true" /><span>{module.label}</span>
                   </Link>
                 </li>
@@ -98,7 +98,7 @@ function InstitutionMenu({ institution, pathname }) {
                       const childActive = section.child === child.key;
                       return (
                         <li key={child.key}>
-                          <Link to={href(child.to)} className={`inst-sublink${childActive ? ' is-active' : ''}`}
+                          <Link to={href(child.to)} data-tour={`menu:${href(child.to)}`} className={`inst-sublink${childActive ? ' is-active' : ''}`}
                             aria-current={childActive ? 'page' : undefined}>
                             {child.label}
                           </Link>
@@ -114,7 +114,7 @@ function InstitutionMenu({ institution, pathname }) {
             <>
               <li className="inst-divider" role="presentation" aria-hidden="true" />
               <li>
-                <Link to={href(settings.to)} className={`inst-link${section.key === settings.key ? ' is-active' : ''}`}
+                <Link to={href(settings.to)} data-tour={`menu:${href(settings.to)}`} className={`inst-link${section.key === settings.key ? ' is-active' : ''}`}
                   aria-current={section.key === settings.key ? 'page' : undefined}>
                   <settings.icon size={18} aria-hidden="true" /><span>{settings.label}</span>
                 </Link>
@@ -166,7 +166,7 @@ export function Sidebar({ id, onClose, onPrefetch }) {
           {NAV_ITEMS.filter((item) => !item.accountType || [].concat(item.accountType).includes(user?.tipoCuenta)).map(({ to, label, icon: Icon }) => (
             <li key={to}>
               {/* Al apuntar o enfocar el enlace se descarga su pantalla: el clic la dibuja sin esperar la red (no se repite si ya está). */}
-              <NavLink to={to} end={to === '/app/instituciones' && Boolean(current)}
+              <NavLink to={to} end={to === '/app/instituciones' && Boolean(current)} data-tour={`menu:${to}`}
                 onMouseEnter={() => onPrefetch?.(to)} onFocus={() => onPrefetch?.(to)} onTouchStart={() => onPrefetch?.(to)}
                 className={({ isActive }) => `app-nav-link${isActive || (current && to === '/app/instituciones') ? ' is-active' : ''}`}>
                 <Icon size={20} aria-hidden="true" />

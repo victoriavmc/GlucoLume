@@ -28,6 +28,7 @@ import { OriginBadge } from "../../../components/Badge.jsx";
 import { EmptyState } from "../../../components/EmptyState.jsx";
 import { PageHeader } from "../../../components/PageHeader.jsx";
 import { DemoBadge } from "./DeviceReadout.jsx";
+import { ExperimentalConsent } from "./ExperimentalConsent.jsx";
 import { MeasurementsInfo } from "./MeasurementsInfo.jsx";
 import { MEALS, formatDateTime, formatNumber } from "./measurementFormat.js";
 import { HomeFilters, RecentEvolution } from "../home/HomeParts.jsx";
@@ -407,25 +408,30 @@ export function PersonalDashboard({ handleOperationError }) {
           role="dialog"
           onClose={() => setConsentNotice(false)}
           actions={
-            <>
-              <button
-                type="button"
-                className="btn btn-ghost"
-                onClick={() => setConsentNotice(false)}
-              >
-                Más tarde
-              </button>
-              <Link to="/app/perfil" className="btn btn-primary">
-                Ir a Mi perfil
-              </Link>
-            </>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => setConsentNotice(false)}
+            >
+              Más tarde
+            </button>
           }
         >
           <p>
             Para medir necesitamos tu autorización para almacenar mediciones
-            experimentales. Otorgála en Mi perfil y después volvé a «Nueva
-            medición».
+            experimentales. Autorizala aquí y te llevamos directo a Nueva
+            medición.
           </p>
+          {/* Al autorizar, la autorización queda guardada y se entra a Nueva medición sin pasar por Mi perfil. */}
+          <ExperimentalConsent
+            consent={{ aceptado: false }}
+            onChange={(updated) => {
+              if (updated?.aceptado) {
+                setConsentNotice(false);
+                navigate("/app/mediciones/nueva");
+              }
+            }}
+          />
         </Modal>
       )}
     </section>

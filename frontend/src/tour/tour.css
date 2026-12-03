@@ -1,0 +1,208 @@
+/* Product Tour: capa de resaltado, cuadro informativo y progreso. Usa los tokens globales (global.css) para mantener la identidad visual. */
+
+.tour-root {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  font-family: var(--font);
+  color: var(--ink-900);
+}
+
+/* Intercepta clics fuera del cuadro sin ocultar nada. */
+.tour-blocker {
+  position: fixed;
+  inset: 0;
+  background: transparent;
+}
+
+/* El elemento resaltado queda sin velo: el resto de la interfaz se oscurece con la sombra de su marco. */
+.tour-spotlight {
+  position: fixed;
+  border-radius: 14px;
+  outline: 3px solid var(--red-600);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 48, 0.72);
+  pointer-events: none;
+  transition: top 0.25s ease, left 0.25s ease, width 0.25s ease, height 0.25s ease;
+}
+
+/* Sin elemento que señalar (bienvenida, cierre): velo completo. */
+.tour-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 48, 0.72);
+  pointer-events: none;
+}
+
+.tour-card {
+  position: fixed;
+  z-index: 2001;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  width: min(400px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  display: grid;
+  gap: 10px;
+  padding: 18px 20px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-card);
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+/* Con posición calculada (junto al elemento), el cuadro no se centra con transform. */
+.tour-card.has-target,
+.tour-card[style] {
+  transform: none;
+}
+
+.tour-card:focus-visible,
+.tour-titulo:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.tour-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-400);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.tour-contador {
+  white-space: nowrap;
+  color: var(--red-700);
+}
+
+.tour-progress {
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--red-100);
+  overflow: hidden;
+}
+
+.tour-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--red-600);
+  transition: width 0.25s ease;
+}
+
+.tour-titulo {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink-900);
+}
+
+.tour-texto {
+  margin: 0;
+  color: var(--ink-700);
+}
+
+.tour-como-titulo {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.tour-como {
+  margin: 0;
+  padding-left: 20px;
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-700);
+}
+
+.tour-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.tour-nav {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.tour-actions .btn {
+  min-height: 40px;
+  padding: 0 14px;
+}
+
+.tour-omitir {
+  padding-left: 0;
+  padding-right: 0;
+  color: var(--ink-500);
+}
+
+@media (max-width: 600px) {
+  /* En teléfonos: hoja fija abajo, con los botones a todo el ancho del cuadro. */
+  .tour-card {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    transform: none;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+
+  .tour-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .tour-nav {
+    margin-left: 0;
+  }
+
+  .tour-nav .btn {
+    flex: 1 1 0;
+  }
+
+  .tour-omitir {
+    align-self: center;
+  }
+}
+
+/* Bloque «Repetir el recorrido» de Ayuda. */
+.help-recorrido {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.help-recorrido p {
+  margin: 0;
+  color: var(--ink-700);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight,
+  .tour-progress > span {
+    transition: none;
+  }
+}

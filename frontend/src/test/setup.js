@@ -3,6 +3,8 @@ import { cleanup, configure } from '@testing-library/react';
 import { afterEach, beforeEach } from 'vitest';
 
 import { postponeKey } from '../components/recommendedDataStorage.js';
+import { markTourCompleted } from '../tour/tourStorage.js';
+import { TOUR_TYPES } from '../tour/tourSteps.js';
 import { clearQueryCache } from '../utils/queryCache.js';
 import { ACCOUNT } from './helpers.js';
 
@@ -17,6 +19,9 @@ window.scrollTo = () => {};
 // Se deja postergado; RecommendedDataModal.test.jsx prueba el aviso sin esta postergación.
 beforeEach(() => {
   window.localStorage.setItem(postponeKey(ACCOUNT.usuario.idUsuario), String(Date.now() + 365 * 24 * 60 * 60 * 1000));
+  // Lo mismo con el Product Tour: en el primer ingreso se muestra solo una vez; en las pruebas se da por visto para no tapar las pantallas.
+  // TourProvider.test.jsx prueba el recorrido sin esta marca.
+  for (const tourId of Object.values(TOUR_TYPES)) markTourCompleted(ACCOUNT.usuario.idUsuario, tourId);
 });
 
 afterEach(() => {
