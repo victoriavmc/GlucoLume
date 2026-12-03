@@ -40,10 +40,10 @@ function open() {
 }
 
 describe('Pestañas de variable (componente compartido)', () => {
-  it('Inicio: las flechas cambian de variable, solo la pestaña activa entra en el orden de Tab y el panel queda nombrado por ella', async () => {
+  it('Mis mediciones: las flechas cambian de variable, solo la pestaña activa entra en el orden de Tab y el panel queda nombrado por ella', async () => {
     open();
     const user = userEvent.setup();
-    renderAt('/app/inicio');
+    renderAt('/app/mediciones');
     const section = within(await screen.findByRole('region', { name: 'Evolución reciente' }));
     const tabs = section.getAllByRole('tab');
     expect(tabs.map((tab) => tab.textContent)).toEqual(['Glucosa experimental', 'Frecuencia cardíaca', 'Saturación de oxígeno (SpO₂)']);

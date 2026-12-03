@@ -912,7 +912,10 @@ def test_toda_exportacion_futura_pasa_por_audited_export():
         users = importers(name)
         return bool(users) and all(valid(user, (*trail, name)) for user in users)
 
-    offenders = [name for name, text in texts.items() if any(marker in text for marker in markers) and not valid(name)]
+    # app.main solo declara «Content-Disposition» en expose_headers de CORS (para que el navegador pueda leer el nombre de archivo):
+    # no arma ningún archivo, así que no es una exportación.
+    noExportan = {"app.main"}
+    offenders = [name for name, text in texts.items() if name not in noExportan and any(marker in text for marker in markers) and not valid(name)]
     assert offenders == []
 
 
