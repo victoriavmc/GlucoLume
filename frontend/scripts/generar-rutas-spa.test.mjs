@@ -21,7 +21,8 @@ describe('mapa de rutas de Nginx generado desde el router', () => {
     try {
       const salida = join(dir, 'rutas-spa.conf');
       execFileSync(process.execPath, [SCRIPT, salida], { stdio: 'pipe' });
-      expect(readFileSync(salida, 'utf8')).toBe(readFileSync(SNAPSHOT, 'utf8'));
+      // Se normalizan los fines de línea: con core.autocrlf el snapshot llega con CRLF en Windows, y el contenido es el mismo.
+      expect(readFileSync(salida, 'utf8')).toBe(readFileSync(SNAPSHOT, 'utf8').replace(/\r\n/g, '\n'));
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
