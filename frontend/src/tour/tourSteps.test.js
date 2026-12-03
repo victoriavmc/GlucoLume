@@ -86,6 +86,30 @@ describe('recorrido de cada sección', () => {
   });
 });
 
+describe('recorrido de notificaciones', () => {
+  it('reconoce la sección en la bandeja y en Preferencias', () => {
+    expect(seccionParaRuta('/app/notificaciones')?.id).toBe('notificaciones');
+    expect(seccionParaRuta('/app/notificaciones/preferencias')?.id).toBe('notificaciones');
+  });
+
+  it('marca el camino: de la bandeja a Preferencias, cada bloque, el horario y volver', () => {
+    const pasos = recorridoDeSeccion('notificaciones').pasos;
+    expect(pasos.map((paso) => paso.target)).toEqual([
+      'pagina-titulo',
+      'notif:preferencias',
+      'notif:bloque:SEGURIDAD',
+      'notif:bloque:GRUPO',
+      'notif:bloque:RECORDATORIO',
+      'notif:horario',
+      'notif:bloque:MEDICION',
+      'notif:volver',
+    ]);
+    expect(pasos[0].ruta).toBe('/app/notificaciones');
+    expect(pasos[2].ruta).toBe('/app/notificaciones/preferencias');
+    expect(new Set(pasos.map((paso) => paso.id)).size).toBe(pasos.length);
+  });
+});
+
 describe('recorrido del grupo según el rol', () => {
   const ADMIN = { idGrupo: 9, miRol: 'ADMINISTRADOR' };
   const MIEMBRO = { idGrupo: 9, miRol: 'MIEMBRO' };

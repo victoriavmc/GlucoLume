@@ -10,6 +10,7 @@ import { useAuth } from '../../../auth/AuthContext.jsx';
 import { friendlyError } from '../../../auth/errorMessages.js';
 import { Alert } from '../../../components/FormControls.jsx';
 import { NotificationChannels } from './NotificationChannels.jsx';
+import { BotonRecorridoNotificaciones } from './BotonRecorridoNotificaciones.jsx';
 import { CUENTA_INDIVIDUAL, RUTA_BANDEJA, categoriasVisibles } from './notificationsCopy.js';
 import { ReminderSchedule } from './ReminderSchedule.jsx';
 import './Notifications.css';
@@ -61,13 +62,14 @@ export default function NotificationPreferencesPage() {
   }
 
   const header = (
-    <header className="notif-head">
+    <header className="notif-head" data-tour="pagina-titulo">
       <div className="page-head">
         <h1>Preferencias de notificaciones</h1>
         <p>Elegí qué avisos recibir, en la aplicación, por correo o en ambos. Cada canal se configura por separado.</p>
       </div>
       <div className="notif-head-actions">
-        <Link to={RUTA_BANDEJA} className="btn btn-ghost">
+        <BotonRecorridoNotificaciones />
+        <Link to={RUTA_BANDEJA} className="btn btn-ghost" data-tour="notif:volver">
           <ArrowLeft size={18} aria-hidden="true" /> Volver a la bandeja
         </Link>
       </div>
@@ -98,10 +100,14 @@ export default function NotificationPreferencesPage() {
       {actionError && <Alert>{actionError}</Alert>}
       <div className="notif-prefs">
         {categoriasVisibles(tipoCuenta).map((categoria) => (
-          <div key={categoria} className="notif-prefs-block">
+          <div key={categoria} className="notif-prefs-block" data-tour={`notif:bloque:${categoria}`}>
             <NotificationChannels categoria={categoria} savingEvent={savingEvent} onChange={changePreference}
               preferencias={settings.preferencias.filter((preferencia) => preferencia.categoria === categoria)} />
-            {categoria === 'RECORDATORIO' && individual && <ReminderSchedule schedule={settings.recordatorio} onSave={saveSchedule} />}
+            {categoria === 'RECORDATORIO' && individual && (
+              <div data-tour="notif:horario">
+                <ReminderSchedule schedule={settings.recordatorio} onSave={saveSchedule} />
+              </div>
+            )}
           </div>
         ))}
       </div>

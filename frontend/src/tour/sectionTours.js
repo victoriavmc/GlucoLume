@@ -222,11 +222,60 @@ export function seccionParaRuta(pathname = '', grupo = null) {
   return { id: encontrada.id, titulo: encontrada.titulo };
 }
 
+// Cómo configurar los avisos: recorre la bandeja y Preferencias, marcando cada control del camino. Cada paso abre su pantalla
+// (ruta) y señala su elemento (data-tour). Solo navega y lee: no cambia ninguna preferencia.
+function pasosNotificaciones() {
+  const bandeja = '/app/notificaciones';
+  const preferencias = '/app/notificaciones/preferencias';
+  return [
+    {
+      id: 'bandeja', ruta: bandeja, target: 'pagina-titulo', titulo: 'Tus avisos',
+      texto: 'Acá llegan los avisos de tu cuenta, tu grupo y tus recordatorios. Ahora vamos a elegir qué querés recibir.',
+    },
+    {
+      id: 'abrir-preferencias', ruta: bandeja, target: 'notif:preferencias', titulo: 'Preferencias',
+      texto: 'Tocá Preferencias. Ahí se configuran los avisos.',
+      como: ['Cada aviso se configura por separado para la aplicación y para el correo.'],
+    },
+    {
+      id: 'seguridad', ruta: preferencias, target: 'notif:bloque:SEGURIDAD', titulo: 'Seguridad',
+      texto: 'Alertas sobre tu cuenta. Cada aviso tiene En la aplicación y Por correo.',
+      como: ['«Intentos de ingreso» solo tiene la opción en la aplicación.'],
+    },
+    {
+      id: 'grupo', ruta: preferencias, target: 'notif:bloque:GRUPO', titulo: 'Grupo familiar',
+      texto: 'Invitaciones, incorporaciones o salidas del grupo, y mediciones del grupo.',
+      como: ['Las mediciones del grupo respetan lo que cada integrante decidió compartir y nunca incluyen el resultado.'],
+    },
+    {
+      id: 'recordatorios', ruta: preferencias, target: 'notif:bloque:RECORDATORIO', titulo: 'Recordatorios de medición',
+      texto: 'Elegí por dónde recibir el recordatorio para medirte: en la aplicación, por correo o en ambos.',
+    },
+    {
+      id: 'horario', ruta: preferencias, target: 'notif:horario', titulo: 'Horario para medirme',
+      texto: 'Elegí cuándo te recordamos.',
+      como: ['No recordarme, Cada cierto tiempo o A horas específicas.', 'Después tocá Guardar horario.'],
+    },
+    {
+      id: 'mediciones', ruta: preferencias, target: 'notif:bloque:MEDICION', titulo: 'Mediciones',
+      texto: 'Avisos sobre el envío del resultado y sobre tu última medición.',
+      como: ['El correo del envío del resultado no incluye el resultado.', 'Por correo, la última medición incluye datos de salud: activalo solo si lo querés.'],
+    },
+    {
+      id: 'volver', ruta: preferencias, target: 'notif:volver', titulo: 'Listo',
+      texto: 'Los cambios se guardan al tocar cada interruptor. Para volver a la bandeja, tocá «Volver a la bandeja».',
+    },
+  ];
+}
+
 /** Recorrido de una sección: { id, titulo, pasos } o null. El primer paso señala el encabezado; el segundo explica cómo se usa. */
 export function recorridoDeSeccion(id, grupo = null) {
   if ((id === 'grupo-administrador' || id === 'grupo-miembro') && grupo?.idGrupo) {
     const miRol = id === 'grupo-administrador' ? 'ADMINISTRADOR' : 'MIEMBRO';
     return { id, titulo: 'Recorrido del grupo', pasos: pasosGrupo(miRol, grupo.idGrupo).pasos };
+  }
+  if (id === 'notificaciones') {
+    return { id, titulo: 'Cómo configurar tus notificaciones', pasos: pasosNotificaciones() };
   }
   const seccion = SECCIONES.find((item) => item.id === id);
   if (!seccion) return null;

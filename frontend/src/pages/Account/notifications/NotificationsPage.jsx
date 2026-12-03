@@ -12,6 +12,7 @@ import { Modal } from '../../../components/Modal.jsx';
 import { EmptyState } from '../../../components/EmptyState.jsx';
 import { ActionMenu } from './ActionMenu.jsx';
 import { NotificationCard } from './NotificationCard.jsx';
+import { BotonRecorridoNotificaciones } from './BotonRecorridoNotificaciones.jsx';
 import { CATEGORIAS, RUTA_PREFERENCIAS, agruparPorDia, destinoSeguro, filtrosVisibles } from './notificationsCopy.js';
 import { useNotificationList } from './useNotificationList.js';
 import './Notifications.css';
@@ -54,12 +55,13 @@ export default function NotificationsPage() {
 
   return (
     <div className="page notifications-page">
-      <header className="notif-head">
+      <header className="notif-head" data-tour="pagina-titulo">
         <div className="page-head">
           <h1>Notificaciones</h1>
           <p aria-live="polite">{summary}</p>
         </div>
         <div className="notif-head-actions">
+          <BotonRecorridoNotificaciones />
           <button type="button" className="btn btn-ghost" onClick={list.markAllRead} disabled={!noLeidas}>
             <CheckCheck size={18} aria-hidden="true" /> Marcar todas como leídas
           </button>
@@ -69,7 +71,7 @@ export default function NotificationsPage() {
               { key: 'leidas', label: 'Eliminar las leídas', icon: CircleCheck, disabled: !hasItems || (!hasRead && !hayMas), onSelect: () => list.deleteMany('leidas') },
               { key: 'todas', label: 'Vaciar la bandeja…', icon: Trash2, danger: true, groupStart: true, disabled: !hasItems, onSelect: () => setConfirmClear(true) },
             ]} />
-          <Link to={RUTA_PREFERENCIAS} className="btn btn-ghost">
+          <Link to={RUTA_PREFERENCIAS} className="btn btn-ghost" data-tour="notif:preferencias">
             <Settings size={18} aria-hidden="true" /> Preferencias
           </Link>
         </div>
