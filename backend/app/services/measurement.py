@@ -101,6 +101,7 @@ from app.services.measurementProfile import (
     calculateAge,
     ensureConsumerProfile,
     getConsumerProfile,
+    getConsumerProfileForReading,
     measurementSnapshot,
     missingRecommendedFields,
 )
@@ -1057,7 +1058,8 @@ def _evolution(db: Session, idPerfilMedicion: uuid.UUID | None, dias: int, desde
 def ownEvolution(db: Session, actor: User, dias: int = 30, desde: date | None = None, hasta: date | None = None,
                  origen: str = "EXPERIMENTAL", modo: str | None = None) -> EvolutionRead:
     """Evolución histórica de MI perfil. Período: 1 (24 h), 7, 14, 30, 90, 180, 365 o 1095 días, o desde/hasta."""
-    profile = getConsumerProfile(db, actor) if actor.tipoCuenta == TIPO_CONSUMIDOR_FINAL else None
+    # Sin esperar bloqueos: la primera carga del dashboard puede estar creando este perfil en otra petición (ver getConsumerProfileForReading).
+    profile = getConsumerProfileForReading(db, actor) if actor.tipoCuenta == TIPO_CONSUMIDOR_FINAL else None
     return _evolution(db, profile.idPerfilMedicion if profile is not None else None, dias, desde, hasta, origen, modo)
 
 

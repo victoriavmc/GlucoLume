@@ -95,6 +95,18 @@ def getConsumerProfile(db: Session, user: User) -> MeasurementProfile | None:
     )
 
 
+def getConsumerProfileForReading(db: Session, user: User) -> MeasurementProfile | None:
+    """Igual que getConsumerProfile, pero sin esperar bloqueos. Para lecturas que pueden coincidir con la creación del perfil en otra
+    petición (la primera carga del dashboard lo crea): SQL Server haría esperar a la lectura hasta que se confirme esa transacción y,
+    si pasa DB_LOCK_TIMEOUT_MS, fallaría con 1222. Un perfil recién creado (aún sin confirmar) no tiene mediciones, así que el
+    resultado de una lectura de solo lectura es el mismo."""
+    return db.scalar(
+        select(MeasurementProfile).where(
+            MeasurementProfile.idUsuario == user.idUsuario, MeasurementProfile.tipoPerfil == TIPO_CONSUMIDOR_FINAL
+        ).with_hint(MeasurementProfile, "WITH (NOLOCK)", "mssql")
+    )
+
+
 def missingRecommendedFields(user: User) -> list[str]:
     """Datos que conviene completar (informativo): no impiden crear el perfil ni medir."""
     return [field for field in CONSUMER_RECOMMENDED_FIELDS if getattr(user, field) is None]
