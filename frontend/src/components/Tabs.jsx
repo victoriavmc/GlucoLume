@@ -79,8 +79,8 @@ export function TabPanel({ idBase, value, focusable = false, className, children
 export function NavTabs({ label, items, variant = 'soft', className = '' }) {
   return (
     <nav aria-label={label} className={`${variantClass(variant)} ${className}`.trim()}>
-      {items.map(({ to, label: text, icon: Icon, end = true }) => (
-        <NavLink key={to} to={to} end={end} className={({ isActive }) => `ui-tab${isActive ? ' is-active' : ''}`}>
+      {items.map(({ to, label: text, icon: Icon, end = true, tour }) => (
+        <NavLink key={to} to={to} end={end} data-tour={tour} className={({ isActive }) => `ui-tab${isActive ? ' is-active' : ''}`}>
           {Icon && <Icon size={18} aria-hidden="true" />}
           {text}
         </NavLink>

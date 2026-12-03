@@ -203,7 +203,7 @@ function pasosGrupo(miRol, idGrupo) {
       ]),
       paso('configuracion', 'Salirte del grupo', 'Desde Configuración podés abandonar el grupo.', [
         'Abandonar el grupo no borra tu cuenta, tu perfil ni tus mediciones.',
-        'Si administrás el grupo, primero designá a otro integrante como administrador.',
+        'Dejás de ver y de compartir con el grupo en cuanto salís.',
       ]),
     ],
   };

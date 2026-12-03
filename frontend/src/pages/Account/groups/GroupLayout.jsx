@@ -13,13 +13,14 @@ import { friendlyError } from '../../../auth/errorMessages.js';
 import { Badge } from '../../../components/Badge.jsx';
 import { Alert } from '../../../components/FormControls.jsx';
 import { NavTabs } from '../../../components/Tabs.jsx';
+import { useTour } from '../../../tour/TourProvider.jsx';
 import { ROLE_LABELS } from './groupFormat.js';
 
 const SECTIONS = [
-  { to: '', label: 'Panel', end: true, icon: LayoutDashboard },
-  { to: 'integrantes', label: 'Integrantes', icon: Users },
-  { to: 'privacidad', label: 'Mi privacidad', icon: ShieldCheck },
-  { to: 'configuracion', label: 'Configuración', icon: Settings },
+  { to: '', label: 'Panel', end: true, icon: LayoutDashboard, tour: 'grupo:panel' },
+  { to: 'integrantes', label: 'Integrantes', icon: Users, tour: 'grupo:integrantes' },
+  { to: 'privacidad', label: 'Mi privacidad', icon: ShieldCheck, tour: 'grupo:privacidad' },
+  { to: 'configuracion', label: 'Configuración', icon: Settings, tour: 'grupo:configuracion' },
 ];
 
 export default function GroupLayout() {
@@ -29,6 +30,17 @@ export default function GroupLayout() {
   const [group, setGroup] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const individual = account.usuario.tipoCuenta === 'CONSUMIDOR_FINAL';
+  const recorrido = useTour();
+  const reportarGrupo = recorrido?.reportarGrupo;
+
+  // El recorrido de la sección «Grupo familiar» depende del rol: informa el grupo mientras la página está abierta.
+  const grupoId = group?.idGrupo;
+  const grupoRol = group?.miRol;
+  useEffect(() => {
+    if (!reportarGrupo || !grupoId || !grupoRol) return undefined;
+    reportarGrupo({ idGrupo: grupoId, miRol: grupoRol });
+    return () => reportarGrupo(null);
+  }, [reportarGrupo, grupoId, grupoRol]);
 
   const reload = useCallback(async () => {
     try {
@@ -95,8 +107,16 @@ export default function GroupLayout() {
         <span className="group-hero-art" aria-hidden="true"><Home size={64} strokeWidth={1.4} /><Heart size={26} fill="currentColor" /></span>
       </header>
       {location.state?.notice && <Alert kind="success">{location.state.notice}</Alert>}
+      {recorrido?.seccion && (
+        <div className="group-tour-fila">
+          <button type="button" className="btn btn-outline tour-seccion-boton" disabled={recorrido.active}
+            onClick={() => recorrido.startSection(recorrido.seccion.id)}>
+            Recorrido de esta sección
+          </button>
+        </div>
+      )}
       <NavTabs label="Secciones del grupo" variant="underline"
-        items={SECTIONS.filter((section) => !section.adminOnly || isAdmin).map((section) => ({ to: section.to, label: section.label, icon: section.icon, end: section.end ?? false }))} />
+        items={SECTIONS.filter((section) => !section.adminOnly || isAdmin).map((section) => ({ to: section.to, label: section.label, icon: section.icon, end: section.end ?? false, tour: section.tour }))} />
       <Outlet context={{ group, isAdmin, reload, handleOperationError }} />
     </div>
   );
