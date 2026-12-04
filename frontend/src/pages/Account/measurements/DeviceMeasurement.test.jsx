@@ -217,13 +217,13 @@ describe('Nueva medición con el dispositivo: sesión y guardado', () => {
     const user = userEvent.setup();
     renderAt('/app/mediciones/nueva');
     const section = await card();
-    await user.selectOptions(await within(section).findByLabelText('Alimentación'), 'AYUNO');
+    expect(within(section).queryByLabelText('Alimentación')).not.toBeInTheDocument(); // en oximetría no se pregunta la alimentación
     await user.click(within(section).getByRole('button', { name: 'Iniciar medición' }));
 
     await waitFor(() => expect(api.calls.some((call) => call.key === 'POST /acquisition/telemetry/session')).toBe(true));
     // El cliente no envía ninguna lectura, valor, modo ni estado: solo qué perfil, qué dispositivo y el contexto.
     expect(api.calls.find((call) => call.key === 'POST /acquisition/telemetry/session').body).toEqual({
-      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', condicionComida: 'AYUNO', modoMedicion: 'OXIMETRIA',
+      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', modoMedicion: 'OXIMETRIA',
     });
 
     api.set(status({ sesion: session(3, false, 'Todavía no hay suficientes lecturas válidas seguidas: mantené el dedo quieto.') }));
@@ -268,7 +268,7 @@ describe('Nueva medición con el dispositivo: sesión y guardado', () => {
     await user.click(within(section).getByRole('button', { name: 'Iniciar medición' }));
     await waitFor(() => expect(api.calls.some((call) => call.key === 'POST /acquisition/telemetry/session')).toBe(true));
     expect(api.calls.find((call) => call.key === 'POST /acquisition/telemetry/session').body).toEqual({
-      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', condicionComida: 'NO_INFORMADA', modoMedicion: 'OXIMETRIA',
+      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', modoMedicion: 'OXIMETRIA',
     });
   });
 
@@ -283,13 +283,12 @@ describe('Nueva medición con el dispositivo: sesión y guardado', () => {
     await user.clear(age);
     await user.type(age, '25');
     await user.selectOptions(within(section).getByLabelText('Sexo (opcional)'), 'MASCULINO');
-    await user.selectOptions(within(section).getByLabelText('Alimentación'), 'POSTPRANDIAL');
     expect(within(section).queryByLabelText(/última comida/i)).not.toBeInTheDocument(); // la hora de la última comida ya no se pide
     await user.type(within(section).getByLabelText('Observaciones (opcional)'), 'Después del desayuno');
     await user.click(within(section).getByRole('button', { name: 'Iniciar medición' }));
     await waitFor(() => expect(api.calls.some((call) => call.key === 'POST /acquisition/telemetry/session')).toBe(true));
     expect(api.calls.find((call) => call.key === 'POST /acquisition/telemetry/session').body).toEqual({
-      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', condicionComida: 'POSTPRANDIAL', modoMedicion: 'OXIMETRIA',
+      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', modoMedicion: 'OXIMETRIA',
       observacion: 'Después del desayuno', edadAlMomento: 25, sexoModelo: 'MASCULINO',
     });
     expect(api.calls.some((call) => call.key === 'PATCH /auth/me/profile')).toBe(false);
@@ -583,7 +582,7 @@ describe('Nueva medición con el dispositivo: guardado automático al estabiliza
     await startSession(user, api);
     // El inicio envía lo mismo que siempre: el guardado automático no es un dato del backend.
     expect(api.calls.find((call) => call.key === START_CALL).body).toEqual({
-      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', condicionComida: 'NO_INFORMADA', modoMedicion: 'OXIMETRIA',
+      idPerfilMedicion: PROFILE_ID, idDispositivo: 'd-1', modoMedicion: 'OXIMETRIA',
     });
     api.set(status({ sesion: session(3, false) }));
     await pushStatus(status({ sesion: session(3, false) }));

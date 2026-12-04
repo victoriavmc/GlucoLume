@@ -1,8 +1,7 @@
 // Contenedores lumínicos de la medición en curso, dentro de la tarjeta de su variable (no debajo de la pantalla):
 //   · Glucosa experimental → `GlucoseLights`: semáforo según la regla de la matriz que corresponde a la alimentación informada. Con la
 //     alimentación sin informar hay dos luces (en ayunas arriba y después de comer abajo). Orientativo: no es una clasificación clínica.
-//   · Oximetría → `OximetryLight`: semáforo orientativo de la SpO₂ (normal, revisar, bajo) con cada valor válido; sin valor, la luz de
-//     progreso de la adquisición (`AcquisitionLight`: esperando, midiendo, estable). Los umbrales están en lightRules.js.
+//   · Oximetría: sin indicador lumínico de SpO₂ (la luz de progreso de la adquisición está en `AcquisitionLight`).
 // Ritmo: las reglas de la matriz se piden UNA vez por medición; cada lectura del dispositivo (≈1 por segundo, por el mismo SSE de la
 // pantalla) recolorea la luz en el acto. No hay retardos ni una consulta por lectura.
 
@@ -11,8 +10,8 @@ import { useEffect, useState } from 'react';
 
 import * as measurementsApi from '../../../api/measurementsApi.js';
 import { friendlyError } from '../../../auth/errorMessages.js';
-import { Semaforo, SPO2_LABELS } from './Semaforo.jsx';
-import { semaforoDeRegla, semaforoSpo2 } from './lightRules.js';
+import { Semaforo } from './Semaforo.jsx';
+import { semaforoDeRegla } from './lightRules.js';
 
 const RETRY_MS = 2000; // si la consulta de las reglas falla, se vuelve a intentar una vez sin que la persona haga nada
 
@@ -65,19 +64,6 @@ const ACQUISITION_LIGHTS = [
 ];
 
 /** Luz de progreso de la adquisición de SpO₂ según la etapa que informa el dispositivo (sin umbrales clínicos). */
-/** Luz de la oximetría: solo el semáforo orientativo de la SpO₂ con un valor válido. Sin valor no se muestra luz (ni «Esperando señal»). */
-export function OximetryLight({ valor }) {
-  const color = semaforoSpo2(valor);
-  if (!color) return null;
-  return (
-    <section className="live-indicator" aria-label="Indicador lumínico de SpO₂">
-      <h4><Lightbulb size={16} aria-hidden="true" /> Indicador lumínico</h4>
-      <Semaforo color={color} labels={SPO2_LABELS} />
-      <p className="field-hint">Orientativo: no es un diagnóstico.</p>
-    </section>
-  );
-}
-
 export function AcquisitionLight({ stage }) {
   const on = stage === 'ESTABLE' ? 'estable' : stage === 'ANALIZANDO' || stage === 'DETECTANDO' ? 'midiendo' : 'esperando';
   const label = ACQUISITION_LIGHTS.find((light) => light.id === on).label;

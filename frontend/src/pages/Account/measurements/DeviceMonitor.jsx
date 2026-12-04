@@ -182,7 +182,9 @@ function StartForm({ status, idPerfilMedicion, idInstitucion, profile, patient, 
     setError('');
     try {
       onStarted(await acquisitionApi.startDeviceSession({
-        idPerfilMedicion, idDispositivo: device.idDispositivo, condicionComida,
+        idPerfilMedicion, idDispositivo: device.idDispositivo,
+        // La alimentación solo aplica a la glucosa: en oximetría no se envía (el servidor la guarda como «sin informar»).
+        ...(glucoseMode ? { condicionComida } : {}),
         modoMedicion: focus,
         observacion: observation.trim() || undefined,
         ...measurementContextPayload(context, profile),
@@ -242,8 +244,10 @@ function StartForm({ status, idPerfilMedicion, idInstitucion, profile, patient, 
               ) : null)}
               <SelectField label="Modo de medición" value={focus} onChange={(event) => onFocus(event.target.value)}
                 options={Object.entries(FOCUS_MODES).map(([key, label]) => ({ value: key, label }))} />
-              <SelectField label="Alimentación" value={condicionComida} onChange={(event) => setCondicionComida(event.target.value)}
-                options={Object.entries(MEALS).map(([key, label]) => ({ value: key, label }))} />
+              {glucoseMode && (
+                <SelectField label="Alimentación" value={condicionComida} onChange={(event) => setCondicionComida(event.target.value)}
+                  options={Object.entries(MEALS).map(([key, label]) => ({ value: key, label }))} />
+              )}
             </div>
             {glucoseMode && (
               <details className="optional-details">

@@ -101,7 +101,7 @@ describe('Medición institucional: datos del paciente y formulario único', () =
     expect(screen.queryByText(/Medición en tiempo real/)).not.toBeInTheDocument(); // el monitor aparece recién al iniciar la sesión
     expect(screen.queryByLabelText('Vista previa del sensor')).not.toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Iniciar medición' })).toHaveLength(1);
-    expect(screen.getAllByLabelText('Alimentación')).toHaveLength(1);
+    expect(screen.queryByLabelText('Alimentación')).not.toBeInTheDocument(); // en oximetría no se pregunta la alimentación
     expect(screen.getAllByLabelText(/^Edad en años/)).toHaveLength(1);
     expect(screen.getAllByLabelText(/^Sexo \(opcional\)/)).toHaveLength(1);
     // Los datos del perfil se sugieren sin pedirlos de nuevo.
@@ -125,7 +125,7 @@ describe('Medición institucional: datos del paciente y formulario único', () =
     await user.click(within(start).getByRole('button', { name: 'Iniciar medición' }));
     await waitFor(() => expect(calls.some((call) => call.key === START)).toBe(true));
     expect(calls.find((call) => call.key === START).body).toEqual({
-      idPerfilMedicion: 'p-1', idDispositivo: 'd-1', condicionComida: 'NO_INFORMADA', modoMedicion: 'OXIMETRIA',
+      idPerfilMedicion: 'p-1', idDispositivo: 'd-1', modoMedicion: 'OXIMETRIA',
     });
   });
 
