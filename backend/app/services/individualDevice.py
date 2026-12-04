@@ -117,7 +117,9 @@ def connectTestDevice(db: Session, actor) -> Device:
     try:
         # Sin vínculo (primera conexión) o con un dispositivo que ya no está OPERATIVO: se registra uno nuevo. El anterior queda intacto.
         now = nowForDb()
-        device = Device(codigoDispositivo=str(uuid.uuid4()), nombre="Dispositivo de prueba", modelo=MODELO_PRUEBA,
+        # El nombre lo informa el propio Arduino (NOMBRE=, firmware 1.4.0+); sin él queda el genérico.
+        device = Device(codigoDispositivo=str(uuid.uuid4()), nombre=hub.identity().get("nombre") or "Dispositivo de prueba",
+                        modelo=MODELO_PRUEBA,
                         modeloSensor="MAX30100", estado=ESTADO_OPERATIVO)
         db.add(device)
         db.flush()

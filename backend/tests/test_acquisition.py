@@ -123,6 +123,8 @@ def test_protocolo_interpreta_cada_mensaje_y_rechaza_el_ruido():
     assert protocol.parse("S,5,250,123456,234567") == protocol.Sample(5, 250, 123456, 234567)
     assert protocol.parse("ST,ADQUIRIENDO") == protocol.Status("ADQUIRIENDO")
     assert protocol.parse("GLUCOLUME,ID=ARD-1,SENSOR=MAX30100,FW=1.0.0,SR=20") == protocol.Identification("ARD-1", "MAX30100", "1.0.0", 20)
+    assert protocol.parse("GLUCOLUME,ID=ARD-1,NOMBRE=GlucoLume,SENSOR=MAX30102,FW=1.4.0,SR=100") == protocol.Identification(
+        "ARD-1", "MAX30102", "1.4.0", 100, "GlucoLume")  # firmware 1.4.0: informa su nombre
     assert protocol.parse("PONG") == protocol.Pong() and protocol.parse("ERR,I2C") == protocol.DeviceError("I2C")
     assert protocol.parse("   ") is None
     for bad in ("S,1,2,3", "S,a,b,c,d", "S,1,2,-3,4", "S,1,2,9999999,4", "ST,OTRO", "GLUCOLUME,ID=x,SENSOR=MAX99999,FW=1", "xyz"):

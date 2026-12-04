@@ -144,6 +144,7 @@ class Identity:
     code: str
     sensor: str
     firmware: str
+    name: str | None = None  # nombre que el Arduino informa (NOMBRE=), si el firmware lo envía
 
 
 @dataclass(frozen=True)
@@ -200,7 +201,7 @@ def parseLine(line: str) -> Reading | Notice | PpgChunk | Identity | None:
             raise TelemetryError(f"identificación inválida: {error}") from error
         if not isinstance(message, protocol.Identification) or not _IDENTITY_CODE.fullmatch(message.id):
             raise TelemetryError("identificación inválida")
-        return Identity(message.id, message.sensor, message.firmware)
+        return Identity(message.id, message.sensor, message.firmware, message.name)
     if not text.startswith("BPM:"):
         raise TelemetryError("línea desconocida")
     fields: dict[str, str] = {}
@@ -518,7 +519,8 @@ class TelemetryHub:
                 return {"nivel": "NINGUNA", "codigo": None, "firmware": None, "sensor": None}
             hardware = bridge.hardware
             if hardware is not None and self.clock() - bridge.hardwareAt <= IDENTITY_FRESH_SECONDS:
-                return {"nivel": "FISICA", "codigo": hardware.code, "firmware": hardware.firmware, "sensor": hardware.sensor}
+                return {"nivel": "FISICA", "codigo": hardware.code, "firmware": hardware.firmware, "sensor": hardware.sensor,
+                        "nombre": hardware.name}
             return {"nivel": "DECLARADA", "codigo": bridge.deviceCode, "firmware": None, "sensor": None}
 
     def registrationAllowed(self) -> bool:

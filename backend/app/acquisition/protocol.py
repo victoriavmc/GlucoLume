@@ -27,6 +27,7 @@ class Identification:
     sensor: str
     firmware: str
     sampleRate: int | None
+    name: str | None = None  # NOMBRE del Arduino (firmware 1.4.0+); None en firmware anterior
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,8 @@ def parse(line: str) -> Message | None:
             if not fields.get("ID") or sensor not in SENSORS or not fields.get("FW"):
                 raise ProtocolError("identificación incompleta")
             rate = fields.get("SR")
-            return Identification(fields["ID"][:100], sensor, fields["FW"][:20], int(rate) if rate else None)
+            name = fields.get("NOMBRE", "").strip()[:40] or None
+            return Identification(fields["ID"][:100], sensor, fields["FW"][:20], int(rate) if rate else None, name)
     except ValueError as error:
         raise ProtocolError(str(error)) from error
     raise ProtocolError("mensaje desconocido")
