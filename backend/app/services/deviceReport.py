@@ -16,10 +16,10 @@ from reportlab.lib import colors
 from reportlab.platypus import Paragraph, Spacer
 
 from app.services import exportTemplate as tpl
-from app.services.csvExport import csvDate
+from app.services.csvExport import csvBytes, csvDate, csvText
 from app.utils.timeZone import withArgentinaZone
 
-_EXTENSIONES = {"xlsx": ".xlsx", "pdf": ".pdf"}
+_EXTENSIONES = {"csv": ".csv", "xlsx": ".xlsx", "pdf": ".pdf"}
 SIN_DATO = "No registrado"
 _DOCUMENTO = "Inventario de dispositivos"
 HOJA_INDIVIDUAL = "Dispositivos individuales"
@@ -87,6 +87,54 @@ def inventoryFile(formato: str, nombreBase: str, titulo: str, filtros: list[tupl
     else:
         raise ValueError(f"Formato de exportación desconocido: {formato}")
     return content, nombreBase + _EXTENSIONES[formato]
+
+
+# --- Un dispositivo: datos arriba y tabla de usuarios debajo ------------------------------------------------------------
+
+USUARIOS_TITULO = "Usuarios del dispositivo"
+
+
+def deviceFile(formato: str, nombreBase: str, titulo: str, datos: list[tuple[str, str]], columnas: tuple[str, ...],
+               filas: list[list[str]], generado: datetime) -> tuple[bytes, str]:
+    """(contenido, nombre del archivo) de un dispositivo: primero sus datos (Identificador, Código, Nombre, Modelo, Sensor, Firmware,
+    Estado operativo, Registrado) y después la tabla «Usuarios del dispositivo». CSV, Excel o PDF."""
+    if formato == "csv":
+        preambulo = [[csvText(etiqueta), csvText(valor)] for etiqueta, valor in datos]
+        content = csvBytes(columnas, filas, preamble=[*preambulo, [], [USUARIOS_TITULO]])
+    elif formato == "xlsx":
+        content = _deviceXlsx(titulo, datos, columnas, filas)
+    elif formato == "pdf":
+        content = _devicePdf(titulo, datos, columnas, filas, generado)
+    else:
+        raise ValueError(f"Formato de exportación desconocido: {formato}")
+    return content, nombreBase + _EXTENSIONES[formato]
+
+
+def _deviceXlsx(titulo: str, datos: list[tuple[str, str]], columnas: tuple[str, ...], filas: list[list[str]]) -> bytes:
+    book = tpl.libroExcel(titulo)
+    hoja = book.active
+    hoja.title = "Dispositivo"
+    tpl.anchoColumnasExcel(hoja, columnas, filas)
+    fila = 1
+    for etiqueta, valor in datos:
+        tpl.textoExcel(hoja.cell(row=fila, column=1), etiqueta)
+        hoja.cell(row=fila, column=1).font = Font(bold=True, color=tpl.TINTA_HEX)
+        tpl.textoExcel(hoja.cell(row=fila, column=2), valor)
+        fila += 1
+    tpl.tablaInstitucionalExcel(hoja, USUARIOS_TITULO, columnas, filas, fila + 2)
+    tpl.imprimirExcel(hoja)
+    return tpl.guardarExcel(book)
+
+
+def _devicePdf(titulo: str, datos: list[tuple[str, str]], columnas: tuple[str, ...], filas: list[list[str]], generado: datetime) -> bytes:
+    estilos = tpl.estilos()
+    contenido = [
+        tpl.seccion("Datos del dispositivo", estilos),
+        tpl.datosClave(datos, estilos),
+        tpl.seccion(USUARIOS_TITULO, estilos),
+        tpl.tablaInstitucional(columnas, filas, estilos),
+    ]
+    return tpl.pdfDocument(titulo, "Dispositivo", "Dispositivo", generado, contenido)
 
 
 # --- Datos compartidos ------------------------------------------------------------------------------------------------------

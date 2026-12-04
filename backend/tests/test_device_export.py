@@ -99,7 +99,7 @@ def test_la_institucion_no_exporta_dispositivos_que_no_son_suyos(db, mails, team
 def test_exportar_un_dispositivo_sale_con_sus_datos_y_nombre_del_codigo(db, mails, admin, inventory):
     content, filename = deviceExport.exportDevice(db, globalScope(db, admin), inventory["first"].idDispositivo, "csv")
     rows = rowsOf(content)
-    assert len(rows) == 2 and rows[1][0] == "GL-0001" and rows[1][3] == "Operativo"
+    assert ["Código", "GL-0001"] in rows and ["Estado operativo", "Operativo"] in rows
     assert filename.startswith("dispositivo-GL-0001-") and filename.endswith(".csv")
 
 
@@ -165,20 +165,22 @@ def test_el_inventario_muestra_cantidad_de_usuarios_sin_nombres_en_csv_excel_y_p
     assert all(len(row) == len(csvRows[0]) for row in csvRows)
 
 
-def test_exportar_un_dispositivo_sale_una_fila_por_usuario_con_su_seguimiento(db, mails, admin, inventory):
-    """Dispositivo específico: una fila por usuario (nombre, apellido, correo, uso y conteos). Sin usuarios, una fila «Sin usuarios»."""
+def test_exportar_un_dispositivo_trae_datos_arriba_y_usuarios_debajo(db, mails, admin, inventory):
+    """Dispositivo específico: primero sus datos, después la tabla «Usuarios del dispositivo» (sin usuarios: una fila «Sin usuarios»)."""
     import openpyxl
 
     scope = globalScope(db, admin)
     device = inventory["first"]
-    rows = rowsOf(deviceExport.exportDevice(db, scope, device.idDispositivo, "csv")[0])
-    assert rows[0] == list(deviceExport.DEVICE_USER_COLUMNS)
-    assert not any("incorporación" in cell or "incorporado" in cell.lower() for cell in rows[0])
-    assert all(len(row) == len(rows[0]) for row in rows)
-    assert len(rows) == 2 and rows[1][0] == "GL-0001" and rows[1][4] == "Sin usuarios"  # sin usuarios: una sola fila
+    text = deviceExport.exportDevice(db, scope, device.idDispositivo, "csv")[0].decode("utf-8")
+    rows = list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+    labels = [row[0] for row in rows if row]
+    assert labels[:8] == ["Identificador", "Código", "Nombre", "Modelo", "Sensor", "Firmware", "Estado operativo", "Registrado"]
+    assert ["Usuarios del dispositivo"] in rows
+    header = rows[rows.index(["Usuarios del dispositivo"]) + 2]
+    assert header == list(deviceExport.DEVICE_USER_COLUMNS)
+    assert "Fecha de incorporación" not in text
+    assert rows[rows.index(header) + 1][0] == "Sin usuarios"
     xlsxBytes, _ = deviceExport.exportDevice(db, scope, device.idDispositivo, "xlsx")
     book = openpyxl.load_workbook(io.BytesIO(xlsxBytes))
-    for sheet in book.worksheets:
-        header = [cell.value for cell in sheet[1]] if sheet.max_row else []
-        assert "Fecha de incorporación a la institución" not in header
+    assert book.active["A1"].value == "Identificador"
     assert deviceExport.exportDevice(db, scope, device.idDispositivo, "pdf")[0].startswith(b"%PDF")

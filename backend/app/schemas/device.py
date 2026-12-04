@@ -350,6 +350,8 @@ class DeviceUserFollowUp(BaseModel):
     invalidas: int
     enCurso: int
     ultimaMedicion: datetime | None = None
+    primeraMedicion: datetime | None = None  # para la exportación: cuándo empezó a usarlo, si no hay fecha de registro por usuario
+    registrado: datetime | None = None  # cuenta individual: fecha en que vinculó el dispositivo (institucional: no existe)
 
 
 class DeviceResolveResult(BaseModel):

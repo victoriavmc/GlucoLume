@@ -437,12 +437,15 @@ EN_CURSO = ("PENDIENTE", "ADQUIRIENDO", "PROCESANDO")
 
 def _statusCounts(db: Session, device: Device, *conditions) -> dict:
     """Conteos por estado de las mediciones del dispositivo que cumplen `conditions` (sobre el perfil). Sin valores clínicos."""
-    query = (select(Measurement.estadoMedicion, func.count(), func.max(Measurement.fechaHoraInicio))
+    query = (select(Measurement.estadoMedicion, func.count(), func.max(Measurement.fechaHoraInicio), func.min(Measurement.fechaHoraInicio))
              .join(MeasurementProfile, MeasurementProfile.idPerfilMedicion == Measurement.idPerfilMedicion)
              .where(Measurement.idDispositivo == device.idDispositivo, *conditions)
              .group_by(Measurement.estadoMedicion))
-    counts = {"total": 0, "completadas": 0, "canceladas": 0, "invalidas": 0, "enCurso": 0, "ultimaMedicion": None}
-    for estado, n, last in db.execute(query).all():
+    counts = {"total": 0, "completadas": 0, "canceladas": 0, "invalidas": 0, "enCurso": 0, "ultimaMedicion": None,
+              "primeraMedicion": None}
+    for estado, n, last, first in db.execute(query).all():
+        if first and (counts["primeraMedicion"] is None or first < counts["primeraMedicion"]):
+            counts["primeraMedicion"] = first
         counts["total"] += n
         if estado == "COMPLETADA":
             counts["completadas"] += n
@@ -528,14 +531,14 @@ def followUpOf(db: Session, scope: Scope, device: Device) -> list[DeviceUserFoll
                                        apellido=person.apellido, correoElectronico=person.correoElectronico, **counts))
     if scope.idInstitucion is None and schemaCompat.hasTable(db, "VinculoCuentaDispositivo"):
         linked = db.execute(
-            select(User.idUsuario, User.nombre, User.apellido, User.correoElectronico)
+            select(User.idUsuario, User.nombre, User.apellido, User.correoElectronico, AccountDeviceLink.fechaVinculo)
             .join(AccountDeviceLink, AccountDeviceLink.idUsuario == User.idUsuario)
             .where(AccountDeviceLink.idDispositivo == device.idDispositivo)
             .order_by(AccountDeviceLink.fechaVinculo)).all()
         for account in linked:
             counts = _statusCounts(db, device, MeasurementProfile.idUsuario == account.idUsuario)
             rows.append(DeviceUserFollowUp(tipo="INDIVIDUAL", nombre=account.nombre, apellido=account.apellido,
-                                           correoElectronico=account.correoElectronico, **counts))
+                                           correoElectronico=account.correoElectronico, registrado=account.fechaVinculo, **counts))
     return rows
 
 
