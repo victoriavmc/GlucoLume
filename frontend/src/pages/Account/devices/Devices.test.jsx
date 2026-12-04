@@ -86,11 +86,9 @@ describe('Inventario global (plataforma)', () => {
     expect(screen.queryByText(/no que esté conectado/)).not.toBeInTheDocument(); // el aviso «Operativo no es conectado» se quitó del inventario global
     expect(screen.queryByText(/Conectados|Desconectados/)).not.toBeInTheDocument();
     const table = within(await screen.findByRole('table', { name: 'Dispositivos' }));
-    expect(table.getByText('GL-0002').closest('tr')).toHaveTextContent('Centro Médico San José');
-    expect(table.getByText('GL-0002').closest('tr')).toHaveTextContent('Ana Paz');
+    expect(screen.queryByRole('columnheader', { name: 'Uso' })).not.toBeInTheDocument(); // el uso no se clasifica: sin columna
     expect(table.getByText('GL-0002').closest('tr')).toHaveTextContent('En mantenimiento');
     expect(table.getByText('GL-0003').closest('tr')).toHaveTextContent('Descomisionado');
-    expect(table.getByText('GL-0001').closest('tr')).toHaveTextContent('Sin asignar');
     expect(table.getByRole('link', { name: 'Ver detalle de GL-0001' })).toHaveAttribute('href', `/app/dispositivos/${DID}`);
   });
 
@@ -201,10 +199,9 @@ describe('Detalle y acciones (global)', () => {
     expect(data.getByText('GL-0001')).toBeInTheDocument();
     expect(data.getByText('MAX30102')).toBeInTheDocument();
     expect(data.getByText('Centro Médico San José')).toBeInTheDocument();
-    expect(data.getByText('Ana Paz')).toBeInTheDocument();
+    expect(await screen.findByRole('list', { name: 'Usuarios del dispositivo' })).toHaveTextContent('Ana Paz');
     expect(data.queryByText(/no verifica la conexión/)).not.toBeInTheDocument(); // la fila «Estado de conexión» se quitó del detalle
     expect(data.getByText('Disponible para medir', { exact: false })).toBeInTheDocument();
-    expect(await screen.findByText('Todavía no hay mediciones con este dispositivo.')).toBeInTheDocument();
   });
 
   it('modifica los datos con los valores precargados y confirma el guardado', async () => {
@@ -254,24 +251,15 @@ describe('Detalle y acciones (global)', () => {
     expect(screen.getByText('No disponible para nuevas mediciones', { exact: false })).toBeInTheDocument();
   });
 
-  it('el administrador asigna una institución con un responsable de esa institución', async () => {
-    const assigned = detail({ idInstitucionAsignada: ID, nombreInstitucion: 'Centro Médico San José', responsable: PERSON });
-    const { calls } = open({
-      [`GET /devices/${DID}`]: [jsonResponse(200, detail()), jsonResponse(200, assigned)],
-      [`GET /devices/${DID}/measurements`]: jsonResponse(200, EMPTY_PAGE),
+  it('el detalle no ofrece asignar el dispositivo a una institución, ni siquiera sin usuarios', async () => {
+    open({
+      [`GET /devices/${DID}`]: jsonResponse(200, detail({}, { puedeAsignarInstitucion: true })),
       'GET /devices/institutions': jsonResponse(200, [{ idInstitucion: ID, nombre: 'Centro Médico San José' }]),
-      [`GET /devices/institutions/${ID}/responsibles`]: jsonResponse(200, [PERSON]),
-      [`POST /devices/${DID}/assign`]: jsonResponse(200, assigned),
     });
-    const user = userEvent.setup();
     renderAt(`/app/dispositivos/${DID}`);
-    const section = (await screen.findByRole('heading', { name: 'Asignar a una institución' })).closest('section');
-    expect(within(section).getByRole('button', { name: 'Asignar dispositivo' })).toBeDisabled();
-    await user.selectOptions(await within(section).findByLabelText('Institución'), ID);
-    await user.selectOptions(await within(section).findByLabelText('Responsable (opcional)'), 'r-1');
-    await user.click(within(section).getByRole('button', { name: 'Asignar dispositivo' }));
-    expect(await screen.findByText('Asignamos el dispositivo.')).toBeInTheDocument();
-    expect(calls.find((call) => call.key.endsWith('/assign')).body).toEqual({ idInstitucion: ID, idInstitucionUsuarioResponsable: 'r-1' });
+    await screen.findByRole('heading', { name: 'Usuarios del dispositivo' });
+    expect(screen.queryByRole('heading', { name: 'Asignar a una institución' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Asignar dispositivo' })).not.toBeInTheDocument();
   });
 
   it('descomisiona con confirmación y el dispositivo queda sin acciones', async () => {
@@ -312,35 +300,105 @@ describe('Detalle y acciones (global)', () => {
     expect(screen.getByRole('button', { name: /Descomisionar/ })).toBeInTheDocument();
   });
 
-  it('las mediciones relacionadas muestran el firmware de cada momento y ningún dato del paciente', async () => {
+  it('el detalle muestra todos los usuarios del dispositivo: responsable institucional y cuentas individuales', async () => {
     open({
-      [`GET /devices/${DID}`]: jsonResponse(200, detail({ versionFirmware: '1.1.0' })),
-      [`GET /devices/${DID}/measurements`]: jsonResponse(200, {
-        items: [{ idMedicion: 'm-1', fechaHoraInicio: '2026-10-05T10:00:00', modoMedicion: 'OXIMETRIA', estadoMedicion: 'COMPLETADA',
-          versionFirmwareAlMomento: '1.0.0', modeloSensorAlMomento: 'MAX30100', nombreInstitucion: 'Centro Médico San José' }],
-        total: 1, pagina: 1, tamanioPagina: 10,
-      }),
+      [`GET /devices/${DID}`]: jsonResponse(200, detail({
+        responsable: { ...PERSON, correoElectronico: 'ana@clinica.org' },
+        cuentasIndividuales: [{ nombre: 'Luis', apellido: 'Gómez', correoElectronico: 'luis@mail.com' }, { nombre: 'Marta', apellido: 'Ruiz', correoElectronico: 'marta@mail.com' }],
+      })),
       'GET /devices/institutions': jsonResponse(200, []),
     });
     renderAt(`/app/dispositivos/${DID}`);
-    const row = within(await screen.findByRole('list', { name: 'Mediciones del dispositivo' })).getByRole('listitem');
-    expect(row).toHaveTextContent('firmware 1.0.0'); // el actual es 1.1.0: la medición conserva el de ese momento
-    expect(row).toHaveTextContent('MAX30100');
-    expect(row).toHaveTextContent('Centro Médico San José');
-    expect(row).toHaveTextContent('Completada');
+    const users = within(await screen.findByRole('list', { name: 'Usuarios del dispositivo' })).getAllByRole('listitem');
+    expect(users).toHaveLength(3);
+    expect(users[0]).toHaveTextContent('Ana Paz');
+    expect(users[0]).toHaveTextContent('Responsable institucional');
+    expect(users[1]).toHaveTextContent('Cuenta individual');
+    expect(users[2]).toHaveTextContent('marta@mail.com');
+    expect(screen.queryByRole('heading', { name: 'Mediciones relacionadas' })).not.toBeInTheDocument();
   });
 
-  it('las mediciones se filtran por estado de medición y el filtro informa cuando no hay coincidencias', async () => {
+  it('cada usuario muestra su seguimiento: conteos por estado y última medición, sin valores', async () => {
     open({
-      [`GET /devices/${DID}`]: jsonResponse(200, detail()),
-      [`GET /devices/${DID}/measurements`]: jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 25 }),
+      [`GET /devices/${DID}`]: jsonResponse(200, detail({
+        responsable: { ...PERSON, correoElectronico: 'ana@clinica.org' },
+        cuentasIndividuales: [{ nombre: 'Luis', apellido: 'Gómez', correoElectronico: 'luis@mail.com' }],
+      })),
+      [`GET /devices/${DID}/seguimiento`]: jsonResponse(200, [
+        { tipo: 'INSTITUCIONAL', idInstitucionUsuario: 'r-1', nombre: 'Ana', apellido: 'Paz', correoElectronico: 'ana@clinica.org',
+          total: 0, completadas: 0, canceladas: 0, invalidas: 0, enCurso: 0, ultimaMedicion: null },
+        { tipo: 'INSTITUCIONAL', idInstitucionUsuario: 'r-2', nombre: 'Julia', apellido: 'Vera', correoElectronico: 'julia@clinica.org',
+          total: 3, completadas: 2, canceladas: 1, invalidas: 0, enCurso: 0, ultimaMedicion: '2026-10-05T10:00:00' },
+        { tipo: 'INDIVIDUAL', nombre: 'Luis', apellido: 'Gómez', correoElectronico: 'luis@mail.com',
+          total: 1, completadas: 0, canceladas: 0, invalidas: 1, enCurso: 0, ultimaMedicion: '2026-10-04T09:00:00' },
+      ]),
       'GET /devices/institutions': jsonResponse(200, []),
     });
     renderAt(`/app/dispositivos/${DID}`);
-    await screen.findByText('Todavía no hay mediciones con este dispositivo.');
+    const list = within(await screen.findByRole('list', { name: 'Usuarios del dispositivo' }));
+    await waitFor(() => expect(list.getAllByRole('listitem')).toHaveLength(3));
+    const items = list.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('Sin mediciones con este dispositivo');
+    expect(items[1]).toHaveTextContent('Julia Vera');
+    expect(items[1]).toHaveTextContent('Mediciones: 3');
+    expect(items[1]).toHaveTextContent('Completadas: 2');
+    expect(items[1]).toHaveTextContent('Canceladas: 1');
+    expect(items[2]).toHaveTextContent('Inválidas: 1');
+    expect(items[2]).toHaveTextContent('En curso: 0');
+    expect(list.queryByText(/mediciones en curso|Valor|glucosa/i)).not.toBeInTheDocument();
+  });
+
+  it('los usuarios se filtran por correo o nombre y por tipo de cuenta', async () => {
+    open({
+      [`GET /devices/${DID}`]: jsonResponse(200, detail({
+        responsable: { ...PERSON, correoElectronico: 'ana@clinica.org' },
+        cuentasIndividuales: [{ nombre: 'Luis', apellido: 'Gómez', correoElectronico: 'luis@mail.com' }],
+      })),
+      'GET /devices/institutions': jsonResponse(200, []),
+    });
+    renderAt(`/app/dispositivos/${DID}`);
+    const list = () => within(screen.getByRole('list', { name: 'Usuarios del dispositivo' })).queryAllByRole('listitem');
+    await screen.findByRole('list', { name: 'Usuarios del dispositivo' });
     const user = userEvent.setup();
-    await user.selectOptions(screen.getByLabelText('Estado de la medición'), 'CANCELADA');
-    expect(await screen.findByText('No hay mediciones en ese estado.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Tipo de cuenta'), 'INDIVIDUAL');
+    expect(list()).toHaveLength(1);
+    expect(list()[0]).toHaveTextContent('luis@mail.com');
+    await user.selectOptions(screen.getByLabelText('Tipo de cuenta'), '');
+    await user.type(screen.getByLabelText('Buscar por nombre o correo'), 'ANA@');
+    expect(list()).toHaveLength(1);
+    expect(list()[0]).toHaveTextContent('Ana Paz');
+    await user.type(screen.getByLabelText('Buscar por nombre o correo'), 'zzz');
+    expect(await screen.findByText('Ningún usuario coincide con el filtro.')).toBeInTheDocument();
+  });
+
+  it('con usuarios vinculados no se ofrece asignar el dispositivo a una institución', async () => {
+    open({
+      [`GET /devices/${DID}`]: jsonResponse(200, detail({ responsable: { ...PERSON, correoElectronico: 'ana@clinica.org' } }, { puedeAsignarInstitucion: true })),
+      'GET /devices/institutions': jsonResponse(200, []),
+    });
+    renderAt(`/app/dispositivos/${DID}`);
+    await screen.findByRole('list', { name: 'Usuarios del dispositivo' });
+    expect(screen.queryByRole('heading', { name: 'Asignar a una institución' })).not.toBeInTheDocument();
+  });
+
+  it('un dispositivo sin usuarios lo informa', async () => {
+    open({
+      [`GET /devices/${DID}`]: jsonResponse(200, detail()),
+      'GET /devices/institutions': jsonResponse(200, []),
+    });
+    renderAt(`/app/dispositivos/${DID}`);
+    expect(await screen.findByText('Ningún usuario tiene este dispositivo.')).toBeInTheDocument();
+  });
+
+  it('el listado muestra a todos los usuarios del dispositivo, no solo a uno', async () => {
+    routes(ADMIN, {
+      'GET /devices': page([item({ cantidadUsuarios: 3, vinculadoCuentasIndividuales: true })]),
+      'GET /devices/summary': jsonResponse(200, COUNTS),
+    });
+    renderAt('/app/dispositivos');
+    const table = within(await screen.findByRole('table', { name: 'Dispositivos' }));
+    expect(table.getByText('GL-0001').closest('tr')).toHaveTextContent('3');
+    expect(screen.getByRole('columnheader', { name: 'Usuarios' })).toBeInTheDocument();
   });
 });
 
@@ -467,7 +525,7 @@ describe('Inventario institucional', () => {
     renderAt(`/app/instituciones/${ID}/dispositivos/${DID}`);
     expect(await screen.findByRole('heading', { name: 'Cambiar estado' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Retirar' })).toBeInTheDocument();
-    expect(screen.getByText('Propietario asignado').closest('div')).toHaveTextContent('Ana Paz');
+    expect(screen.getByRole('list', { name: 'Usuarios del dispositivo' })).toHaveTextContent('Ana Paz');
     for (const heading of ['Responsable', 'Asignar a una institución']) {
       expect(screen.queryByRole('heading', { name: heading })).not.toBeInTheDocument();
     }

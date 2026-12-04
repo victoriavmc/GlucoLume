@@ -25,6 +25,8 @@ export function devicesApi(idInstitucion) {
     /** 25 por página; `estado` (PENDIENTE, ADQUIRIENDO, PROCESANDO, COMPLETADA, INVALIDA, CANCELADA) filtra por estado de medición. */
     measurements: (id, pagina = 1, estado = '') => request(`${base}/${id}/measurements${queryString({ pagina, tamanioPagina: 25, estado })}`,
       { auth: true }),
+    /** Seguimiento por usuario que tiene o usa el dispositivo: solo conteos por estado y fecha de la última medición. */
+    followUp: (id) => request(`${base}/${id}/seguimiento`, { auth: true }),
     /** Integrantes activos de la institución (propietario y moderador). */
     responsibles: () => request(`${base}/responsibles`, { auth: true }),
     // Solo administrador del sistema (inventario global).

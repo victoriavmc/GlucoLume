@@ -1,6 +1,6 @@
-// Detalle de un dispositivo, acciones autorizadas y mediciones relacionadas. Las acciones salen de `permisos` (rol,
-// institución y estado, calculados por FastAPI) y cada operación se vuelve a validar en el servidor. Cambiar la
-// asignación, el estado o el firmware no modifica las mediciones anteriores: conservan lo que tenía el dispositivo al medir.
+// Detalle de un dispositivo, acciones autorizadas y usuarios del dispositivo (responsable institucional y cuentas individuales
+// vinculadas). Las acciones salen de `permisos` (rol, institución y estado, calculados por FastAPI) y cada operación se vuelve a
+// validar en el servidor. Cambiar la asignación, el estado o el firmware no modifica las mediciones anteriores.
 
 import { Ban, Cpu, Download, Link2Off, Pencil, UserCog } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -12,16 +12,6 @@ import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
 import '../institutions/exportControls.css';
 import { DeviceForm } from './DeviceForm.jsx';
 import { DEVICE_STATES, EDITABLE_STATES, formatDateTime, personLabel, stateBadge } from './deviceFormat.js';
-
-const MODES = { OXIMETRIA: 'Oximetría', GLUCOSA_EXPERIMENTAL: 'Glucosa (experimental)' };
-const MEASUREMENT_STATES = {
-  PENDIENTE: 'Pendiente', ADQUIRIENDO: 'Adquiriendo', PROCESANDO: 'Procesando', COMPLETADA: 'Completada', INVALIDA: 'Inválida', CANCELADA: 'Cancelada',
-};
-
-// Tono de cada estado de medición: completada en verde, cancelada e inválida en rojo, en curso en azul.
-const MEASUREMENT_TONES = {
-  COMPLETADA: 'success', CANCELADA: 'danger', INVALIDA: 'danger', PENDIENTE: 'info', ADQUIRIENDO: 'info', PROCESANDO: 'info',
-};
 
 const REGISTRATION_ORIGINS = {
   CONEXION_OPERADOR: 'Primera conexión de un operador',
@@ -35,6 +25,32 @@ function registrationText(registro) {
   const person = [registro.nombre, registro.apellido].filter(Boolean).join(' ');
   const medium = registro.medio ? ` por ${CONNECTION_MEDIA[registro.medio] ?? registro.medio}` : '';
   return `${REGISTRATION_ORIGINS[registro.origen] ?? registro.origen}${person ? `: ${person}` : ''}${medium}, el ${formatDateTime(registro.fecha)}`;
+}
+
+/** Seguimiento de un usuario con este dispositivo: una etiqueta por estado y la fecha de la última medición. Sin valores clínicos. */
+function FollowUpLine({ row }) {
+  if (row.total === 0) {
+    return <span className="field-hint" style={{ display: 'block', marginTop: 6 }}>Sin mediciones con este dispositivo</span>;
+  }
+  const chips = [
+    { label: 'Mediciones', value: row.total, tone: 'neutral' },
+    { label: 'Completadas', value: row.completadas, tone: 'success' },
+    { label: 'Canceladas', value: row.canceladas, tone: 'danger' },
+    { label: 'Inválidas', value: row.invalidas, tone: 'danger' },
+    { label: 'En curso', value: row.enCurso, tone: 'info' },
+  ];
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+      <span role="group" aria-label="Seguimiento de mediciones" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {chips.map((chip) => (
+          <Badge key={chip.label} tone={chip.tone}>{chip.label}: {chip.value}</Badge>
+        ))}
+      </span>
+      {row.ultimaMedicion && (
+        <span style={{ marginLeft: 'auto', fontSize: '0.85em', whiteSpace: 'nowrap' }}>Última medición: {formatDateTime(row.ultimaMedicion)}</span>
+      )}
+    </span>
+  );
 }
 
 function Row({ label, children }) {
@@ -51,14 +67,10 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
   const [state, setState] = useState({ estado: 'OPERATIVO', motivo: '' });
   const [responsibleId, setResponsibleId] = useState('');
   const [responsibles, setResponsibles] = useState([]);
-  const [assign, setAssign] = useState({ institucion: '', responsable: '' });
-  const [institutionOptions, setInstitutionOptions] = useState([]);
-  const [assignMembers, setAssignMembers] = useState([]);
-  const [measurements, setMeasurements] = useState(null);
+  const [userFilter, setUserFilter] = useState({ texto: '', tipo: '' });
+  const [followUp, setFollowUp] = useState(null); // seguimiento por usuario (null mientras carga)
   const [exportFormat, setExportFormat] = useState('csv');
   const [exporting, setExporting] = useState(false);
-  const [measurementsPage, setMeasurementsPage] = useState(1);
-  const [measurementsEstado, setMeasurementsEstado] = useState('');
 
   const adopt = useCallback((loaded) => {
     setDevice(loaded);
@@ -87,24 +99,13 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
 
   useEffect(() => {
     if (!permisos?.puedeVerMediciones) return;
-    api.measurements(idDispositivo, measurementsPage, measurementsEstado)
-      .then(setMeasurements, () => setMeasurements({ items: [], total: 0, pagina: measurementsPage, tamanioPagina: 25 }));
-  }, [api, idDispositivo, measurementsPage, measurementsEstado, permisos?.puedeVerMediciones, device?.estado, device?.idInstitucionAsignada]);
+    api.followUp(idDispositivo).then(setFollowUp, () => setFollowUp([]));
+  }, [api, idDispositivo, permisos?.puedeVerMediciones]);
 
   useEffect(() => {
     if (!permisos?.puedeCambiarResponsable || !device?.idInstitucionAsignada) return;
     (institutional ? api.responsibles() : api.institutionResponsibles(device.idInstitucionAsignada)).then(setResponsibles, () => setResponsibles([]));
   }, [api, institutional, permisos?.puedeCambiarResponsable, device?.idInstitucionAsignada]);
-
-  useEffect(() => {
-    if (!permisos?.puedeAsignarInstitucion) return;
-    api.institutionOptions().then(setInstitutionOptions, () => setInstitutionOptions([]));
-  }, [api, permisos?.puedeAsignarInstitucion]);
-
-  useEffect(() => {
-    if (!assign.institucion) { setAssignMembers([]); return; }
-    api.institutionResponsibles(assign.institucion).then(setAssignMembers, () => setAssignMembers([]));
-  }, [api, assign.institucion]);
 
   async function exportDevice() {
     setExporting(true);
@@ -142,6 +143,29 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
   if (error && !device) return <Alert>{error}</Alert>;
   if (!device) return <p className="field-hint" role="status">Cargando dispositivo…</p>;
   const retired = device.estado === 'BAJA';
+  // Todas las personas que tienen o usan el dispositivo: responsable, integrantes que midieron con él y cuentas individuales.
+  // Cada una lleva su seguimiento (conteos), que llega del servidor y puede faltar mientras carga.
+  const relacionResponsable = device.responsable?.idInstitucionUsuario;
+  const followByRelation = new Map((followUp ?? []).filter((row) => row.tipo === 'INSTITUCIONAL').map((row) => [row.idInstitucionUsuario, row]));
+  const followByEmail = new Map((followUp ?? []).filter((row) => row.tipo === 'INDIVIDUAL').map((row) => [row.correoElectronico, row]));
+  const users = [
+    ...(device.responsable ? [{
+      key: `institucional-${relacionResponsable}`, nombre: personLabel(device.responsable), tipo: 'INSTITUCIONAL',
+      correo: device.responsable.correoElectronico, rol: institutional ? 'Propietario asignado' : 'Responsable institucional',
+      seguimiento: followByRelation.get(relacionResponsable),
+    }] : []),
+    ...(followUp ?? []).filter((row) => row.tipo === 'INSTITUCIONAL' && row.idInstitucionUsuario !== relacionResponsable).map((row) => ({
+      key: `institucional-${row.idInstitucionUsuario}`, nombre: personLabel(row), tipo: 'INSTITUCIONAL',
+      correo: row.correoElectronico, rol: 'Integrante que usó el dispositivo', seguimiento: row,
+    })),
+    ...(device.cuentasIndividuales ?? []).map((account) => ({
+      key: `individual-${account.correoElectronico ?? personLabel(account)}`, nombre: personLabel(account), tipo: 'INDIVIDUAL',
+      correo: account.correoElectronico, rol: 'Cuenta individual', seguimiento: followByEmail.get(account.correoElectronico),
+    })),
+  ];
+  const termino = userFilter.texto.trim().toLowerCase();
+  const visibleUsers = users.filter((user) => (!userFilter.tipo || user.tipo === userFilter.tipo)
+    && (!termino || `${user.nombre} ${user.correo ?? ''}`.toLowerCase().includes(termino)));
 
   return (
     <>
@@ -172,17 +196,6 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
           <Row label="Firmware">{device.versionFirmware}</Row>
           <Row label="Estado operativo">{DEVICE_STATES[device.estado]}</Row>
           <Row label="Institución">{institutional ? undefined : device.nombreInstitucion ?? 'Sin asignar'}</Row>
-          {device.cuentasIndividuales?.length > 0 ? (
-            <Row label="Cuenta individual">
-              {device.cuentasIndividuales.map((account) => (
-                <span key={account.correoElectronico} style={{ display: 'block' }}>
-                  {personLabel(account)}{account.correoElectronico ? ` · ${account.correoElectronico}` : ''}
-                </span>
-              ))}
-            </Row>
-          ) : (
-            <Row label={institutional ? 'Propietario asignado' : 'Responsable'}>{device.responsable ? personLabel(device.responsable) : device.esMio ? 'Vos' : undefined}</Row>
-          )}
           <Row label="Registrado">{formatDateTime(device.fechaRegistro)}</Row>
           <Row label="Registrado por">{registrationText(device.registro)}</Row>
           <Row label="Asignado desde">{device.fechaAsignacionInstitucional && formatDateTime(device.fechaAsignacionInstitucional)}</Row>
@@ -226,33 +239,6 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
       )}
 
       {/* Un dispositivo vinculado a una cuenta individual no se asigna a una institución. */}
-      {permisos.puedeAsignarInstitucion && !device.vinculadoCuentasIndividuales && (
-        <section className="panel" aria-labelledby="dispositivo-asignar">
-          <div className="panel-title">
-            <span className="panel-icon"><UserCog size={22} aria-hidden="true" /></span>
-            <div><h2 id="dispositivo-asignar">Asignar a una institución</h2><p>Solo el administrador del sistema asigna dispositivos a instituciones.</p></div>
-          </div>
-          <div className="form-grid">
-            <SelectField label="Institución" value={assign.institucion} onChange={(event) => setAssign({ institucion: event.target.value, responsable: '' })}>
-              <option value="">Elegí una institución</option>
-              {institutionOptions.map((option) => <option key={option.idInstitucion} value={option.idInstitucion}>{option.nombre}</option>)}
-            </SelectField>
-            {assign.institucion && (
-              <SelectField label="Responsable (opcional)" value={assign.responsable} onChange={(event) => setAssign((c) => ({ ...c, responsable: event.target.value }))}>
-                <option value="">Sin responsable</option>
-                {assignMembers.map((person) => <option key={person.idInstitucionUsuario} value={person.idInstitucionUsuario}>{personLabel(person)}</option>)}
-              </SelectField>
-            )}
-          </div>
-          <div className="form-actions">
-            <SubmitButton type="button" loading={busy} loadingLabel="Asignando…" className="btn btn-primary" disabled={busy || !assign.institucion}
-              onClick={() => run(() => api.assign(idDispositivo, assign.institucion, assign.responsable), 'Asignamos el dispositivo.')}>
-              Asignar dispositivo
-            </SubmitButton>
-          </div>
-        </section>
-      )}
-
       {permisos.puedeCambiarResponsable && (
         <section className="panel" aria-labelledby="dispositivo-responsable">
           <h2 id="dispositivo-responsable">Responsable</h2>
@@ -309,48 +295,43 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
         </section>
       )}
 
-      {permisos.puedeVerMediciones && (
-        <section className="panel" aria-labelledby="dispositivo-mediciones">
-          <h2 id="dispositivo-mediciones">Mediciones relacionadas</h2>
-          <p className="field-hint">
-            Sin datos de los pacientes. Cada medición muestra el sensor y el firmware que tenía el dispositivo en ese momento.
-            {institutional ? ' Solo se incluyen pacientes de esta institución.' : ''}
-          </p>
-          <div className="form-grid">
-            <SelectField label="Estado de la medición" value={measurementsEstado}
-              onChange={(event) => { setMeasurementsEstado(event.target.value); setMeasurementsPage(1); }}>
-              <option value="">Todos</option>
-              {Object.entries(MEASUREMENT_STATES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </SelectField>
-          </div>
-          {measurements === null ? (
-            <p className="field-hint" role="status">Cargando mediciones…</p>
-          ) : measurements.items.length === 0 ? (
-            <p className="field-hint">{measurementsEstado ? 'No hay mediciones en ese estado.' : 'Todavía no hay mediciones con este dispositivo.'}</p>
-          ) : (
-            <ul className="member-list-items" aria-label="Mediciones del dispositivo">
-              {measurements.items.map((item) => (
-                <li key={item.idMedicion} className="member-row">
-                  <span>
-                    <b>{formatDateTime(item.fechaHoraInicio)}</b>
-                    <small> · {MODES[item.modoMedicion] ?? item.modoMedicion} · {item.modeloSensorAlMomento ?? '—'} · firmware {item.versionFirmwareAlMomento ?? '—'}
-                      {item.nombreInstitucion ? ` · ${item.nombreInstitucion}` : ''}</small>
-                  </span>
-                  <Badge tone={MEASUREMENT_TONES[item.estadoMedicion] ?? 'neutral'}>{MEASUREMENT_STATES[item.estadoMedicion] ?? item.estadoMedicion}</Badge>
-                </li>
-              ))}
-            </ul>
-          )}
-          {measurements && measurements.total > (measurements.tamanioPagina || 25) && (
-            <nav aria-label="Paginación de mediciones" style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={measurementsPage <= 1} onClick={() => setMeasurementsPage((page) => page - 1)}>Anterior</button>
-              <span>Página {measurementsPage} de {Math.ceil(measurements.total / (measurements.tamanioPagina || 25))} · {measurements.total} mediciones</span>
-              <button type="button" className="btn btn-ghost btn-sm" disabled={measurementsPage >= Math.ceil(measurements.total / (measurements.tamanioPagina || 25))}
-                onClick={() => setMeasurementsPage((page) => page + 1)}>Siguiente</button>
-            </nav>
-          )}
-        </section>
-      )}
+      <section className="panel" aria-labelledby="dispositivo-usuarios">
+        <h2 id="dispositivo-usuarios">Usuarios del dispositivo</h2>
+        <p className="field-hint">
+          Quienes tienen o usan este dispositivo.{institutional ? ' Solo se muestra el responsable de esta institución.' : ''}
+        </p>
+        {users.length === 0 ? (
+          <p className="field-hint">Ningún usuario tiene este dispositivo.</p>
+        ) : (
+          <>
+            <div className="form-grid">
+              <TextField label="Buscar por nombre o correo" value={userFilter.texto} maxLength={100}
+                onChange={(event) => setUserFilter((c) => ({ ...c, texto: event.target.value }))} />
+              <SelectField label="Tipo de cuenta" value={userFilter.tipo}
+                onChange={(event) => setUserFilter((c) => ({ ...c, tipo: event.target.value }))}>
+                <option value="">Todas</option>
+                <option value="INSTITUCIONAL">Institucional</option>
+                <option value="INDIVIDUAL">Individual</option>
+              </SelectField>
+            </div>
+            {visibleUsers.length === 0 ? (
+              <p className="field-hint">Ningún usuario coincide con el filtro.</p>
+            ) : (
+              <ul className="member-list-items" aria-label="Usuarios del dispositivo">
+                {visibleUsers.map((user) => (
+                  <li key={user.key} className="member-row">
+                    <span>
+                      <b>{user.nombre}</b>
+                      <span style={{ display: 'block', fontSize: '0.9em' }}>{user.rol}{user.correo ? ` · ${user.correo}` : ''}</span>
+                      {user.seguimiento && <FollowUpLine row={user.seguimiento} />}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </section>
     </>
   );
 }

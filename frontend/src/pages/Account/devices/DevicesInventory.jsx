@@ -25,7 +25,7 @@ import { DeviceForm } from './DeviceForm.jsx';
 import { DEVICE_STATES, EDITABLE_STATES, personLabel, stateBadge } from './deviceFormat.js';
 
 const PAGE_SIZE = 10;
-const EMPTY_FILTERS = { busqueda: '', estado: '', asignado: '', uso: '' };
+const EMPTY_FILTERS = { busqueda: '', estado: '', asignado: '' };
 const EMPTY_SUMMARY = { total: 0, operativos: 0, enMantenimiento: 0, fueraDeServicio: 0, descomisionados: 0, asignados: 0, sinAsignar: 0 };
 
 /** Total y cuatro estados en una sola fila (en pantallas angostas, se apilan). Cada estado lleva su color semántico y su icono. */
@@ -178,21 +178,12 @@ export function DevicesInventory({
 
   const filtered = Object.values(filters).some(Boolean);
   const totalPages = page ? Math.max(1, Math.ceil(page.total / PAGE_SIZE)) : 1;
-  // Inventario global: el responsable institucional por correo; si es de uso individual, los correos de sus cuentas.
+  // Inventario global: cuántos usuarios tienen o usan el dispositivo (el detalle muestra quiénes).
   const ownerText = (device) => {
-    if (!institutional) {
-      if (device.responsable) return device.responsable.correoElectronico || personLabel(device.responsable);
-      if (device.correosIndividuales?.length) return device.correosIndividuales.join(', ');
-      return device.idInstitucionAsignada ? 'Sin responsable' : 'No responsable';
-    }
+    if (!institutional) return String(device.cantidadUsuarios ?? 0);
     if (device.responsable) return personLabel(device.responsable);
     if (device.esMio) return 'Vos';
     return showOwner ? 'Sin asignar' : '—';
-  };
-  // Inventario global, columna «Uso»: la institución asignada, «Individual» si está vinculado a una cuenta, o «Sin asignar».
-  const usageText = (device) => {
-    if (device.idInstitucionAsignada) return device.nombreInstitucion ?? 'Institución';
-    return device.vinculadoCuentasIndividuales ? 'Individual' : 'Sin asignar';
   };
   const pageIds = page ? page.items.map((device) => device.idDispositivo) : [];
   const allVisibleSelected = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
@@ -215,7 +206,6 @@ export function DevicesInventory({
     busqueda: filters.busqueda.trim() || undefined,
     estado: filters.estado || undefined,
     asignado: filters.asignado === '' ? undefined : filters.asignado === 'true',
-    uso: filters.uso || undefined,
   });
 
   async function handleExport(key, body) {
@@ -284,11 +274,6 @@ export function DevicesInventory({
               <option value="">Todos</option><option value="true">Asignados</option><option value="false">Sin asignar</option>
             </SelectField>
           )}
-          {!institutional && (
-            <SelectField label="Uso" value={filters.uso} onChange={update('uso')}>
-              <option value="">Todos</option><option value="INSTITUCION">Institución</option><option value="INDIVIDUAL">Individual</option>
-            </SelectField>
-          )}
           {filtered && <button type="button" className="btn btn-ghost" onClick={() => { setFilters(EMPTY_FILTERS); setPagina(1); }}>Limpiar filtros</button>}
         </form>
 
@@ -334,8 +319,8 @@ export function DevicesInventory({
                         checked={allVisibleSelected} onChange={toggleAll} />
                     </th>
                     <th scope="col">Código</th><th scope="col">Nombre</th><th scope="col">Modelo</th><th scope="col">Estado</th>
-                    <th scope="col">{institutional ? 'Institución' : 'Uso'}</th>
-                    <th scope="col">{institutional ? 'Propietario asignado' : 'Responsable'}</th>
+                    {institutional && <th scope="col">Institución</th>}
+                    <th scope="col">{institutional ? 'Propietario asignado' : 'Usuarios'}</th>
                     <th scope="col"><span className="sr-only">Acciones</span></th>
                   </tr>
                 </thead>
@@ -358,8 +343,8 @@ export function DevicesInventory({
                           {device.estado === 'BAJA' && <Archive size={14} aria-hidden="true" />} {DEVICE_STATES[device.estado]}
                         </Badge>
                       </td>
-                      <td data-label={institutional ? 'Institución' : 'Uso'}>{institutional ? institutionName ?? '—' : usageText(device)}</td>
-                      <td data-label={institutional ? 'Propietario asignado' : 'Responsable'}>{ownerText(device)}</td>
+                      {institutional && <td data-label="Institución">{institutionName ?? '—'}</td>}
+                      <td data-label={institutional ? 'Propietario asignado' : 'Usuarios'}>{ownerText(device)}</td>
                       <td className="device-actions">
                         {rowActions(device).length > 0 && (
                           <ActionMenu label={`Acciones de ${device.codigoDispositivo}`} align="right" buttonClassName="btn btn-ghost device-menu-button"
