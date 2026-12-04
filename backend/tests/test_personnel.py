@@ -149,7 +149,9 @@ def test_si_falta_el_evento_de_auditoria_el_hecho_sale_de_las_fechas_del_vinculo
     assert all(e.origen == "REGISTRO" for e in profile.historial)
     assert next(e for e in profile.historial if e.tipo == "INVITACION").fechaHora == relation.fechaInvitacion
     owner = personnel.getProfile(db, team.owner, team.id, relationOf(db, team, team.owner).idInstitucionUsuario)
-    assert owner.historial[-1].titulo == "Alta como propietario/a" and owner.acciones == personnel.PersonnelActions()
+    # El propietario puede editar sus propios datos profesionales (db849c9); nada más sobre su propio vínculo.
+    assert owner.historial[-1].titulo == "Alta como propietario/a"
+    assert owner.acciones == personnel.PersonnelActions(puedeEditar=True)
 
 
 def test_las_acciones_del_perfil_siguen_los_permisos_de_cada_rol(db, mails, team):

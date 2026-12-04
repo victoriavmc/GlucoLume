@@ -198,7 +198,7 @@ def test_alimentacion_informada_muestra_solo_la_regla_de_esa_condicion(db, mails
 
 
 def test_el_instalador_sql_carga_los_mismos_objetivos_que_el_backend():
-    sql = INSTALADOR.read_text(encoding="utf-8")
+    sql = INSTALADOR.read_text(encoding="utf-16")  # SSMS lo guarda en UTF-16 con BOM
     # Valores: AYUNO 80–130; POSTPRANDIAL sin piso y tope 179,99 (menor de 180), ventana 60–120 min, para cualquier sexo, 18–130 años.
     assert "VALUES (N'R-001', N'CUALQUIER_SEXO', 18, 130, N'AYUNO', NULL, NULL, CAST(80.00 AS DECIMAL(8,2)), CAST(130.00 AS DECIMAL(8,2)))" in sql
     assert "(N'R-002', N'CUALQUIER_SEXO', 18, 130, N'POSTPRANDIAL', 60, 120, NULL, CAST(179.99 AS DECIMAL(8,2)))" in sql
@@ -217,7 +217,7 @@ def test_la_vigencia_del_instalador_cubre_todo_el_historial_demo():
     detalle mostraba «SIN_MATRIZ» aunque la matriz estuviera ACTIVA."""
     from app.demo import seeder
 
-    sql = INSTALADOR.read_text(encoding="utf-8")
+    sql = INSTALADOR.read_text(encoding="utf-16")  # SSMS lo guarda en UTF-16 con BOM
     match = re.search(r"N'GLOBAL', CAST\(N'([\d-]+)' AS DATE\),\s*CAST\(N'([\d-]+)' AS DATE\)", sql)
     assert match, "El instalador debe fijar fechaVigenciaDesde y fechaVigenciaHasta explícitas."
     desde, hasta = date.fromisoformat(match.group(1)), date.fromisoformat(match.group(2))

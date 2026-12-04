@@ -1,32 +1,41 @@
-// GlucoLume v1.1 - MAX30102 + LCD 16x2 I2C + USB/Bluetooth (Arduino UNO)
+// GlucoLume - MAX30102 + LCD 16x2 I2C + USB / Bluetooth HC-06 (Arduino UNO)
+// Version sin firma: el dispositivo envia sus lineas en texto plano (USB y Bluetooth).
+//
+// Nombre del dispositivo: NOMBRE_DISPOSITIVO (abajo). Se informa en la linea de identificacion
+// y, si BT_CONFIGURAR_NOMBRE = 1, se graba en el HC-06 al arrancar (AT+NAME<nombre>).
 //
 // Pantalla (maquina de estados):
 //   ESPERA     : "GlucoLume / Ingresar un dedo"   (sin dedo)
-//   CARGANDO   : "Cargando..."                     (dedo puesto, midiendo)
+//   CARGANDO   : "Midiendo n/3" + onda             (dedo puesto, midiendo)
 //   RESULTADO  : "SpO2: xx %" / "BPM: xx G:yyy"    (10 s). Si sigue el dedo, vuelve a medir; si lo saca, ESPERA.
 //
-// Protocolo para el sistema (puente acquisition/bridge), una linea por segundo, mismo formato que GlucoLume_MAX30100:
+// Protocolo para el sistema, una linea por segundo:
 //   BPM:76.43,SpO2:99.65,GluExp_mgdl:117.0,Origen:EXPERIMENTAL,IndiceOptico:2.41492,SenalValida:1,Dedo:1,Muestras:100
-//   Durante la pantalla RESULTADO (10 s) se agregan Resultado:<n>,ResBPM:<bpm>,ResSpO2:<spo2>,ResGlu:<mg/dL|NA>: el resultado que
-//   muestra el dispositivo (los mismos valores enteros de la pantalla), que el sistema guarda.
-// y la identificacion GLUCOLUME,ID=<uuid>,SENSOR=MAX30102,FW=...,SR=100 cada 10 s (y ante el comando ID).
-// Con clave provisionada (KEY,<32 hex> por USB) cada linea lleva la firma *arranque.contador.etiqueta (ver GlucoLumeEnlace.h).
+//   Durante la pantalla RESULTADO (10 s) se agregan Resultado:<n>,ResBPM:<bpm>,ResSpO2:<spo2>,ResGlu:<mg/dL|NA>
+//   (los mismos valores enteros de la pantalla, congelados).
+//   Identificacion GLUCOLUME,ID=<uuid>,NOMBRE=<nombre>,SENSOR=MAX30102,FW=...,SR=100 cada 10 s y ante el comando ID.
+//   Bloques de señal PPG,<seq>,<mascara>,<v0>..<v24> a 25 muestras/s (1 por segundo).
 //
 // GLUCOSA = indice EXPERIMENTAL, no medicion validada:
-//   x = dA_ir / dA_rojo (absorbancia pulsatil de cada LED, Beer-Lambert simplificado) y recta G = a + b*x ajustada
-//   con referencias capilares (CAL,<mg/dL>, minimo 3). Los LED de 660/880 nm no aislan la glucosa.
+//   x = dA_ir / dA_rojo (absorbancia pulsatil de cada LED) y recta G = a + b*x ajustada con referencias
+//   capilares (CAL,<mg/dL>, minimo 3). Los LED de 660/880 nm no aislan la glucosa.
 //   SpO2 = 110 - 25*R (heuristica no calibrada). NINGUNO sirve para decisiones clinicas ni de insulina.
-//   Calibrar de nuevo: la calibracion del MAX30100 NO vale para el MAX30102 (CALCLR y volver a calibrar).
-//   Por defecto arranca SIN modo DEMO: la glucosa queda NA hasta calibrar. DEMO,ON es solo para pruebas.
+//   Calibrar de nuevo si se cambia de sensor.
+//   DEMO,ON es valor sintetico (solo pruebas). Ver MODO_GLUCO_DEMO_INICIAL.
 //
 // Comandos (USB 115200 o Bluetooth 9600, terminados en salto de linea):
 //   CAL,<mg/dL>  punto de calibracion con la lectura actual  |  CALCLR  borra calibracion
 //   DEMO,ON / DEMO,OFF  valor sintetico (solo pruebas; Origen:DEMO)
 //   ID  vuelve a informar la identificacion
-//   KEY,<32 hex> / KEYCLR / KEY?  (KEY y KEYCLR solo por USB)
+//   PLOT,ON / PLOT,OFF  modo para el Serial Plotter de Arduino IDE: en ON solo sale una linea por segundo
+//     con LPM:<n>,SpO2:<n>,Glucosa:<n> (solo los valores vigentes). Se corta el resto de la salida
+//     (PPG, linea completa, identificacion periodica). Al reiniciar arranca en OFF.
+//   Cualquier otra linea enviada por USB se reenvia al HC-06 (para configurarlo con AT).
 //
 // Librerias: LiquidCrystal_I2C (externa). Wire, SoftwareSerial, EEPROM vienen con Arduino AVR.
-// Conexion: SDA = A4, SCL = A5 (LCD y MAX30102 en el mismo bus). HC-05/06: RX = pin 10, TX = pin 11.
+// Conexion: SDA = A4, SCL = A5 (LCD y MAX30102 en el mismo bus).
+// HC-06: TXD del modulo -> pin 10 (RX de Arduino), RXD del modulo -> pin 11 (TX de Arduino).
+//        Alimentar el HC-06 con 5 V; si usa 3,3 V en RXD, poner un divisor de tension en la linea de 5 V.
 
 #include <Wire.h>
 #include <SoftwareSerial.h>
@@ -34,10 +43,11 @@
 #include <EEPROM.h>
 #include <math.h>
 #include <avr/pgmspace.h>
-#include "GlucoLumeEnlace.h"   // firma de lineas (SipHash-2-4, H-05)
 
 // --- Parametros ajustables ---------------------------------------------------------------------------------
-#define FW_VERSION          "1.3.0"
+#define FW_VERSION          "1.4.0"
+#define NOMBRE_DISPOSITIVO  "GlucoLume"     // nombre del Arduino (maximo 20 caracteres, sin espacios)
+#define BT_CONFIGURAR_NOMBRE 1              // 1 = al arrancar graba NOMBRE_DISPOSITIVO en el HC-06 (AT+NAME)
 #define SAMPLE_MS           10      // 100 Hz
 #define SAMPLE_RATE_HZ      100
 #define LCD_CADA_MS         250
@@ -45,17 +55,16 @@
 #define ID_PERIOD_MS        10000UL
 #define DEDO_MIN            10000   // IR (16 bits) por debajo = sin dedo
 #define MIN_AMP             40.0f   // amplitud AC minima (cuentas) para detectar latidos
-// Seguidor de nivel medio (DC) mas rapido: con el dedo recien apoyado el nivel sube y, con 0,01, esa subida
-// se confundia con pulso y tapaba los latidos durante ~8 s. Simulado: primer latido de ~7,6 s a ~4,2 s.
+// Seguidor de nivel medio (DC) rapido: con el dedo recien apoyado el nivel sube y se confundia con pulso.
 #define DC_ALPHA            0.03f
-#define ENV_DECAY           0.99f   // la envolvente se olvida mas rapido (antes 0,995)
+#define ENV_DECAY           0.99f   // la envolvente se olvida mas rapido
 #define REFRACT             30      // 300 ms (max. 200 lpm)
 #define MAX_INT             150     // 1500 ms (min. 40 lpm)
 #define STALE_MUESTRAS      300     // sin latido en 3 s: no se informa BPM/SpO2/glucosa
 #define LATIDOS_MIN         3       // latidos minimos antes de dar un resultado en pantalla
 #define TIEMPO_RESULTADO_MS 10000UL
 #define TIMEOUT_MEDIR_MS    40000UL
-#define MODO_GLUCO_DEMO_INICIAL 1   // 1 = pruebas: glucosa SINTETICA (Origen:DEMO). Poner 0 o mandar DEMO,OFF antes de usar en serio
+#define MODO_GLUCO_DEMO_INICIAL 1   // 1 = pruebas: glucosa SINTETICA (Origen:DEMO). Poner 0 antes de usar en serio
 #define R_MIN               0.2f
 #define R_MAX               3.0f
 #define GLU_MIN_MGDL        20.0f
@@ -65,10 +74,9 @@
 #define CAL_MAGIC           0x474C
 #define CAL_FRESH_MS        8000UL
 #define CMD_MAX_BT          23
-#define CMD_MAX_USB         39
+#define CMD_MAX_USB        39
 #define ID_EEPROM_ADDR      100     // despues de CalData (67 bytes desde 0)
 #define ID_MAGIC            0x4944
-#define LINK_EEPROM_ADDR    130     // despues de DevId (100..118)
 
 // Estructuras antes de cualquier funcion (el IDE genera prototipos automaticos).
 struct CalData {
@@ -83,9 +91,21 @@ struct DevId {
   uint8_t  check;
 };
 
-SoftwareSerial miBluetooth(10, 11);
+SoftwareSerial miBluetooth(10, 11);   // HC-06: RX = 10, TX = 11
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 static bool modoGlucoDemo = (MODO_GLUCO_DEMO_INICIAL != 0);
+static bool modoPlotter = false;         // PLOT,ON: salida reducida para el Serial Plotter (no se guarda en EEPROM)
+
+// Salida unica: cada linea va por USB y por Bluetooth a la vez.
+class SalidaDual : public Print {
+public:
+  size_t write(uint8_t c) override {
+    Serial.write(c);
+    miBluetooth.write(c);
+    return 1;
+  }
+};
+static SalidaDual out;
 
 // --- MAX30102 por I2C (registros) --------------------------------------------------------------------------
 #define MAX30102_ADDR   0x57
@@ -186,7 +206,7 @@ static float    spo2Media = 0;
 static uint16_t ultimoIr = 0;
 static uint16_t muestrasSeg = 0;      // muestras en el ultimo segundo (campo Muestras)
 
-// Visualizacion de la señal en pantalla mientras mide: columnas de 1 caracter (barras de 1 a 7 niveles)
+// Visualizacion de la señal en pantalla mientras mide
 static float    sumAc = 0;            // suma de la componente AC desde el ultimo refresco de la LCD
 static uint16_t nAc = 0;
 static uint8_t  onda[16];             // nivel 0 (vacio) .. 7 de las ultimas 16 columnas
@@ -228,9 +248,8 @@ static bool pulsatileAbsorbance(float dc, float pp, float &dA) {
   return true;
 }
 
-// --- Señal PPG para la app: bloques PPG,<seq>,<máscara>,<v0>,...,<v24> a 25 muestras/s (1 bloque por segundo) ---
-// Protocolo del backend (app/acquisition/telemetry.py): bit i de la máscara = latido detectado en la muestra i.
-// Toma 1 de cada 4 muestras (100 Hz -> 25 Hz) del componente pulsátil del IR. Sin dedo se envía el bloque parcial y se corta el flujo.
+// --- Señal PPG: bloques PPG,<seq>,<mascara>,<v0>,...,<v24> a 25 muestras/s (1 bloque por segundo) ---
+// Bit i de la mascara = latido detectado en la muestra i. Toma 1 de cada 4 muestras (100 Hz -> 25 Hz).
 #define PPG_MUESTRAS_BLOQUE 25
 #define PPG_DIEZMADO        4
 static int16_t  ppgBuf[PPG_MUESTRAS_BLOQUE];
@@ -429,12 +448,21 @@ static void loadIdentity() {
   devIdText[pos] = 0;
 }
 
-// --- Salida (USB + Bluetooth, firmada si hay clave) ---------------------------------------------------------
-static void putBoth(uint8_t c) { Serial.write(c); miBluetooth.write(c); }
-static LinkOut out(putBoth);
+// --- Bluetooth HC-06 ---------------------------------------------------------------------------------------
+// Graba el nombre en el modulo al arrancar. El HC-06 responde "OKsetname" si lo acepta.
+static void configurarNombreBluetooth() {
+#if BT_CONFIGURAR_NOMBRE
+  delay(1100);                          // el HC-06 necesita un momento tras encenderse
+  miBluetooth.print(F("AT+NAME"));
+  miBluetooth.print(F(NOMBRE_DISPOSITIVO));
+  delay(500);
+#endif
+}
 
-// Bloques PPG (ver «Señal PPG» junto a registrarLatido): salen por la misma salida firmada que la telemetría.
+// --- Salida ------------------------------------------------------------------------------------------------
+// Bloques PPG (ver «Señal PPG» junto a registrarLatido).
 static void enviarPpg() {
+  if (modoPlotter) { ppgN = 0; ppgMask = 0; return; }   // el plotter no recibe bloques PPG
   if (ppgN == 0) return;
   out.print(F("PPG,"));
   out.print(ppgSeq++);
@@ -450,6 +478,7 @@ static void enviarPpg() {
 }
 
 static void muestraPpg(float acIr) {
+  if (modoPlotter) return;
   long v = lround(acIr);
   if (v > 32767) v = 32767;
   if (v < -32767) v = -32767;
@@ -461,19 +490,11 @@ static void muestraPpg(float acIr) {
   if (ppgN == PPG_MUESTRAS_BLOQUE) enviarPpg();
 }
 
-static void saveLinkAuth() { linkAuth.check = linkCheck(linkAuth); EEPROM.put(LINK_EEPROM_ADDR, linkAuth); }
-
-static void loadLinkAuth() {
-  EEPROM.get(LINK_EEPROM_ADDR, linkAuth);
-  linkOn = (linkAuth.magic == LINK_MAGIC && linkAuth.check == linkCheck(linkAuth));
-  if (!linkOn) { memset(&linkAuth, 0, sizeof(linkAuth)); return; }
-  linkAuth.boot++;
-  saveLinkAuth();
-}
-
 static void sendIdentity() {
   out.print(F("GLUCOLUME,ID="));
   out.print(devIdText);
+  out.print(F(",NOMBRE="));
+  out.print(F(NOMBRE_DISPOSITIVO));
   out.print(F(",SENSOR=MAX30102,FW="));
   out.print(F(FW_VERSION));
   out.print(F(",SR="));
@@ -482,55 +503,18 @@ static void sendIdentity() {
 }
 
 static void say(const __FlashStringHelper *msg) { out.println(msg); }
-static void say(const char *msg) { out.println(msg); }
 
-static bool hexByte(const char *p, uint8_t &out8) {
-  uint8_t v = 0;
-  for (uint8_t i = 0; i < 2; i++) {
-    char c = p[i]; uint8_t n;
-    if (c >= '0' && c <= '9') n = c - '0';
-    else if (c >= 'a' && c <= 'f') n = c - 'a' + 10;
-    else if (c >= 'A' && c <= 'F') n = c - 'A' + 10;
-    else return false;
-    v = (uint8_t)((v << 4) | n);
-  }
-  out8 = v;
-  return true;
-}
-
-static void handleCommand(char *line, bool fromUsb) {
+// --- Comandos ----------------------------------------------------------------------------------------------
+static void handleCommand(char *line) {
   if (strcmp_P(line, PSTR("ID")) == 0) { sendIdentity(); return; }
-  if (linkOn && !fromUsb) { say(F("CMD:SOLO_POR_USB")); return; }   // con clave, Bluetooth solo SALE
-  if (strncmp_P(line, PSTR("KEY,"), 4) == 0) {
-    uint8_t key[16]; bool good = fromUsb && strlen(line) == 36;
-    for (uint8_t i = 0; good && i < 16; i++) good = hexByte(line + 4 + 2 * i, key[i]);
-    memset(line, 0, strlen(line));
-    if (!good) { memset(key, 0, sizeof(key)); say(F("KEY:ERROR,se espera KEY,<32 hex> por USB")); return; }
-    memcpy(linkAuth.key, key, 16); memset(key, 0, sizeof(key));
-    linkAuth.magic = LINK_MAGIC;
-    linkAuth.boot++;
-    lineCounter = 0;
-    saveLinkAuth();
-    linkOn = true;
-    say(F("KEY:OK"));
-    return;
-  }
-  if (strcmp_P(line, PSTR("KEYCLR")) == 0) {
-    if (!fromUsb) { say(F("KEY:SOLO_POR_USB")); return; }
-    say(F("KEY:BORRADA"));
-    memset(linkAuth.key, 0, sizeof(linkAuth.key));
-    linkAuth.magic = 0;
-    saveLinkAuth();
-    linkOn = false;
-    return;
-  }
-  if (strcmp_P(line, PSTR("KEY?")) == 0) {
-    if (linkOn) { out.print(F("KEY:ACTIVA,ARRANQUE=")); out.println(linkAuth.boot); }
-    else say(F("KEY:SIN_CLAVE"));
-    return;
-  }
   char msg[48];
-  if (strcmp_P(line, PSTR("DEMO,ON")) == 0) {
+  if (strcmp_P(line, PSTR("PLOT,ON")) == 0) {
+    modoPlotter = true;
+    say(F("MODO:PLOTTER_ACTIVO"));
+  } else if (strcmp_P(line, PSTR("PLOT,OFF")) == 0) {
+    modoPlotter = false;
+    say(F("MODO:PLOTTER_DESACTIVADO"));
+  } else if (strcmp_P(line, PSTR("DEMO,ON")) == 0) {
     modoGlucoDemo = true;
     say(F("MODO:DEMO_ACTIVO"));
   } else if (strcmp_P(line, PSTR("DEMO,OFF")) == 0) {
@@ -559,14 +543,14 @@ static void handleCommand(char *line, bool fromUsb) {
       saveCalibration();
       fitCalibration();
       snprintf_P(msg, sizeof(msg), PSTR("CAL:OK,puntos=%u,ajuste=%s"), cal.n, calOk ? "SI" : "NO");
-      say(msg);
+      out.println(msg);
     }
   }
 }
 
-static void feedCommandByte(char c, char *buf, uint8_t &len, uint8_t maxLen, bool fromUsb) {
+static void feedCommandByte(char c, char *buf, uint8_t &len, uint8_t maxLen) {
   if (c == '\n' || c == '\r') {
-    if (len > 0) { buf[len] = 0; handleCommand(buf, fromUsb); }
+    if (len > 0) { buf[len] = 0; handleCommand(buf); }
     len = 0;
   } else if (len < maxLen) {
     buf[len++] = c;
@@ -574,7 +558,7 @@ static void feedCommandByte(char c, char *buf, uint8_t &len, uint8_t maxLen, boo
     len = 0;
   }
 }
-static char pcBuf[CMD_MAX_USB + 1], btBuf[CMD_MAX_BT + 1];
+static char    pcBuf[CMD_MAX_USB + 1], btBuf[CMD_MAX_BT + 1];
 static uint8_t pcLen = 0, btLen = 0;
 
 // --- Origen de la glucosa ----------------------------------------------------------------------------------
@@ -595,7 +579,7 @@ static uint32_t tEstado = 0;
 static int      bpmFinal = 0, spo2Final = 0;
 static char     gluFinal[8];             // "117" o "--" (congelado 10 s)
 static bool     demoFinal = false;       // el resultado de pantalla es de prueba (DEMO)
-static uint16_t resultadoId = 0;         // número del último resultado mostrado: cada vez que entra en RESULTADO suma 1
+static uint16_t resultadoId = 0;         // numero del ultimo resultado mostrado
 
 static void cambiarEstado(uint8_t nuevo, uint32_t ahora) {
   estado = (Estado)nuevo;
@@ -705,7 +689,7 @@ static void mostrarLcd() {
   else filaLcd(1, f1);
 }
 
-// Linea de metricas para el sistema (1 por segundo, mismo formato que el MAX30100 optimizado).
+// Linea de metricas para el sistema (1 por segundo).
 static void lineaMetricas(float bpmOut, float spo2Out) {
   uint8_t og = origenGlucosa();
   out.print(F("BPM:"));
@@ -726,8 +710,8 @@ static void lineaMetricas(float bpmOut, float spo2Out) {
   out.print(indiceVigente() ? 1 : 0);
   out.print(F(",Dedo:"));
   out.print(dedo ? 1 : 0);
-  // Mientras se muestra un resultado en pantalla, la linea repite EXACTAMENTE esos valores congelados (10 s): el sistema guarda lo que
-  // el dispositivo muestra, no un promedio de las lecturas en vivo. ResGlu:NA cuando la pantalla muestra «--».
+  // Mientras se muestra un resultado en pantalla, la linea repite EXACTAMENTE esos valores congelados (10 s).
+  // ResGlu:NA cuando la pantalla muestra «--».
   if (estado == RESULTADO) {
     out.print(F(",Resultado:"));
     out.print(resultadoId);
@@ -740,6 +724,34 @@ static void lineaMetricas(float bpmOut, float spo2Out) {
   }
   out.print(F(",Muestras:"));
   out.println(muestrasSeg);
+}
+
+// Linea reducida para el Serial Plotter (PLOT,ON): solo los valores vigentes, con nombre. Sin dato no se emite el campo.
+static void lineaPlotter(float bpmOut, float spo2Out) {
+  uint8_t og = origenGlucosa();
+  bool hayLpm = bpmOut > 0;
+  bool haySpo2 = spo2Out > 0;
+  bool hayGlu = (og != 2);
+  if (!hayLpm && !haySpo2 && !hayGlu) return;
+  bool primero = true;
+  if (hayLpm) {
+    out.print(F("LPM:"));
+    out.print((int)(bpmOut + 0.5f));
+    primero = false;
+  }
+  if (haySpo2) {
+    if (!primero) out.print(',');
+    out.print(F("SpO2:"));
+    out.print((int)(spo2Out + 0.5f));
+    primero = false;
+  }
+  if (hayGlu) {
+    if (!primero) out.print(',');
+    out.print(F("Glucosa:"));
+    if (og == 0) out.print((int)(valorGlucosaDemo() + 0.5f));
+    else out.print((int)(glucose + 0.5f));
+  }
+  out.println();
 }
 
 // --- Programa ----------------------------------------------------------------------------------------------
@@ -767,10 +779,10 @@ void setup() {
   }
   loadCalibration();
   loadIdentity();
-  loadLinkAuth();
+  configurarNombreBluetooth();
   lcd.clear();
   cambiarEstado(ESPERA, millis());
-  say(F("GlucoLume v1.1 listo. Glucosa EXPERIMENTAL: calibrar con CAL,<mg/dL>."));
+  say(F("GlucoLume v1.4 listo (sin firma). Glucosa EXPERIMENTAL: calibrar con CAL,<mg/dL>."));
   sendIdentity();
   ultimoMuestreo = millis();
   ultimaMetrica = millis();
@@ -794,13 +806,14 @@ void loop() {
   valoresActuales(bpmOut, spo2Out);
   actualizarEstado(ahora, bpmOut, spo2Out);
 
-  // 3. Linea de metricas y identificacion
+  // 3. Linea de metricas e identificacion
   if (ahora - ultimaMetrica >= METRICAS_CADA_MS) {
     ultimaMetrica = ahora;
-    lineaMetricas(bpmOut, spo2Out);
+    if (modoPlotter) lineaPlotter(bpmOut, spo2Out);
+    else lineaMetricas(bpmOut, spo2Out);
     muestrasSeg = 0;
   }
-  if (ahora - tsLastId >= ID_PERIOD_MS) sendIdentity();
+  if (!modoPlotter && ahora - tsLastId >= ID_PERIOD_MS) sendIdentity();
 
   // 4. LCD cada 250 ms
   if (ahora - ultimaLcd >= LCD_CADA_MS) {
@@ -809,16 +822,16 @@ void loop() {
     mostrarLcd();
   }
 
-  // 5. Puente serie: comandos (USB y Bluetooth) y reenvio para configurar el HC-06 con AT
+  // 5. Puente serie: comandos desde Bluetooth y USB.
+  //    Lo que llega por USB que no es comando se reenvia al HC-06 (para configurarlo con AT).
   while (miBluetooth.available() > 0) {
     char c = miBluetooth.read();
     Serial.write(c);
-    feedCommandByte(c, btBuf, btLen, CMD_MAX_BT, false);
+    feedCommandByte(c, btBuf, btLen, CMD_MAX_BT);
   }
   while (Serial.available() > 0) {
     char c = Serial.read();
-    feedCommandByte(c, pcBuf, pcLen, CMD_MAX_USB, true);
-    bool secret = pcLen >= 4 && memcmp_P(pcBuf, PSTR("KEY,"), 4) == 0;
-    if (!secret) miBluetooth.write(c);
+    feedCommandByte(c, pcBuf, pcLen, CMD_MAX_USB);
+    miBluetooth.write(c);
   }
 }
