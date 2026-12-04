@@ -120,6 +120,10 @@ def ingestBrowser(db: Session, actor: User, data: BrowserIngest) -> BridgeIngest
         registerEvent(db, "ACCESO", "CONECTAR_DISPOSITIVO_NAVEGADOR", True, actor.idUsuario,
                       observacion=f"Conexión del Arduino desde el navegador ({data.medio}).")
         db.commit()
+    # Igual que el puente: el Arduino que informa su ID propio queda en el inventario (una sola vez), así las cuentas lo encuentran.
+    identity = hub.identity()
+    if identity.get("nivel") == "FISICA" and identity.get("codigo"):
+        _ensureRegistered(db, identity["codigo"])
     return _afterIngest(db, str(data.idEnlace), result)
 
 

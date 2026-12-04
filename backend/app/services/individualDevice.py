@@ -7,6 +7,7 @@
 # de la cuenta (nunca su nombre ni su correo).
 # Sin la tabla en la base instalada no se vincula nada y la medición sigue como siempre (schemaCompat.hasTable).
 
+import time
 import uuid
 from datetime import datetime
 
@@ -27,6 +28,12 @@ TIPO_INDIVIDUAL = "CONSUMIDOR_FINAL"
 ESTADO_OPERATIVO = "OPERATIVO"
 MODELO_PRUEBA = "Arduino UNO + MAX30100 (prueba)"
 TABLE = "VinculoCuentaDispositivo"
+# Un Arduino recién conectado puede tardar en informar su ID propio (se repite cada 10 s): mientras esté dentro del mismo periodo de gracia
+# que usa el alta automática, se espera antes de decidir. Así no se crea un dispositivo de prueba que después duplica al registro real.
+IDENTITY_POLL_SECONDS = 0.5
+# El ID se repite cada 10 s y el navegador lo entrega en lotes: 25 s cubren al menos dos repeticiones. (15 s no alcanzaban: el ID de la
+# placa real llegó a los ~15 s y se creó un dispositivo de prueba duplicado.)
+IDENTITY_WAIT_SECONDS = 25.0
 LIST_LIMIT = 500
 
 
@@ -71,6 +78,20 @@ def _auditDeclaredConfirmation(db: Session, actor, device: Device, identity: dic
                   observacion="Identidad física no verificable: la cuenta individual confirmó manualmente qué dispositivo es.")
 
 
+def _awaitOwnIdentity(hub) -> dict:
+    """Identidad del Arduino conectado. Si todavía no informó su ID propio, espera hasta LEGACY_REGISTRATION_GRACE_SECONDS desde este
+    pedido (no desde que se conectó el puente: un puente conectado hace rato no debe saltarse la espera) y, si el ID llega, usa ese registro."""
+    identity = hub.identity()
+    bridge = hub.bridge
+    if identity.get("nivel") == "FISICA" or bridge is None:
+        return identity
+    deadline = time.monotonic() + IDENTITY_WAIT_SECONDS
+    while identity.get("nivel") != "FISICA" and time.monotonic() < deadline:
+        time.sleep(IDENTITY_POLL_SECONDS)
+        identity = hub.identity()
+    return identity
+
+
 def connectTestDevice(db: Session, actor) -> Device:
     """«Conectar dispositivo» de una cuenta individual de prueba. Sin cambios si el dispositivo vinculado está OPERATIVO (solo confirma que
     el Arduino conectado es ese registro). Si NO está operativo, crea un dispositivo de prueba nuevo (código único, generado por el sistema,
@@ -84,31 +105,38 @@ def connectTestDevice(db: Session, actor) -> Device:
         raise AuthError("NO_DISPONIBLE", "Los vínculos de dispositivos todavía no están disponibles en esta instalación.")
     if hub.deviceState() != "CONECTADO":
         raise AuthError("PUENTE_NO_CONECTADO", "Conectá el Arduino para continuar.")
+    identity = _awaitOwnIdentity(hub)  # antes del bloqueo de la cuenta: no retiene la base mientras espera al Arduino
+    # Arduino con ID propio: es un equipo físico. Si su código ya está en la base se usa ESE registro (cualquier cuenta puede conectarlo);
+    # si no está, el puente lo da de alta una sola vez. Nunca se crea un dispositivo de prueba para un equipo físico.
+    physical = _physicalFromIdentity(db, identity)
     # Serializa las conexiones de ESTA cuenta: dos pedidos simultáneos no crean dos dispositivos lógicos (el segundo ve el vínculo del primero).
     db.scalar(lockAccountQuery(actor.idUsuario))
     link = db.scalar(select(AccountDeviceLink).where(AccountDeviceLink.idUsuario == actor.idUsuario))
     current = db.get(Device, link.idDispositivo) if link is not None else None
-    # Arduino real identificado por su ID propio (registrado por el puente, sin institución): se vincula ESTE equipo a la cuenta, y no
-    # se crea un dispositivo de prueba. Solo reemplaza un vínculo de prueba: nunca desplaza a otro Arduino ya vinculado.
-    physical = _physicalDevice(db, hub.identity())
-    if physical is not None and (link is None or link.idDispositivo != physical.idDispositivo) and (current is None or current.modelo == MODELO_PRUEBA):
-        now = nowForDb()
-        previous = link.idDispositivo if link is not None else None
-        if link is None:
-            link = AccountDeviceLink(idUsuario=actor.idUsuario, idDispositivo=physical.idDispositivo, fechaVinculo=now)
-            db.add(link)
-        else:
-            link.idDispositivo = physical.idDispositivo
-            link.fechaVinculo = now
-        db.flush()
-        registerEvent(db, "CRUD", "VINCULAR_CUENTA_DISPOSITIVO", True, actor.idUsuario, "VinculoCuentaDispositivo", link.idVinculo,
-                      modulo="DISPOSITIVOS", datosPrevios={"idDispositivo": str(previous)} if previous else None,
-                      datosNuevos={"idDispositivo": str(physical.idDispositivo), "origen": "CONEXION_CUENTA_INDIVIDUAL_FISICA"})
+    if physical is not None:
+        if physical.estado != ESTADO_OPERATIVO or physical.idInstitucionAsignada is not None:
+            raise AuthError("DISPOSITIVO_NO_DISPONIBLE",
+                            "Este Arduino ya está registrado pero no está disponible para medir (fuera de servicio o asignado a una institución).")
+        if link is None or link.idDispositivo != physical.idDispositivo:
+            now = nowForDb()
+            previous = link.idDispositivo if link is not None else None
+            if link is None:
+                link = AccountDeviceLink(idUsuario=actor.idUsuario, idDispositivo=physical.idDispositivo, fechaVinculo=now)
+                db.add(link)
+            else:
+                link.idDispositivo = physical.idDispositivo
+                link.fechaVinculo = now
+            db.flush()
+            registerEvent(db, "CRUD", "VINCULAR_CUENTA_DISPOSITIVO", True, actor.idUsuario, "VinculoCuentaDispositivo", link.idVinculo,
+                          modulo="DISPOSITIVOS", datosPrevios={"idDispositivo": str(previous)} if previous else None,
+                          datosNuevos={"idDispositivo": str(physical.idDispositivo), "origen": "CONEXION_CUENTA_INDIVIDUAL_FISICA"})
         db.commit()
         hub.confirm(actor.idUsuario, physical.idDispositivo)
         return physical
+    if identity.get("nivel") == "FISICA":
+        raise AuthError("DISPOSITIVO_NO_REGISTRADO", "No se pudo registrar el Arduino conectado. Volvé a conectarlo e intentá de nuevo.")
     if current is not None and current.estado == ESTADO_OPERATIVO:
-        _auditDeclaredConfirmation(db, actor, current, hub.identity(), reused=True)
+        _auditDeclaredConfirmation(db, actor, current, identity, reused=True)
         db.commit()  # libera el bloqueo: se reutiliza el dispositivo lógico de la cuenta, sin crear otro
         hub.confirm(actor.idUsuario, current.idDispositivo)
         return current
@@ -118,7 +146,7 @@ def connectTestDevice(db: Session, actor) -> Device:
         # Sin vínculo (primera conexión) o con un dispositivo que ya no está OPERATIVO: se registra uno nuevo. El anterior queda intacto.
         now = nowForDb()
         # El nombre lo informa el propio Arduino (NOMBRE=, firmware 1.4.0+); sin él queda el genérico.
-        device = Device(codigoDispositivo=str(uuid.uuid4()), nombre=hub.identity().get("nombre") or "Dispositivo de prueba",
+        device = Device(codigoDispositivo=str(uuid.uuid4()), nombre=identity.get("nombre") or "Dispositivo de prueba",
                         modelo=MODELO_PRUEBA,
                         modeloSensor="MAX30100", estado=ESTADO_OPERATIVO)
         db.add(device)
@@ -137,7 +165,7 @@ def connectTestDevice(db: Session, actor) -> Device:
         registerEvent(db, "CRUD", "VINCULAR_CUENTA_DISPOSITIVO", True, actor.idUsuario, "VinculoCuentaDispositivo", link.idVinculo,
                       modulo="DISPOSITIVOS", datosPrevios={"idDispositivo": str(previous)} if previous else None,
                       datosNuevos={"idDispositivo": str(device.idDispositivo), "origen": "CONEXION_CUENTA_INDIVIDUAL_PRUEBA"})
-        _auditDeclaredConfirmation(db, actor, device, hub.identity(), reused=False)
+        _auditDeclaredConfirmation(db, actor, device, identity, reused=False)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -151,15 +179,12 @@ def connectTestDevice(db: Session, actor) -> Device:
     return device
 
 
-def _physicalDevice(db: Session, identity: dict) -> Device | None:
-    """El dispositivo del inventario que corresponde al Arduino conectado, solo si su ID propio está confirmado (FISICA), está
-    OPERATIVO y no tiene institución asignada. Con identidad DECLARADA (sin ID propio) no se vincula nada."""
+def _physicalFromIdentity(db: Session, identity: dict) -> Device | None:
+    """Registro del Arduino conectado según su ID propio (FISICA). Si el código ya existe en la base se devuelve ese registro sin
+    modificarlo; si no existe, el alta automática del puente lo registra una sola vez. Con identidad DECLARADA no hay equipo físico."""
     if identity.get("nivel") != "FISICA" or not identity.get("codigo"):
         return None
-    device = db.scalar(select(Device).where(func.lower(Device.codigoDispositivo) == identity["codigo"].lower()))
-    if device is None or device.estado != ESTADO_OPERATIVO or device.idInstitucionAsignada is not None:
-        return None
-    return device
+    return deviceService.registerFromBridge(db, identity["codigo"])
 
 
 def lockAccountQuery(userId):
