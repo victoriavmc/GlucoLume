@@ -200,3 +200,28 @@ def test_arduino_fisico_registrado_se_vincula_a_la_cuenta_individual(db, consume
     assert result.idDispositivo == physical.idDispositivo
     assert _linkOf(db, user).idDispositivo == physical.idDispositivo
     assert _deviceCount(db) == before  # no se creó ningún dispositivo de prueba
+
+
+def test_puente_conectado_hace_rato_espera_el_id_propio_antes_de_crear_prueba(db, consumer, bridgeFixture, monkeypatch):  # noqa: F811
+    # Regresión: el puente lleva más de 15 s conectado y el ID del Arduino llega justo después del pedido. Antes, la espera se medía desde
+    # que se conectó el puente, ya vencida, y se creaba un dispositivo de prueba duplicado en vez de vincular el Arduino real.
+    from tests.test_telemetry import device
+    user, _ = consumer
+    physicalCode = "7f1c2e4a-9b3d-4e5f-8a6b-0c1d2e3f4a5b"
+    physical = device(db, codigo=physicalCode)
+    bridgeFixture.seconds(60)
+    before = _deviceCount(db)
+    monkeypatch.setattr(individualDevice, "IDENTITY_POLL_SECONDS", 0)
+    calls = {"n": 0}
+
+    def identityLateThenId():
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return {"nivel": "DECLARADA", "codigo": None, "firmware": None, "sensor": None, "nombre": None}
+        return {"nivel": "FISICA", "codigo": physicalCode, "firmware": "1.3.0", "sensor": "MAX30102", "nombre": None}
+
+    monkeypatch.setattr(hub, "identity", identityLateThenId)
+    result = individualDevice.connectTestDevice(db, user)
+    assert result.idDispositivo == physical.idDispositivo
+    assert _linkOf(db, user).idDispositivo == physical.idDispositivo
+    assert _deviceCount(db) == before  # no se creó ningún dispositivo de prueba

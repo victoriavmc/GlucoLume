@@ -62,6 +62,7 @@ from app.schemas.device import (
     DeviceItem,
     DeviceMeasurementItem,
     DeviceMeasurementPage,
+    DeviceUserFollowUp,
     DevicePage,
     DevicePermissions,
     DeviceRegisterRequest,
@@ -244,6 +245,7 @@ def _item(db: Session, device: Device, scope: Scope) -> DeviceItem:
         responsable=None if operator and not mine else _responsible(db, device, withEmail=scope.idInstitucion is None),
         vinculadoCuentasIndividuales=scope.idInstitucion is None and _linkedToIndividual(db, device),
         correosIndividuales=_individualEmails(db, device) if scope.idInstitucion is None else [],
+        cantidadUsuarios=_userCount(db, device) if scope.idInstitucion is None and not operator else None,
         fechaRegistro=device.fechaRegistro, fechaAsignacionInstitucional=None if operator else device.fechaAsignacionInstitucional,
         disponibleParaMedir=device.estado == OPERATIVO, esMio=mine,
     )
@@ -428,6 +430,109 @@ def listMeasurements(db: Session, scope: Scope, idDispositivo: uuid.UUID, pagina
             versionFirmwareAlMomento=m.versionFirmwareAlMomento, modeloSensorAlMomento=m.modeloSensorAlMomento,
             nombreInstitucion=name if scope.idInstitucion is None else None) for m, name in rows],
         total=total, pagina=pagina, tamanioPagina=tamanioPagina)
+
+
+EN_CURSO = ("PENDIENTE", "ADQUIRIENDO", "PROCESANDO")
+
+
+def _statusCounts(db: Session, device: Device, *conditions) -> dict:
+    """Conteos por estado de las mediciones del dispositivo que cumplen `conditions` (sobre el perfil). Sin valores clínicos."""
+    query = (select(Measurement.estadoMedicion, func.count(), func.max(Measurement.fechaHoraInicio))
+             .join(MeasurementProfile, MeasurementProfile.idPerfilMedicion == Measurement.idPerfilMedicion)
+             .where(Measurement.idDispositivo == device.idDispositivo, *conditions)
+             .group_by(Measurement.estadoMedicion))
+    counts = {"total": 0, "completadas": 0, "canceladas": 0, "invalidas": 0, "enCurso": 0, "ultimaMedicion": None}
+    for estado, n, last in db.execute(query).all():
+        counts["total"] += n
+        if estado == "COMPLETADA":
+            counts["completadas"] += n
+        elif estado == "CANCELADA":
+            counts["canceladas"] += n
+        elif estado == "INVALIDA":
+            counts["invalidas"] += n
+        elif estado in EN_CURSO:
+            counts["enCurso"] += n
+        if last and (counts["ultimaMedicion"] is None or last > counts["ultimaMedicion"]):
+            counts["ultimaMedicion"] = last
+    return counts
+
+
+def _relationPerson(db: Session, idRelacion: uuid.UUID, withEmail: bool, idInstitucion: uuid.UUID | None = None) -> DeviceResponsible | None:
+    """Persona de un vínculo institucional. Con `idInstitucion`, solo si el vínculo es de esa institución."""
+    relation = db.get(InstitutionUser, idRelacion)
+    if relation is None or (idInstitucion is not None and relation.idInstitucion != idInstitucion):
+        return None
+    user = db.get(User, relation.idUsuarioInvitado)
+    return DeviceResponsible(
+        idInstitucionUsuario=relation.idInstitucionUsuario,
+        nombre=(user.nombre if user else None) or relation.nombreProfesionalHistorico,
+        apellido=(user.apellido if user else None) or relation.apellidoProfesionalHistorico,
+        activo=relation.estadoRelacion == institutions.RELACION_ACTIVO,
+        correoElectronico=user.correoElectronico if (user and withEmail) else None,
+    )
+
+
+def _institutionalRelations(db: Session, device: Device, idInstitucion: uuid.UUID | None = None) -> list[uuid.UUID]:
+    """Vínculos institucionales que tienen o usan el dispositivo: el responsable y cada integrante con mediciones en él (vía el
+    responsable de su paciente). Con `idInstitucion`, solo los de esa institución."""
+    relations = set(db.scalars(
+        select(MeasurementProfile.idInstitucionUsuarioResponsable)
+        .join(Measurement, Measurement.idPerfilMedicion == MeasurementProfile.idPerfilMedicion)
+        .where(Measurement.idDispositivo == device.idDispositivo, MeasurementProfile.idInstitucionUsuarioResponsable.is_not(None))
+        .distinct()).all())
+    if device.idInstitucionUsuarioResponsable is not None:
+        relations.add(device.idInstitucionUsuarioResponsable)
+    return [r for r in sorted(relations, key=str) if _relationPerson(db, r, False, idInstitucion) is not None]
+
+
+def _userCount(db: Session, device: Device) -> int:
+    """Cuántos usuarios tienen o usan el dispositivo (la misma cuenta que su seguimiento en plataforma)."""
+    from app.services import individualDevice  # import local: individualDevice ya usa este módulo
+    return len(_institutionalRelations(db, device)) + len(individualDevice.accountsOf(db, device.idDispositivo))
+
+
+def assignedLabels(db: Session, device: Device, scope: Scope) -> list[str]:
+    """Todos los usuarios que tienen o usan el dispositivo, como texto para exportar: «Nombre Apellido (correo, institucional)».
+    En plataforma también las cuentas individuales vinculadas; en una institución, solo sus integrantes."""
+    from app.services import individualDevice  # import local: individualDevice ya usa este módulo
+    labels = []
+    for idRelacion in _institutionalRelations(db, device, scope.idInstitucion):
+        person = _relationPerson(db, idRelacion, withEmail=scope.idInstitucion is None, idInstitucion=scope.idInstitucion)
+        labels.append(_userLabel(person.nombre, person.apellido, person.correoElectronico, "institucional"))
+    if scope.idInstitucion is None:
+        for account in individualDevice.accountsOf(db, device.idDispositivo):
+            labels.append(_userLabel(account["nombre"], account["apellido"], account["correoElectronico"], "individual"))
+    return labels
+
+
+def _userLabel(nombre: str | None, apellido: str | None, correo: str | None, tipo: str) -> str:
+    name = " ".join(part for part in (nombre, apellido) if part) or "Sin nombre"
+    return f"{name} ({correo}, {tipo})" if correo else f"{name} ({tipo})"
+
+
+def userFollowUp(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> list[DeviceUserFollowUp]:
+    """Seguimiento por usuario que tiene o usa el dispositivo: cada integrante institucional con mediciones en él (el responsable
+    del dispositivo incluido) y, solo en plataforma, las cuentas individuales vinculadas. Solo conteos y fechas: nunca valores ni
+    datos del paciente. Una medición cuenta para el integrante responsable de su paciente."""
+    _require(db, scope, "mediciones", "CONSULTAR_MEDICIONES_DISPOSITIVO")
+    device = _load(db, scope, idDispositivo)
+    rows: list[DeviceUserFollowUp] = []
+    for idRelacion in _institutionalRelations(db, device, scope.idInstitucion):
+        person = _relationPerson(db, idRelacion, withEmail=scope.idInstitucion is None, idInstitucion=scope.idInstitucion)
+        counts = _statusCounts(db, device, MeasurementProfile.idInstitucionUsuarioResponsable == idRelacion)
+        rows.append(DeviceUserFollowUp(tipo="INSTITUCIONAL", idInstitucionUsuario=person.idInstitucionUsuario, nombre=person.nombre,
+                                       apellido=person.apellido, correoElectronico=person.correoElectronico, **counts))
+    if scope.idInstitucion is None and schemaCompat.hasTable(db, "VinculoCuentaDispositivo"):
+        linked = db.execute(
+            select(User.idUsuario, User.nombre, User.apellido, User.correoElectronico)
+            .join(AccountDeviceLink, AccountDeviceLink.idUsuario == User.idUsuario)
+            .where(AccountDeviceLink.idDispositivo == device.idDispositivo)
+            .order_by(AccountDeviceLink.fechaVinculo)).all()
+        for account in linked:
+            counts = _statusCounts(db, device, MeasurementProfile.idUsuario == account.idUsuario)
+            rows.append(DeviceUserFollowUp(tipo="INDIVIDUAL", nombre=account.nombre, apellido=account.apellido,
+                                           correoElectronico=account.correoElectronico, **counts))
+    return rows
 
 
 # --- Validaciones comunes ----------------------------------------------------------------------------------------

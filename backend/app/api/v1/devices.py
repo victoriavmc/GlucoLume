@@ -17,6 +17,7 @@ from app.schemas.device import (
     DeviceExportRequest,
     DeviceInstitutionOption,
     DeviceMeasurementPage,
+    DeviceUserFollowUp,
     DevicePage,
     DeviceRegisterRequest,
     DeviceResolveRequest,
@@ -165,6 +166,12 @@ def measurementsGlobal(idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSessio
                                           estado=estado)
 
 
+@router.get("/{idDispositivo}/seguimiento", response_model=list[DeviceUserFollowUp], summary="Seguimiento por usuario del dispositivo",
+            description="Conteos por estado y fecha de la última medición de cada usuario vinculado. Sin valores ni datos del paciente.")
+def followUpGlobal(idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession):
+    return deviceService.userFollowUp(db, deviceService.platformScope(db, auth.user), idDispositivo)
+
+
 # --- Inventario institucional --------------------------------------------------------------------------------
 
 
@@ -253,6 +260,12 @@ def unassignInstitution(idInstitucion: uuid.UUID, idDispositivo: uuid.UUID, auth
                         description="Solo el propietario. Desvincula y retira definitivamente; conserva las mediciones.")
 def decommissionInstitution(idInstitucion: uuid.UUID, idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession):
     return deviceService.decommission(db, deviceService.institutionScope(db, auth.user, idInstitucion), idDispositivo)
+
+
+@institutionRouter.get("/{idDispositivo}/seguimiento", response_model=list[DeviceUserFollowUp],
+                       summary="Seguimiento por usuario del dispositivo (institución)")
+def followUpInstitution(idInstitucion: uuid.UUID, idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession):
+    return deviceService.userFollowUp(db, deviceService.institutionScope(db, auth.user, idInstitucion), idDispositivo)
 
 
 @institutionRouter.get("/{idDispositivo}/measurements", response_model=DeviceMeasurementPage,

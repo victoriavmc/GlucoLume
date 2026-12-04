@@ -873,3 +873,22 @@ def test_el_administrador_elige_institucion_y_responsable_entre_opciones_reales(
         expectError("PERMISO_INSUFICIENTE", devices.responsiblesOf, db, other, team.id)
     assert api(admin).get("/api/v1/devices/institutions").status_code == 200
     assert api(team.owner).get("/api/v1/devices/institutions").status_code == 403
+
+
+def test_el_seguimiento_cuenta_estados_por_integrante_sin_valores(db, mails, team):
+    patient, device = institutionalSetup(db, team)
+    done = start(db, team, patient, device)
+    measurements.addSamples(db, team.operator, done.idMedicion, samples())
+    measurements.finishMeasurement(db, team.operator, done.idMedicion, MeasurementFinish())
+    cancelled = start(db, team, patient, device)
+    measurements.cancelMeasurement(db, team.operator, cancelled.idMedicion)
+    rows = devices.userFollowUp(db, instScope(db, team.owner, team.id), device.idDispositivo)
+    # El propietario (responsable del dispositivo) aparece aunque no haya medido; el operador, con sus dos mediciones.
+    assert all(row.tipo == "INSTITUCIONAL" and row.correoElectronico is None for row in rows)
+    operator = next(row for row in rows if row.total == 2)
+    finished = measurements.getMeasurement(db, team.operator, done.idMedicion).estadoMedicion  # el estado real, sin suponerlo
+    expected = {"COMPLETADA": "completadas", "INVALIDA": "invalidas"}[finished]
+    assert getattr(operator, expected) == 1 and operator.canceladas == 1 and operator.enCurso == 0
+    assert operator.ultimaMedicion is not None
+    assert not any(row.total == 0 and row.idInstitucionUsuario == operator.idInstitucionUsuario for row in rows)
+    assert not {"valores", "glucosaEstimada", "spo2", "frecuenciaCardiaca"} & set(operator.model_dump())  # solo conteos y fechas

@@ -18,13 +18,13 @@ FILTROS = [("Estado", "Operativo")]
 
 def individual(i: int, operativo: bool = True) -> DeviceRecord:
     return DeviceRecord(codigo=f"IND-{i:03d}", nombre=f"Glucómetro {i}", modelo="GL-200", estado="Operativo" if operativo else "Fuera de servicio",
-                        operativo=operativo, uso="Individual", responsable="paciente@correo.com.ar", sensor="LUM-S2", firmware="1.4.0",
+                        operativo=operativo, responsable="paciente@correo.com.ar", sensor="LUM-S2", firmware="1.4.0",
                         registrado=datetime(2026, 1, 10, 9, 0), institucional=False, institucion=None, incorporado=None)
 
 
 def institucional(i: int, institucion: str | None = "Hospital Central", incorporado: datetime | None = datetime(2026, 2, 3, 8, 0)) -> DeviceRecord:
     return DeviceRecord(codigo=f"INS-{i:03d}", nombre=f"Equipo {i}", modelo="GL-300", estado="Operativo", operativo=True,
-                        uso=institucion or "Institución", responsable="Enfermería", sensor="LUM-S3", firmware="2.0.1",
+                        responsable="Enfermería", sensor="LUM-S3", firmware="2.0.1",
                         registrado=datetime(2025, 6, 1, 8, 0), institucional=True, institucion=institucion, incorporado=incorporado)
 
 

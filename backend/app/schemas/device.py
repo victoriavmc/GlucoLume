@@ -256,6 +256,8 @@ class DeviceItem(BaseModel):
     # Solo en el inventario global (el institucional ya está acotado a una institución).
     nombreInstitucion: str | None = None
     responsable: DeviceResponsible | None
+    # Solo en el inventario global: cuántos usuarios tienen o usan el dispositivo (responsable, integrantes y cuentas individuales).
+    cantidadUsuarios: int | None = None
     # Solo en el inventario global: el dispositivo está vinculado a al menos una cuenta individual.
     vinculadoCuentasIndividuales: bool = False
     # Solo en el inventario global: correos de las cuentas individuales vinculadas.
@@ -331,6 +333,23 @@ class DeviceMeasurementPage(BaseModel):
     total: int
     pagina: int
     tamanioPagina: int
+
+
+class DeviceUserFollowUp(BaseModel):
+    """Seguimiento de un usuario vinculado al dispositivo: solo conteos por estado y fecha de la última medición (sin valores ni
+    datos del paciente). `tipo`: INSTITUCIONAL (responsable) o INDIVIDUAL (cuenta vinculada, solo en plataforma)."""
+
+    tipo: str
+    idInstitucionUsuario: uuid.UUID | None = None
+    nombre: str | None = None
+    apellido: str | None = None
+    correoElectronico: str | None = None
+    total: int
+    completadas: int
+    canceladas: int
+    invalidas: int
+    enCurso: int
+    ultimaMedicion: datetime | None = None
 
 
 class DeviceResolveResult(BaseModel):

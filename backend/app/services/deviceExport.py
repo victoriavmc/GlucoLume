@@ -16,14 +16,15 @@ from app.models.institution import Institution
 from app.services import device as deviceService
 from app.services import schemaCompat
 from app.services.csvExport import csvDate, csvText
-from app.services.deviceReport import DeviceRecord, inventoryFile
+from app.services.deviceReport import DeviceRecord, _plataforma, _responsableTexto, inventoryFile
 from app.services.exportAudit import auditedExport
 from app.services.tableExport import FormatoExportacion, tableFile
 from app.utils.timeZone import nowForDb
 
 EXPORT_TIPO_DATOS = "DISPOSITIVOS"
-COLUMNS = ("Código", "Nombre", "Modelo", "Estado", "Uso", "Responsable", "Sensor", "Firmware", "Registrado",
+COLUMNS = ("Código", "Nombre", "Modelo", "Estado", "Responsable", "Sensor", "Firmware", "Registrado",
            "Asignado a la institución desde")
+_SIN_INCORPORACION = len(COLUMNS) - 1  # en plataforma no se exporta la fecha de incorporación a una institución
 _ESTADO = {"OPERATIVO": "Operativo", "EN_MANTENIMIENTO": "En mantenimiento", "FUERA_DE_SERVICIO": "Fuera de servicio", "BAJA": "Descomisionado"}
 _TITULO = "Inventario de dispositivos"
 
@@ -34,13 +35,6 @@ def _ambito(scope: deviceService.Scope) -> str:
 
 def _personName(person) -> str:
     return " ".join(part for part in (person.nombre, person.apellido) if part) or "Sin nombre"
-
-
-def _uso(item, institutionName: str | None) -> str:
-    """Igual que la columna «Uso» del listado: la institución asignada, «Individual» o «Sin asignar»."""
-    if item.idInstitucionAsignada:
-        return item.nombreInstitucion or institutionName or "Institución"
-    return "Individual" if item.vinculadoCuentasIndividuales else "Sin asignar"
 
 
 def _responsable(item, scope: deviceService.Scope) -> str:
@@ -57,6 +51,13 @@ def _responsable(item, scope: deviceService.Scope) -> str:
     return "Vos" if item.esMio else "Sin asignar"
 
 
+def _asignados(db: Session, device: Device, scope: deviceService.Scope) -> str | None:
+    """Todos los usuarios del dispositivo, separados por «; » (solo en plataforma; igual en CSV, Excel y PDF)."""
+    if scope.idInstitucion is not None:
+        return None
+    return "; ".join(deviceService.assignedLabels(db, device, scope)) or "Sin usuarios"
+
+
 def _records(db: Session, scope: deviceService.Scope, devices: list[Device]) -> list[DeviceRecord]:
     """Un registro por dispositivo, con los mismos datos que muestra el listado para el alcance de la cuenta."""
     institutionName = None
@@ -70,18 +71,22 @@ def _records(db: Session, scope: deviceService.Scope, devices: list[Device]) -> 
         records.append(DeviceRecord(
             codigo=device.codigoDispositivo, nombre=device.nombre, modelo=device.modelo,
             estado=_ESTADO.get(device.estado, device.estado), operativo=device.estado == "OPERATIVO",
-            uso=_uso(item, institutionName), responsable=_responsable(item, scope), sensor=device.modeloSensor,
+            responsable=_responsable(item, scope), sensor=device.modeloSensor,
             firmware=device.versionFirmware, registrado=item.fechaRegistro, institucional=institucional,
             institucion=(item.nombreInstitucion or institutionName) if institucional else None,
             incorporado=item.fechaAsignacionInstitucional,
+            asignados=_asignados(db, device, scope),
         ))
     return records
 
 
 def _csvRows(records: list[DeviceRecord]) -> list[list[str]]:
-    """El CSV conserva sus columnas y su formato de siempre."""
-    return [[csvText(r.codigo), csvText(r.nombre), csvText(r.modelo), csvText(r.estado), csvText(r.uso), csvText(r.responsable),
+    """El CSV conserva sus columnas y su formato de siempre. En plataforma, «Responsable» pasa a «Asignado a» y no va la
+    fecha de incorporación (igual que en Excel y PDF)."""
+    plataforma = _plataforma(records)
+    rows = [[csvText(r.codigo), csvText(r.nombre), csvText(r.modelo), csvText(r.estado), csvText(_responsableTexto(r)),
              csvText(r.sensor), csvText(r.firmware), csvDate(r.registrado), csvDate(r.incorporado)] for r in records]
+    return [row[:_SIN_INCORPORACION] for row in rows] if plataforma else rows
 
 
 def _filtros(alcance: str, cantidad: int, busqueda: str | None, estado: str | None, asignado: bool | None,
@@ -107,7 +112,9 @@ def _filtros(alcance: str, cantidad: int, busqueda: str | None, estado: str | No
 
 def _archivo(formato: str, nombreBase: str, titulo: str, filtros: list[tuple[str, str]], records: list[DeviceRecord], now):
     if formato == "csv":
-        return tableFile("csv", nombreBase, titulo, COLUMNS, _csvRows(records), now)
+        columnas = COLUMNS if not _plataforma(records) else tuple(
+            "Asignado a" if c == "Responsable" else c for c in COLUMNS[:_SIN_INCORPORACION])
+        return tableFile("csv", nombreBase, titulo, columnas, _csvRows(records), now)
     return inventoryFile(formato, nombreBase, titulo, filtros, records, now)
 
 

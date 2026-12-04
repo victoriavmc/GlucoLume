@@ -24,9 +24,10 @@ SIN_DATO = "No registrado"
 _DOCUMENTO = "Inventario de dispositivos"
 HOJA_INDIVIDUAL = "Dispositivos individuales"
 HOJA_INSTITUCIONAL = "Dispositivos institucionales"
-ENCABEZADOS_INDIVIDUAL = ("Código", "Nombre", "Modelo", "Estado", "Tipo de uso", "Responsable", "Sensor", "Firmware", "Fecha de registro")
+ENCABEZADOS_INDIVIDUAL = ("Código", "Nombre", "Modelo", "Estado", "Responsable", "Sensor", "Firmware", "Fecha de registro")
+FECHA_INCORPORACION = "Fecha de incorporación a la institución"
 ENCABEZADOS_INSTITUCIONAL = ("Código", "Nombre", "Modelo", "Estado", "Institución", "Responsable", "Sensor", "Firmware",
-                             "Fecha de registro", "Fecha de incorporación a la institución")
+                             "Fecha de registro", FECHA_INCORPORACION)
 _COLUMNA_ESTADO = 3
 # Estado → (fondo suave, color del texto). Mismos tonos en el PDF y en el Excel.
 _ESTADO_COLORES = {
@@ -46,7 +47,6 @@ class DeviceRecord:
     modelo: str | None
     estado: str
     operativo: bool
-    uso: str  # «Individual», «Sin asignar» o el nombre de la institución (como en el CSV)
     responsable: str
     sensor: str
     firmware: str | None
@@ -54,6 +54,24 @@ class DeviceRecord:
     institucional: bool
     institucion: str | None
     incorporado: datetime | None
+    # Solo en plataforma: todos los usuarios que tienen o usan el dispositivo. Si viene, la columna es «Asignado a» (la lista completa).
+    asignados: str | None = None
+
+
+def _plataforma(records: list[DeviceRecord]) -> bool:
+    """Exportación de plataforma: todas las filas traen la lista de usuarios (la institución no)."""
+    return bool(records) and all(r.asignados is not None for r in records)
+
+
+def _columnas(encabezados: tuple[str, ...], records: list[DeviceRecord]) -> tuple[str, ...]:
+    """Plataforma: «Asignado a» (todos los usuarios) y sin la fecha de incorporación a una institución. Institución: «Responsable»."""
+    if _plataforma(records):
+        return tuple("Asignado a" if e == "Responsable" else e for e in encabezados if e != FECHA_INCORPORACION)
+    return encabezados
+
+
+def _responsableTexto(r: DeviceRecord) -> str:
+    return r.asignados if r.asignados is not None else _texto(r.responsable)
 
 
 def inventoryFile(formato: str, nombreBase: str, titulo: str, filtros: list[tuple[str, str]], records: list[DeviceRecord],
@@ -104,12 +122,15 @@ def _subtitulo(records: list[DeviceRecord], generado: datetime) -> str:
 
 
 def _filas_individual(records: list[DeviceRecord]) -> list[list]:
-    return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _texto(r.uso), _texto(r.responsable), _texto(r.sensor),
+    return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _responsableTexto(r), _texto(r.sensor),
              _texto(r.firmware), _dia(r.registrado) or SIN_DATO] for r in records]
 
 
 def _filas_institucional(records: list[DeviceRecord]) -> list[list]:
-    return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _texto(r.institucion), _texto(r.responsable),
+    if _plataforma(records):  # misma columna que el CSV de plataforma: sin fecha de incorporación
+        return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _texto(r.institucion), _responsableTexto(r),
+                 _texto(r.sensor), _texto(r.firmware), _dia(r.registrado) or SIN_DATO] for r in records]
+    return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _texto(r.institucion), _responsableTexto(r),
              _texto(r.sensor), _texto(r.firmware), _dia(r.registrado) or SIN_DATO, _dia(r.incorporado) or SIN_DATO]
             for r in records]
 
@@ -144,13 +165,13 @@ def _pdf(titulo: str, filtros: list[tuple[str, str]], records: list[DeviceRecord
     if individuales:
         contenido += [
             tpl.seccion(f"Dispositivos de uso individual ({len(individuales)})", estilos),
-            tpl.tablaInstitucional(ENCABEZADOS_INDIVIDUAL, _textos(_filas_individual(individuales)), estilos,
+            tpl.tablaInstitucional(_columnas(ENCABEZADOS_INDIVIDUAL, individuales), _textos(_filas_individual(individuales)), estilos,
                                    colorear=_colorearEstado),
         ]
     if institucionales:
         contenido += [
             tpl.seccion(f"Dispositivos de uso institucional ({len(institucionales)})", estilos),
-            tpl.tablaInstitucional(ENCABEZADOS_INSTITUCIONAL, _textos(_filas_institucional(institucionales)), estilos,
+            tpl.tablaInstitucional(_columnas(ENCABEZADOS_INSTITUCIONAL, institucionales), _textos(_filas_institucional(institucionales)), estilos,
                                    colorear=_colorearEstado),
         ]
     return tpl.pdfDocument(titulo, "Inventario de dispositivos", _DOCUMENTO, generado, contenido)
@@ -166,9 +187,9 @@ def _xlsx(titulo: str, filtros: list[tuple[str, str]], records: list[DeviceRecor
     _hojaResumen(resumen, titulo, filtros, records, generado)
     individuales, institucionales = _individuales(records), _institucionales(records)
     if individuales:
-        _hojaDetalle(book.create_sheet(HOJA_INDIVIDUAL), ENCABEZADOS_INDIVIDUAL, _filas_individual(individuales))
+        _hojaDetalle(book.create_sheet(HOJA_INDIVIDUAL), _columnas(ENCABEZADOS_INDIVIDUAL, individuales), _filas_individual(individuales))
     if institucionales:
-        _hojaDetalle(book.create_sheet(HOJA_INSTITUCIONAL), ENCABEZADOS_INSTITUCIONAL, _filas_institucional(institucionales))
+        _hojaDetalle(book.create_sheet(HOJA_INSTITUCIONAL), _columnas(ENCABEZADOS_INSTITUCIONAL, institucionales), _filas_institucional(institucionales))
     return tpl.guardarExcel(book)
 
 

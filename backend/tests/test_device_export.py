@@ -51,9 +51,12 @@ def inventory(db, mails, admin, team):
 def test_todos_exporta_el_inventario_con_las_columnas_del_listado(db, mails, admin, inventory):
     content, filename = deviceExport.exportDevices(db, globalScope(db, admin), alcance="TODOS")
     rows = rowsOf(content)
-    assert rows[0] == list(deviceExport.COLUMNS)
+    # En plataforma, «Responsable» pasa a «Asignado a»: todos los usuarios del dispositivo.
+    assert rows[0] == [("Asignado a" if c == "Responsable" else c) for c in deviceExport.COLUMNS[:-1]]  # sin fecha de incorporación
     assert len(rows) == 5  # encabezado + 4 dispositivos
     assert {row[0] for row in rows[1:]} == {"GL-0001", "GL-0002", "GL-0003", "GL-INST-1"}
+    asignado = rows[0].index("Asignado a")
+    assert all(row[asignado] for row in rows[1:])  # nunca vacío: «Sin usuarios» si no tiene ninguno
     assert filename.startswith("dispositivos-") and filename.endswith(".csv")
 
 
@@ -139,3 +142,42 @@ def test_http_exporta_para_el_administrador_y_para_la_propietaria(db, mails, adm
     device = inventory["first"].idDispositivo
     single = api(admin).post(f"/api/v1/devices/{device}/export?formato=pdf")
     assert single.status_code == 200 and single.content.startswith(b"%PDF")
+
+
+def test_asignado_a_lleva_todos_los_usuarios_en_csv_excel_y_pdf(db, mails, admin, inventory):
+    """La misma columna «Asignado a» con la lista completa en los tres formatos (no solo en el CSV)."""
+    import openpyxl
+
+    scope = globalScope(db, admin)
+    csvRows = rowsOf(deviceExport.exportDevices(db, scope, alcance="TODOS")[0])
+    xlsxBytes, _ = deviceExport.exportDevices(db, scope, alcance="TODOS", formato="xlsx")
+    book = openpyxl.load_workbook(io.BytesIO(xlsxBytes))
+    headers = [[cell.value for cell in sheet[1]] for sheet in book.worksheets if sheet.max_row]
+    assert any("Asignado a" in header for header in headers)  # al menos una hoja con la columna
+    for header in headers:
+        assert "Responsable" not in header and "Usuarios" not in header and "Uso" not in header and "Tipo de uso" not in header
+        assert "Fecha de incorporación a la institución" not in header  # solo en la institución
+    pdfBytes, _ = deviceExport.exportDevices(db, scope, alcance="TODOS", formato="pdf")
+    assert pdfBytes.startswith(b"%PDF")
+    assert "Asignado a" in csvRows[0] and "Uso" not in csvRows[0]
+    assert not any("incorporación" in cell or "incorporado" in cell.lower() for cell in csvRows[0])  # nada de la institución en plataforma
+    assert all(len(row) == len(csvRows[0]) for row in csvRows)
+    asignado = csvRows[0].index("Asignado a")
+    assert all(row[asignado] for row in csvRows[1:])
+
+
+def test_la_exportacion_de_un_dispositivo_no_lleva_la_fecha_de_incorporacion(db, mails, admin, inventory):
+    """El botón «Exportar datos del dispositivo» usa el mismo criterio de plataforma que el listado (CSV, Excel y PDF)."""
+    import openpyxl
+
+    scope = globalScope(db, admin)
+    device = inventory["first"]
+    rows = rowsOf(deviceExport.exportDevice(db, scope, device.idDispositivo, "csv")[0])
+    assert "Asignado a" in rows[0] and not any("incorporación" in cell or "incorporado" in cell.lower() for cell in rows[0])
+    assert len(rows[1]) == len(rows[0])
+    xlsxBytes, _ = deviceExport.exportDevice(db, scope, device.idDispositivo, "xlsx")
+    book = openpyxl.load_workbook(io.BytesIO(xlsxBytes))
+    for sheet in book.worksheets:
+        header = [cell.value for cell in sheet[1]] if sheet.max_row else []
+        assert "Fecha de incorporación a la institución" not in header
+    assert deviceExport.exportDevice(db, scope, device.idDispositivo, "pdf")[0].startswith(b"%PDF")
