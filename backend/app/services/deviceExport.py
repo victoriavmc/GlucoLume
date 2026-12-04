@@ -16,7 +16,7 @@ from app.models.institution import Institution
 from app.services import device as deviceService
 from app.services import schemaCompat
 from app.services.csvExport import csvDate, csvText
-from app.services.deviceReport import DeviceRecord, _plataforma, _responsableTexto, inventoryFile
+from app.services.deviceReport import PLATAFORMA_ENCABEZADOS, DeviceRecord, _plataforma, _responsableTexto, inventoryFile
 from app.services.exportAudit import auditedExport
 from app.services.tableExport import FormatoExportacion, tableFile
 from app.utils.timeZone import nowForDb
@@ -24,7 +24,10 @@ from app.utils.timeZone import nowForDb
 EXPORT_TIPO_DATOS = "DISPOSITIVOS"
 COLUMNS = ("Código", "Nombre", "Modelo", "Estado", "Responsable", "Sensor", "Firmware", "Registrado",
            "Asignado a la institución desde")
-_SIN_INCORPORACION = len(COLUMNS) - 1  # en plataforma no se exporta la fecha de incorporación a una institución
+# Dispositivo específico: una fila por usuario que tiene o usa el dispositivo, con su seguimiento (sin valores clínicos).
+DEVICE_USER_COLUMNS = ("Código", "Dispositivo", "Modelo", "Estado", "Nombre", "Apellido", "Correo electrónico", "Uso",
+                       "Mediciones totales", "Completadas", "Canceladas", "Inválidas", "En curso", "Última medición")
+_SIN_DATO_SEGUIMIENTO = "—"
 _ESTADO = {"OPERATIVO": "Operativo", "EN_MANTENIMIENTO": "En mantenimiento", "FUERA_DE_SERVICIO": "Fuera de servicio", "BAJA": "Descomisionado"}
 _TITULO = "Inventario de dispositivos"
 
@@ -51,11 +54,11 @@ def _responsable(item, scope: deviceService.Scope) -> str:
     return "Vos" if item.esMio else "Sin asignar"
 
 
-def _asignados(db: Session, device: Device, scope: deviceService.Scope) -> str | None:
-    """Todos los usuarios del dispositivo, separados por «; » (solo en plataforma; igual en CSV, Excel y PDF)."""
+def _usuarios(db: Session, device: Device, scope: deviceService.Scope) -> int | None:
+    """Cantidad de usuarios que tienen o usan el dispositivo (solo en plataforma). Sin nombres: el inventario no asigna a nadie."""
     if scope.idInstitucion is not None:
         return None
-    return "; ".join(deviceService.assignedLabels(db, device, scope)) or "Sin usuarios"
+    return len(deviceService.assignedLabels(db, device, scope))
 
 
 def _records(db: Session, scope: deviceService.Scope, devices: list[Device]) -> list[DeviceRecord]:
@@ -75,18 +78,19 @@ def _records(db: Session, scope: deviceService.Scope, devices: list[Device]) -> 
             firmware=device.versionFirmware, registrado=item.fechaRegistro, institucional=institucional,
             institucion=(item.nombreInstitucion or institutionName) if institucional else None,
             incorporado=item.fechaAsignacionInstitucional,
-            asignados=_asignados(db, device, scope),
+            usuarios=_usuarios(db, device, scope),
         ))
     return records
 
 
 def _csvRows(records: list[DeviceRecord]) -> list[list[str]]:
-    """El CSV conserva sus columnas y su formato de siempre. En plataforma, «Responsable» pasa a «Asignado a» y no va la
-    fecha de incorporación (igual que en Excel y PDF)."""
-    plataforma = _plataforma(records)
+    """El CSV conserva sus columnas y su formato de siempre. En plataforma, solo PLATAFORMA_ENCABEZADOS (igual que Excel y PDF)."""
+    if _plataforma(records):
+        return [[csvText(r.codigo), csvText(r.nombre), csvText(r.modelo), csvText(r.estado), str(r.usuarios), csvText(r.sensor),
+                 csvText(r.firmware), csvDate(r.registrado)] for r in records]
     rows = [[csvText(r.codigo), csvText(r.nombre), csvText(r.modelo), csvText(r.estado), csvText(_responsableTexto(r)),
              csvText(r.sensor), csvText(r.firmware), csvDate(r.registrado), csvDate(r.incorporado)] for r in records]
-    return [row[:_SIN_INCORPORACION] for row in rows] if plataforma else rows
+    return rows
 
 
 def _filtros(alcance: str, cantidad: int, busqueda: str | None, estado: str | None, asignado: bool | None,
@@ -112,8 +116,7 @@ def _filtros(alcance: str, cantidad: int, busqueda: str | None, estado: str | No
 
 def _archivo(formato: str, nombreBase: str, titulo: str, filtros: list[tuple[str, str]], records: list[DeviceRecord], now):
     if formato == "csv":
-        columnas = COLUMNS if not _plataforma(records) else tuple(
-            "Asignado a" if c == "Responsable" else c for c in COLUMNS[:_SIN_INCORPORACION])
+        columnas = PLATAFORMA_ENCABEZADOS if _plataforma(records) else COLUMNS
         return tableFile("csv", nombreBase, titulo, columnas, _csvRows(records), now)
     return inventoryFile(formato, nombreBase, titulo, filtros, records, now)
 
@@ -142,15 +145,34 @@ def exportDevices(db: Session, scope: deviceService.Scope, *, alcance: str, ids:
         return _archivo(formato, f"dispositivos-{now:%Y%m%d-%H%M}", _TITULO, filtros, _records(db, scope, devices), now)
 
 
+def _userRows(db: Session, scope: deviceService.Scope, device: Device) -> list[list[str]]:
+    """Una fila por usuario del dispositivo (institucionales y, en plataforma, cuentas individuales). Sin permiso de mediciones,
+    los conteos quedan en «—» (igual que el detalle, que no muestra el seguimiento a esa cuenta)."""
+    base = [csvText(device.codigoDispositivo), csvText(device.nombre), csvText(device.modelo),
+            csvText(_ESTADO.get(device.estado, device.estado))]
+    followUps = deviceService.followUpOf(db, scope, device)
+    if not followUps:
+        return [base + [csvText("Sin usuarios")] + [""] * (len(DEVICE_USER_COLUMNS) - len(base) - 1)]
+    conMediciones = scope.can("mediciones")
+    rows = []
+    for item in followUps:
+        uso = "Institucional" if item.tipo == "INSTITUCIONAL" else "Individual"
+        counts = [item.total, item.completadas, item.canceladas, item.invalidas, item.enCurso, csvDate(item.ultimaMedicion)] \
+            if conMediciones else [_SIN_DATO_SEGUIMIENTO] * 6
+        rows.append(base + [csvText(item.nombre), csvText(item.apellido), csvText(item.correoElectronico), uso,
+                            *[str(valor) if isinstance(valor, int) else valor for valor in counts]])
+    return rows
+
+
 def exportDevice(db: Session, scope: deviceService.Scope, idDispositivo: uuid.UUID, formato: FormatoExportacion = "csv") -> tuple[bytes, str]:
-    """Datos de un dispositivo (el mismo alcance que su detalle) en CSV, Excel o PDF. Devuelve (contenido, nombre del archivo)."""
+    """Datos de un dispositivo (el mismo alcance que su detalle): una fila por usuario con su seguimiento. CSV, Excel o PDF."""
     with auditedExport(db, scope.actor, EXPORT_TIPO_DATOS, ambito=_ambito(scope), idInstitucion=scope.idInstitucion,
                        formato=formato.upper()) as export:
         deviceService._require(db, scope, "ver", "CONSULTAR_DISPOSITIVO")
         device = deviceService._load(db, scope, idDispositivo)
+        rows = _userRows(db, scope, device)
         export.registros = 1
         now = nowForDb()
         safe = re.sub(r"[^A-Za-z0-9]+", "-", device.codigoDispositivo or "dispositivo").strip("-")[:40] or "dispositivo"
-        filtros = [("Código", device.codigoDispositivo)]
-        return _archivo(formato, f"dispositivo-{safe}-{now:%Y%m%d-%H%M}", f"Dispositivo {device.codigoDispositivo}", filtros,
-                        _records(db, scope, [device]), now)
+        return tableFile(formato, f"dispositivo-{safe}-{now:%Y%m%d-%H%M}", f"Dispositivo {device.codigoDispositivo}",
+                         DEVICE_USER_COLUMNS, rows, now)

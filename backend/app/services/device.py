@@ -515,7 +515,11 @@ def userFollowUp(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> list[De
     del dispositivo incluido) y, solo en plataforma, las cuentas individuales vinculadas. Solo conteos y fechas: nunca valores ni
     datos del paciente. Una medición cuenta para el integrante responsable de su paciente."""
     _require(db, scope, "mediciones", "CONSULTAR_MEDICIONES_DISPOSITIVO")
-    device = _load(db, scope, idDispositivo)
+    return followUpOf(db, scope, _load(db, scope, idDispositivo))
+
+
+def followUpOf(db: Session, scope: Scope, device: Device) -> list[DeviceUserFollowUp]:
+    """Lo mismo que `userFollowUp`, para un dispositivo ya cargado y sin volver a pedir permisos (lo usa la exportación)."""
     rows: list[DeviceUserFollowUp] = []
     for idRelacion in _institutionalRelations(db, device, scope.idInstitucion):
         person = _relationPerson(db, idRelacion, withEmail=scope.idInstitucion is None, idInstitucion=scope.idInstitucion)

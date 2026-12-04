@@ -24,6 +24,9 @@ SIN_DATO = "No registrado"
 _DOCUMENTO = "Inventario de dispositivos"
 HOJA_INDIVIDUAL = "Dispositivos individuales"
 HOJA_INSTITUCIONAL = "Dispositivos institucionales"
+# Plataforma: solo estas columnas (la cantidad de usuarios, nunca sus nombres: el inventario no asigna a nadie).
+PLATAFORMA_ENCABEZADOS = ("Código", "Dispositivo", "Modelo", "Estado", "Cantidad de usuarios que usan", "Sensor", "Firmware",
+                          "Fecha de registro")
 ENCABEZADOS_INDIVIDUAL = ("Código", "Nombre", "Modelo", "Estado", "Responsable", "Sensor", "Firmware", "Fecha de registro")
 FECHA_INCORPORACION = "Fecha de incorporación a la institución"
 ENCABEZADOS_INSTITUCIONAL = ("Código", "Nombre", "Modelo", "Estado", "Institución", "Responsable", "Sensor", "Firmware",
@@ -54,24 +57,24 @@ class DeviceRecord:
     institucional: bool
     institucion: str | None
     incorporado: datetime | None
-    # Solo en plataforma: todos los usuarios que tienen o usan el dispositivo. Si viene, la columna es «Asignado a» (la lista completa).
-    asignados: str | None = None
+    # Solo en plataforma: cantidad de usuarios que tienen o usan el dispositivo. Si viene, la columna es «Usuarios» (solo el número).
+    usuarios: int | None = None
 
 
 def _plataforma(records: list[DeviceRecord]) -> bool:
-    """Exportación de plataforma: todas las filas traen la lista de usuarios (la institución no)."""
-    return bool(records) and all(r.asignados is not None for r in records)
+    """Exportación de plataforma: todas las filas traen la cantidad de usuarios (la institución no)."""
+    return bool(records) and all(r.usuarios is not None for r in records)
 
 
 def _columnas(encabezados: tuple[str, ...], records: list[DeviceRecord]) -> tuple[str, ...]:
-    """Plataforma: «Asignado a» (todos los usuarios) y sin la fecha de incorporación a una institución. Institución: «Responsable»."""
+    """Plataforma: las columnas de PLATAFORMA_ENCABEZADOS. Institución: sus encabezados."""
     if _plataforma(records):
-        return tuple("Asignado a" if e == "Responsable" else e for e in encabezados if e != FECHA_INCORPORACION)
+        return PLATAFORMA_ENCABEZADOS
     return encabezados
 
 
 def _responsableTexto(r: DeviceRecord) -> str:
-    return r.asignados if r.asignados is not None else _texto(r.responsable)
+    return str(r.usuarios) if r.usuarios is not None else _texto(r.responsable)
 
 
 def inventoryFile(formato: str, nombreBase: str, titulo: str, filtros: list[tuple[str, str]], records: list[DeviceRecord],
@@ -121,15 +124,21 @@ def _subtitulo(records: list[DeviceRecord], generado: datetime) -> str:
     return f"Generado el {csvDate(generado)} · {cantidad} {etiqueta}"
 
 
+def _filas_plataforma(records: list[DeviceRecord]) -> list[list]:
+    return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, r.usuarios, _texto(r.sensor), _texto(r.firmware),
+             _dia(r.registrado) or SIN_DATO] for r in records]
+
+
 def _filas_individual(records: list[DeviceRecord]) -> list[list]:
+    if _plataforma(records):
+        return _filas_plataforma(records)
     return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _responsableTexto(r), _texto(r.sensor),
              _texto(r.firmware), _dia(r.registrado) or SIN_DATO] for r in records]
 
 
 def _filas_institucional(records: list[DeviceRecord]) -> list[list]:
-    if _plataforma(records):  # misma columna que el CSV de plataforma: sin fecha de incorporación
-        return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _texto(r.institucion), _responsableTexto(r),
-                 _texto(r.sensor), _texto(r.firmware), _dia(r.registrado) or SIN_DATO] for r in records]
+    if _plataforma(records):
+        return _filas_plataforma(records)
     return [[r.codigo, _texto(r.nombre), _texto(r.modelo), r.estado, _texto(r.institucion), _responsableTexto(r),
              _texto(r.sensor), _texto(r.firmware), _dia(r.registrado) or SIN_DATO, _dia(r.incorporado) or SIN_DATO]
             for r in records]
