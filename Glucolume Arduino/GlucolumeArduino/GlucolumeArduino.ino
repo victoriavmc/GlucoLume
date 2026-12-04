@@ -62,7 +62,7 @@
 #define MAX_INT             150     // 1500 ms (min. 40 lpm)
 #define STALE_MUESTRAS      300     // sin latido en 3 s: no se informa BPM/SpO2/glucosa
 #define LATIDOS_MIN         3       // latidos minimos antes de dar un resultado en pantalla
-#define TIEMPO_RESULTADO_MS 10000UL
+#define REFRESCO_RESULTADO_MS 1000UL  // con el dedo puesto, el resultado de pantalla se actualiza cada 1 s
 #define TIMEOUT_MEDIR_MS    40000UL
 #define MODO_GLUCO_DEMO_INICIAL 1   // 1 = pruebas: glucosa SINTETICA (Origen:DEMO). Poner 0 antes de usar en serio
 #define R_MIN               0.2f
@@ -577,13 +577,25 @@ enum Estado : uint8_t { ESPERA, CARGANDO, RESULTADO };
 static Estado   estado = ESPERA;
 static uint32_t tEstado = 0;
 static int      bpmFinal = 0, spo2Final = 0;
-static char     gluFinal[8];             // "117" o "--" (congelado 10 s)
+static char     gluFinal[8];             // "117" o "--" (se actualiza mientras siga el dedo)
+static uint32_t tRefrescoResultado = 0;  // última actualización del resultado de pantalla
 static bool     demoFinal = false;       // el resultado de pantalla es de prueba (DEMO)
 static uint16_t resultadoId = 0;         // numero del ultimo resultado mostrado
 
 static void cambiarEstado(uint8_t nuevo, uint32_t ahora) {
   estado = (Estado)nuevo;
   tEstado = ahora;
+}
+
+// Copia los valores vigentes a la pantalla (BPM, SpO2 y glucosa con su origen).
+static void fijarResultado(float bpmOut, float spo2Out) {
+  bpmFinal = (int)(bpmOut + 0.5f);
+  spo2Final = (int)(spo2Out + 0.5f);
+  uint8_t og = origenGlucosa();
+  demoFinal = (og == 0);
+  if (og == 0) snprintf(gluFinal, sizeof(gluFinal), "%d", (int)(valorGlucosaDemo() + 0.5f));
+  else if (og == 1) snprintf(gluFinal, sizeof(gluFinal), "%d", (int)(glucose + 0.5f));
+  else strcpy(gluFinal, "--");
 }
 
 static void actualizarEstado(uint32_t ahora, float bpmOut, float spo2Out) {
@@ -599,14 +611,9 @@ static void actualizarEstado(uint32_t ahora, float bpmOut, float spo2Out) {
       if (!dedo) {
         cambiarEstado(ESPERA, ahora);
       } else if (nInt >= LATIDOS_MIN && nSpo2 >= LATIDOS_MIN && bpmOut > 0 && spo2Out > 0) {
-        bpmFinal = (int)(bpmOut + 0.5f);
-        spo2Final = (int)(spo2Out + 0.5f);
-        uint8_t og = origenGlucosa();
-        demoFinal = (og == 0);
-        if (og == 0) snprintf(gluFinal, sizeof(gluFinal), "%d", (int)(valorGlucosaDemo() + 0.5f));
-        else if (og == 1) snprintf(gluFinal, sizeof(gluFinal), "%d", (int)(glucose + 0.5f));
-        else strcpy(gluFinal, "--");
+        fijarResultado(bpmOut, spo2Out);
         resultadoId++;
+        tRefrescoResultado = ahora;
         cambiarEstado(RESULTADO, ahora);
       } else if (ahora - tEstado > TIMEOUT_MEDIR_MS) {
         reiniciarAlgoritmo();
@@ -615,11 +622,12 @@ static void actualizarEstado(uint32_t ahora, float bpmOut, float spo2Out) {
       break;
 
     case RESULTADO:
+      // Con el dedo puesto el algoritmo sigue corriendo y el resultado se actualiza; sin dedo vuelve a ESPERA.
       if (!dedo) {
         cambiarEstado(ESPERA, ahora);
-      } else if (ahora - tEstado >= TIEMPO_RESULTADO_MS) {
-        reiniciarAlgoritmo();
-        cambiarEstado(CARGANDO, ahora);
+      } else if (bpmOut > 0 && spo2Out > 0 && ahora - tRefrescoResultado >= REFRESCO_RESULTADO_MS) {
+        fijarResultado(bpmOut, spo2Out);
+        tRefrescoResultado = ahora;
       }
       break;
   }
