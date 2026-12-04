@@ -29,14 +29,15 @@ const float    ENV_DECAY   = 0.99f;
 const float    MIN_AMP     = 40.0f;
 const uint32_t REFRACT     = 30;           // 300 ms (muestras de 10 ms)
 const uint32_t MAX_INT     = 150;          // 1,5 s
-const uint32_t VIGENCIA    = 300;          // 3 s sin latido = no vigente
+const uint32_t VIGENCIA_MS = 3000;         // 3 s (tiempo real) sin latido = no vigente
 
 bool     dedo = false;
 uint32_t muestra = 0;                      // 1 muestra = 10 ms
 float    dcIr = 0, dcRed = 0, smIr = 0, smRed = 0, acIr = 0, envIr = 0;
 float    minIr, maxIr, minRed, maxRed;
 bool     armado = false;
-uint32_t ultimoLatido = 0;
+uint32_t ultimoLatido = 0;                 // en muestras (periodo refractario)
+uint32_t ultimoLatidoMs = 0;               // en milisegundos (vigencia de los datos)
 
 uint16_t intervalos[4];
 uint8_t  nInt = 0, iInt = 0;
@@ -159,6 +160,7 @@ void registrarLatido() {
       bpm = 6000.0f * nInt / (float)suma;
       calcularSpo2();
       glu = glucosaDemo();
+      ultimoLatidoMs = millis();
     }
   }
   ultimoLatido = muestra;
@@ -202,13 +204,15 @@ void reiniciarMedicion() {
   minIr = maxIr = minRed = maxRed = 0;
   armado = false;
   ultimoLatido = 0;
+  ultimoLatidoMs = 0;
   nInt = iInt = 0;
   nSpo2 = iSpo2 = 0;
   bpm = spo2 = glu = 0;
 }
 
 bool valoresVigentes() {
-  return dedo && nInt > 0 && (muestra - ultimoLatido <= VIGENCIA);
+  // Tiempo real: si el sensor se detiene, los valores caducan y no quedan congelados
+  return dedo && nInt > 0 && (millis() - ultimoLatidoMs <= VIGENCIA_MS);
 }
 
 // ---------- 7. SALIDA (USB y Bluetooth), una vez por segundo ----------
