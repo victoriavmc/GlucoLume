@@ -4,7 +4,7 @@
 // modifica desde la lista es el estado; la autorización de cada operación se vuelve a validar en el servidor.
 
 import {
-  AlertCircle, Archive, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, PackageOpen, Plus, Search, Wrench,
+  AlertCircle, Archive, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, PackageOpen, Search, Wrench,
 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -298,12 +298,6 @@ export function DevicesInventory({
     }
   }
 
-  const register = (
-    <button type="button" className="btn btn-primary" onClick={() => { setNotice(''); setRegistering(true); }}>
-      <Plus size={18} aria-hidden="true" /> Registrar dispositivo
-    </button>
-  );
-
   const rowActions = (device) => {
     // El código ya lleva al detalle; el menú agrupa las operaciones individuales. Un descomisionado no cambia de estado.
     const items = [];
@@ -316,8 +310,7 @@ export function DevicesInventory({
 
   return (
     <div className={embedded ? 'inventory' : 'page inventory'}>
-      <PageHeader as={embedded ? 'h2' : 'h1'} title={title} description={lead}
-        actions={canRegister && !registering ? register : undefined} />
+      <PageHeader as={embedded ? 'h2' : 'h1'} title={title} description={lead} />
       {notice && <Alert kind="success">{notice}</Alert>}
       {error && !loadFailed && <Alert>{error}</Alert>}
 
