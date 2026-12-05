@@ -9,8 +9,9 @@ import { Archive, Bell, BellOff, CheckCircle2, CopyPlus, Download, History, Penc
 import { useCallback, useEffect, useState } from 'react';
 
 import * as matricesApi from '../../../api/matricesApi.js';
+import { ActionMenu } from '../../../components/ActionMenu.jsx';
 import { Badge, toneFromClass } from '../../../components/Badge.jsx';
-import { Alert, SelectField, SubmitButton, TextField } from '../../../components/FormControls.jsx';
+import { Alert, SubmitButton, TextField } from '../../../components/FormControls.jsx';
 import { saveBlob } from '../../../utils/downloadFile.js';
 import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
 import '../institutions/exportControls.css';
@@ -96,7 +97,6 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
   const [confirming, setConfirming] = useState(null);
   const [busy, setBusy] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const [exportFormat, setExportFormat] = useState('csv');
   const [editingRule, setEditingRule] = useState(null); // null: cerrado · 'new' · regla
   const [validation, setValidation] = useState(null);
   const [audit, setAudit] = useState(null);
@@ -153,12 +153,12 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
 
   // Exportar: la API decide quién puede ver la matriz (la plataforma, para las globales; propietario y moderador, para las suyas)
   // y audita cada exportación. Acá solo se descarga lo que devuelve.
-  async function exportRules() {
+  async function exportRules(formato) {
     setExporting(true);
     setError('');
     setNotice('');
     try {
-      const { blob, filename } = await matricesApi.exportMatrix(idMatriz, exportFormat);
+      const { blob, filename } = await matricesApi.exportMatrix(idMatriz, formato);
       saveBlob(blob, filename);
       setNotice(`Exportación lista: ${filename}.`);
     } catch (exportFailure) {
@@ -332,10 +332,11 @@ export function MatrixDetail({ idMatriz, onOpenMatrix, onDeleted, handleOperatio
             <span className="field-hint">Descarga la matriz y sus reglas en el formato elegido.</span>
           </div>
           <div className="export-toolbar matrix-export">
-            <SelectField label="Formato" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)} options={EXPORT_FORMATS} />
-            <button type="button" className="btn btn-outline" disabled={exporting} onClick={exportRules}>
-              <Download size={16} aria-hidden="true" /> Exportar matriz y reglas
-            </button>
+            <div className="matrix-download">
+              <ActionMenu label="Exportar matriz y reglas" align="left" buttonClassName="btn btn-primary"
+                trigger={<><Download size={16} aria-hidden="true" /> Exportar</>}
+                items={EXPORT_FORMATS.map((option) => ({ key: option.value, label: option.label, disabled: exporting, onSelect: () => exportRules(option.value) }))} />
+            </div>
           </div>
         </div>
       </section>

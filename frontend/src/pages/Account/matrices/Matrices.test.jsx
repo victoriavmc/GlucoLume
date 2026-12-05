@@ -841,8 +841,8 @@ describe('Exportar una matriz con sus reglas', () => {
     }, PLATFORM);
     renderAt(`/app/matrices/${MID}`);
     const user = userEvent.setup();
-    await user.selectOptions(await screen.findByLabelText('Formato'), 'xlsx');
-    await user.click(screen.getByRole('button', { name: 'Exportar matriz y reglas' }));
+    await user.click(await screen.findByRole('button', { name: 'Exportar matriz y reglas' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Excel (.xlsx)' }));
     expect(await screen.findByText('Exportación lista: matriz-prueba.xlsx.')).toBeInTheDocument();
     expect(calls.find((call) => call.key === `POST /matrices/${MID}/export`).url).toMatch(/\?formato=xlsx$/);
   });
@@ -855,6 +855,7 @@ describe('Exportar una matriz con sus reglas', () => {
     renderAt(`/app/matrices/${MID}`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Exportar matriz y reglas' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     expect(await screen.findByText('Exportación lista: matriz-prueba.csv.')).toBeInTheDocument();
     expect(calls.some((call) => call.key === `POST /matrices/${MID}/export`)).toBe(true);
     expect(URL.createObjectURL).toHaveBeenCalled();
@@ -869,6 +870,7 @@ describe('Exportar una matriz con sus reglas', () => {
     renderAt(`/app/instituciones/${ID}/matrices/${MID}`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Exportar matriz y reglas' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     expect(await screen.findByText('Exportación lista: matriz-prueba.csv.')).toBeInTheDocument();
   });
 
@@ -880,6 +882,7 @@ describe('Exportar una matriz con sus reglas', () => {
     renderAt(`/app/matrices/${MID}`);
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Exportar matriz y reglas' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     expect(await screen.findByText('No encontramos esa matriz.')).toBeInTheDocument();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });

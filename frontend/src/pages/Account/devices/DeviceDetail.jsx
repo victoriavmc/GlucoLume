@@ -5,6 +5,7 @@
 import { Ban, Cpu, Download, Link2Off, Pencil, UserCog } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { ActionMenu } from '../../../components/ActionMenu.jsx';
 import { Badge, toneFromClass } from '../../../components/Badge.jsx';
 import { Alert, SelectField, SubmitButton, TextField } from '../../../components/FormControls.jsx';
 import { saveBlob } from '../../../utils/downloadFile.js';
@@ -69,7 +70,6 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
   const [responsibles, setResponsibles] = useState([]);
   const [userFilter, setUserFilter] = useState({ texto: '', tipo: '' });
   const [followUp, setFollowUp] = useState(null); // seguimiento por usuario (null mientras carga)
-  const [exportFormat, setExportFormat] = useState('csv');
   const [exporting, setExporting] = useState(false);
 
   const adopt = useCallback((loaded) => {
@@ -107,12 +107,12 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
     (institutional ? api.responsibles() : api.institutionResponsibles(device.idInstitucionAsignada)).then(setResponsibles, () => setResponsibles([]));
   }, [api, institutional, permisos?.puedeCambiarResponsable, device?.idInstitucionAsignada]);
 
-  async function exportDevice() {
+  async function exportDevice(formato) {
     setExporting(true);
     setError('');
     setNotice('');
     try {
-      const { blob, filename } = await api.exportOne(idDispositivo, exportFormat);
+      const { blob, filename } = await api.exportOne(idDispositivo, formato);
       saveBlob(blob, filename);
       setNotice(`Exportación lista: ${filename}.`);
     } catch (failure) {
@@ -201,14 +201,9 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
           <Row label="Asignado desde">{device.fechaAsignacionInstitucional && formatDateTime(device.fechaAsignacionInstitucional)}</Row>
         </dl>
         <div className="export-toolbar device-export" role="group" aria-label="Exportar datos del dispositivo">
-          <select className="field-input field-select" aria-label="Formato de exportación" value={exportFormat}
-            onChange={(event) => setExportFormat(event.target.value)}>
-            {EXPORT_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </select>
-          <button type="button" className="btn btn-outline btn-sm" disabled={exporting} aria-busy={exporting || undefined}
-            onClick={exportDevice}>
-            <Download size={16} aria-hidden="true" /> Exportar datos del dispositivo
-          </button>
+          <ActionMenu label="Exportar datos del dispositivo" buttonClassName="btn btn-primary btn-sm"
+            trigger={<><Download size={16} aria-hidden="true" /> Exportar</>}
+            items={EXPORT_FORMATS.map((item) => ({ key: item.value, label: item.label, onSelect: () => exportDevice(item.value), disabled: exporting }))} />
         </div>
         {retired && <Alert kind="info">Este dispositivo fue descomisionado: se conserva su historial pero ya no admite cambios ni mediciones nuevas.</Alert>}
       </section>

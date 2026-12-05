@@ -537,17 +537,20 @@ describe('Exportar dispositivos', () => {
     URL.revokeObjectURL = vi.fn();
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/dispositivos`);
-    expect(await screen.findByRole('button', { name: /Exportar seleccionados/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Exportar dispositivos' })).toBeEnabled();
     await user.click(await screen.findByLabelText('Seleccionar GL-0001'));
-    await user.selectOptions(screen.getByLabelText('Formato de exportación'), 'xlsx');
-    await user.click(screen.getByRole('button', { name: 'Exportar seleccionados (1)' }));
+    expect(screen.getByText('Se exportan los 1 marcados')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exportar dispositivos' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Excel (.xlsx)' }));
     await waitFor(() => expect(calls.some((call) => call.key === `POST ${BASE}/export`)).toBe(true));
     const selected = calls.find((call) => call.key === `POST ${BASE}/export`);
     expect(selected.url).toContain('formato=xlsx');
     expect(selected.body).toEqual({ alcance: 'SELECCION', idsDispositivo: [DID] });
     expect(await screen.findByText('Exportación lista: dispositivos-prueba.xlsx.')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Exportar todos/ }));
+    await user.click(screen.getByLabelText('Seleccionar GL-0001'));
+    await user.click(screen.getByRole('button', { name: 'Exportar dispositivos' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     await waitFor(() => expect(calls.filter((call) => call.key === `POST ${BASE}/export`)).toHaveLength(2));
     expect(calls.filter((call) => call.key === `POST ${BASE}/export`)[1].body).toEqual({ alcance: 'TODOS' });
   });

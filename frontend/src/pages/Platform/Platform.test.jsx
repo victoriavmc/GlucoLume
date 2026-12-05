@@ -869,31 +869,39 @@ describe('Instituciones: listado, selección y exportación', () => {
     URL.revokeObjectURL = () => {};
   });
 
-  it('pagina de a 25 y exporta solo las marcadas o todas las filtradas', async () => {
+  it('pagina de a 25 y exporta en el formato elegido: las marcadas o todas las filtradas', async () => {
     const { calls } = panel(me(), ADMIN_ACCOUNT, { 'POST /platform/institutions/export': exportResponse });
     const user = userEvent.setup();
     renderAt('/plataforma/instituciones');
     const table = within(await screen.findByRole('table', { name: 'Instituciones registradas en GlucoLume' }));
     expect(table.getByText('Clínica Sur').closest('tr')).toBeInTheDocument();
     expect(new URL(calls.find((call) => call.key === 'GET /platform/institutions').url).searchParams.get('tamanio')).toBe('25');
+    const exportCalls = () => calls.filter((call) => call.key === 'POST /platform/institutions/export');
 
-    expect(screen.getByRole('button', { name: /Exportar seleccionadas$/ })).toBeDisabled();
-    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar Clínica Sur' }));
-    await user.click(screen.getByRole('button', { name: 'Exportar seleccionadas (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Exportar' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     expect(await screen.findByText('Exportación lista: instituciones-prueba.csv.')).toBeInTheDocument();
-    expect(calls.find((call) => call.key === 'POST /platform/institutions/export').body).toEqual({ alcance: 'SELECCION', idsInstitucion: ['i-2'] });
+    expect(exportCalls().at(-1).body).toEqual({ alcance: 'TODAS' });
+    expect(new URL(exportCalls().at(-1).url).searchParams.get('formato')).toBe('csv');
 
-    await user.click(screen.getByRole('button', { name: /Exportar todas/ }));
-    await waitFor(() => expect(calls.filter((call) => call.key === 'POST /platform/institutions/export').at(-1).body).toEqual({ alcance: 'TODAS' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar Clínica Sur' }));
+    await user.click(screen.getByRole('button', { name: 'Exportar' }));
+    expect(screen.getByText('Se exportan las 1 marcadas')).toBeInTheDocument();
+    await user.click(screen.getByRole('menuitem', { name: 'Excel (.xlsx)' }));
+    await waitFor(() => expect(exportCalls()).toHaveLength(2));
+    expect(exportCalls().at(-1).body).toEqual({ alcance: 'SELECCION', idsInstitucion: ['i-2'] });
+    expect(new URL(exportCalls().at(-1).url).searchParams.get('formato')).toBe('xlsx');
   });
 
-  it('marcar todas selecciona la página visible', async () => {
+  it('el desplegable de Exportar se cierra con Escape', async () => {
     panel(me(), ADMIN_ACCOUNT);
     const user = userEvent.setup();
     renderAt('/plataforma/instituciones');
     await screen.findByRole('table', { name: 'Instituciones registradas en GlucoLume' });
-    await user.click(screen.getByRole('checkbox', { name: 'Seleccionar todas las de esta página' }));
-    expect(screen.getByRole('button', { name: 'Exportar seleccionadas (2)' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Exportar' }));
+    expect(screen.getByRole('menuitem', { name: 'PDF (.pdf)' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menuitem', { name: 'PDF (.pdf)' })).not.toBeInTheDocument();
   });
 });
 
@@ -912,6 +920,7 @@ describe('Informe de una institución', () => {
     renderAt('/plataforma/instituciones/i-1');
     await screen.findByRole('heading', { name: 'Centro Médico San José' });
     await user.click(screen.getByRole('button', { name: 'Exportar informe de la institución' }));
+    await user.click(screen.getByRole('menuitem', { name: 'CSV (.csv)' }));
     expect(await screen.findByText('Informe listo: informe-prueba.csv.')).toBeInTheDocument();
     expect(calls.some((call) => call.key === 'POST /platform/institutions/i-1/informe')).toBe(true);
   });

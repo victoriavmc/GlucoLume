@@ -22,20 +22,6 @@
   margin-top: 2px;
 }
 
-.action-menu-list {
-  position: absolute;
-  z-index: 20;
-  top: calc(100% + 4px);
-  min-width: 230px;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-
 .action-menu-group {
   margin-top: 6px;
   padding-top: 6px;

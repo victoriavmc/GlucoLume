@@ -209,8 +209,7 @@ export function DevicesInventory({
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(() => new Set()); // dispositivos marcados para exportar (solo de la página visible)
-  const [exportFormat, setExportFormat] = useState('csv');
-  const [exporting, setExporting] = useState(null); // clave de la exportación en curso: evita pedidos repetidos
+  const [exporting, setExporting] = useState(false); // evita pedidos repetidos mientras se descarga
 
   const beginRequest = useLatestRequest(); // una respuesta lenta de un filtro anterior no pisa a la del filtro actual
 
@@ -281,18 +280,20 @@ export function DevicesInventory({
     asignado: filters.asignado === '' ? undefined : filters.asignado === 'true',
   });
 
-  async function handleExport(key, body) {
-    setExporting(key);
+  // Exporta lo marcado si hay selección; si no, todos los dispositivos que cumplen los filtros actuales.
+  async function handleExport(formato) {
+    const body = selected.size > 0 ? { alcance: 'SELECCION', idsDispositivo: [...selected] } : { alcance: 'TODOS', ...exportFilters() };
+    setExporting(true);
     setError('');
     setNotice('');
     try {
-      const { blob, filename } = await api.exportList(body, exportFormat);
+      const { blob, filename } = await api.exportList(body, formato);
       saveBlob(blob, filename);
       setNotice(`Exportación lista: ${filename}.`);
     } catch (failure) {
       setError(handleOperationError(failure));
     } finally {
-      setExporting(null);
+      setExporting(false);
     }
   }
 
@@ -359,18 +360,11 @@ export function DevicesInventory({
         ) : (
           <>
             <div className="export-toolbar device-export" role="group" aria-label="Exportar dispositivos">
-              <select className="field-input field-select" aria-label="Formato de exportación" value={exportFormat}
-                onChange={(event) => setExportFormat(event.target.value)}>
-                {EXPORT_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-              </select>
-              <button type="button" className="btn btn-outline btn-sm" disabled={selected.size === 0 || exporting !== null}
-                onClick={() => handleExport('seleccion', { alcance: 'SELECCION', idsDispositivo: [...selected] })}>
-                <Download size={16} aria-hidden="true" /> Exportar seleccionados{selected.size > 0 ? ` (${selected.size})` : ''}
-              </button>
-              <button type="button" className="btn btn-outline btn-sm" disabled={exporting !== null}
-                onClick={() => handleExport('todos', { alcance: 'TODOS', ...exportFilters() })}>
-                <Download size={16} aria-hidden="true" /> Exportar {filtered ? 'los filtrados' : 'todos'} ({page.total})
-              </button>
+              <span className="field-hint">{selected.size > 0
+                ? `Se exportan los ${selected.size} marcados`
+                : `Se exportan ${filtered ? 'los filtrados' : 'todos'} (${page.total})`}</span>
+              <ActionMenu label="Exportar dispositivos" buttonClassName="btn btn-primary btn-sm" trigger={<><Download size={16} aria-hidden="true" /> Exportar</>}
+                items={EXPORT_FORMATS.map((item) => ({ key: item.value, label: item.label, onSelect: () => handleExport(item.value), disabled: exporting }))} />
             </div>
             <div className="table-scroll">
               <table className="data-table device-table" aria-label="Dispositivos">

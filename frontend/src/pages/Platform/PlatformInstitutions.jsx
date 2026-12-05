@@ -9,6 +9,7 @@ import { Link, useParams } from 'react-router-dom';
 import * as institutionsApi from '../../api/institutionsApi.js';
 import * as platformApi from '../../api/platformApi.js';
 import { friendlyError } from '../../auth/errorMessages.js';
+import { ActionMenu } from '../../components/ActionMenu.jsx';
 import { Badge } from '../../components/Badge.jsx';
 import { EmptyState } from '../../components/EmptyState.jsx';
 import { Alert } from '../../components/FormControls.jsx';
@@ -35,8 +36,7 @@ export function InstitutionsTable({ pageSize = 25, compact = false }) {
   const [page, setPage] = useState(1);
   const [state, setState] = useState({ data: null, error: '' });
   const [selected, setSelected] = useState(() => new Set()); // instituciones marcadas para exportar (solo de la página visible)
-  const [exportFormat, setExportFormat] = useState('csv');
-  const [exporting, setExporting] = useState(null); // clave de la exportación en curso: evita pedidos repetidos
+  const [exporting, setExporting] = useState(false); // evita pedidos repetidos mientras se descarga
   const [exportError, setExportError] = useState('');
   const [notice, setNotice] = useState('');
 
@@ -73,18 +73,22 @@ export function InstitutionsTable({ pageSize = 25, compact = false }) {
     setSelected(allVisibleSelected ? new Set() : new Set(visibleIds));
   }
 
-  async function handleExport(key, body) {
-    setExporting(key);
+  // Exporta lo marcado si hay selección; si no, todas las instituciones que cumplen los filtros actuales.
+  async function handleExport(formato) {
+    const body = selected.size > 0
+      ? { alcance: 'SELECCION', idsInstitucion: [...selected] }
+      : { alcance: 'TODAS', busqueda: query || undefined, estado: status || undefined };
+    setExporting(true);
     setExportError('');
     setNotice('');
     try {
-      const { blob, filename } = await institutionsApi.exportPlatformInstitutions(body, exportFormat);
+      const { blob, filename } = await institutionsApi.exportPlatformInstitutions(body, formato);
       saveBlob(blob, filename);
       setNotice(`Exportación lista: ${filename}.`);
     } catch (failure) {
       setExportError(friendlyError(failure));
     } finally {
-      setExporting(null);
+      setExporting(false);
     }
   }
 
@@ -107,20 +111,11 @@ export function InstitutionsTable({ pageSize = 25, compact = false }) {
       </form>
       {data && data.total > 0 && (
         <div className="export-toolbar" role="group" aria-label="Exportar instituciones">
-          <label className="pd-status">
-            <span className="field-label">Formato</span>
-            <select className="field-input field-select" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)}>
-              {EXPORT_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <button type="button" className="btn btn-outline btn-sm" disabled={selected.size === 0 || exporting !== null}
-            onClick={() => handleExport('seleccion', { alcance: 'SELECCION', idsInstitucion: [...selected] })}>
-            <Download size={16} aria-hidden="true" /> Exportar seleccionadas{selected.size > 0 ? ` (${selected.size})` : ''}
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" disabled={exporting !== null}
-            onClick={() => handleExport('todas', { alcance: 'TODAS', busqueda: query || undefined, estado: status || undefined })}>
-            <Download size={16} aria-hidden="true" /> Exportar todas{query || status ? ' las filtradas' : ''} ({n(data.total)})
-          </button>
+          <span className="field-hint">{selected.size > 0
+            ? `Se exportan las ${selected.size} marcadas`
+            : `Se exportan todas${query || status ? ' las filtradas' : ''} (${n(data.total)})`}</span>
+          <ActionMenu label="Exportar" buttonClassName="btn btn-primary btn-sm" trigger={<><Download size={16} aria-hidden="true" /> Exportar</>}
+            items={EXPORT_FORMATS.map((item) => ({ key: item.value, label: item.label, onSelect: () => handleExport(item.value), disabled: exporting }))} />
         </div>
       )}
       {exportError && <Alert>{exportError}</Alert>}
@@ -188,12 +183,11 @@ function Mini({ label, value, hint }) {
 
 /** Informe de UNA institución (CSV, Excel o PDF): institución, moderadores, operadores, pacientes (solo cantidades) y dispositivos. */
 function InstitutionReportExport({ idInstitucion }) {
-  const [formato, setFormato] = useState('csv');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function handleExport() {
+  async function handleExport(formato) {
     setBusy(true);
     setError('');
     setNotice('');
@@ -210,15 +204,9 @@ function InstitutionReportExport({ idInstitucion }) {
 
   return (
     <div className="export-toolbar" role="group" aria-label="Exportar informe de la institución">
-      <label className="pd-status">
-        <span className="field-label">Formato</span>
-        <select className="field-input field-select" value={formato} onChange={(event) => setFormato(event.target.value)}>
-          {EXPORT_FORMATS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>
-      <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={handleExport}>
-        <Download size={16} aria-hidden="true" /> Exportar informe de la institución
-      </button>
+      <ActionMenu label="Exportar informe de la institución" buttonClassName="btn btn-primary btn-sm"
+        trigger={<><Download size={16} aria-hidden="true" /> Exportar</>}
+        items={EXPORT_FORMATS.map((item) => ({ key: item.value, label: item.label, onSelect: () => handleExport(item.value), disabled: busy }))} />
       {error && <Alert>{error}</Alert>}
       {notice && <p className="field-hint" role="status">{notice}</p>}
     </div>
