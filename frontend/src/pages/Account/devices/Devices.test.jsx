@@ -137,67 +137,6 @@ describe('Inventario global (plataforma)', () => {
     expect(calls.some((call) => call.key.startsWith('GET /devices'))).toBe(false);
   });
 
-  it('registra un dispositivo con sensor MAX30100 o MAX30102 y refresca el listado', async () => {
-    const { calls } = routes(ADMIN, {
-      'GET /devices': [page([]), page([item({ modeloSensor: 'MAX30100' })])],
-      'GET /devices/summary': jsonResponse(200, COUNTS),
-      'GET /devices/institutions': jsonResponse(200, [{ idInstitucion: ID, nombre: 'Centro Médico San José' }]),
-      'POST /devices': jsonResponse(201, detail({ modeloSensor: 'MAX30100' })),
-    });
-    const user = userEvent.setup();
-    renderAt('/app/dispositivos');
-    await user.click(await screen.findByRole('button', { name: /Registrar dispositivo/ }));
-    const form = screen.getByRole('form', { name: /Registrar dispositivo/ }) ?? screen.getByRole('heading', { name: 'Registrar dispositivo' }).closest('form');
-    const sensor = within(form).getByLabelText('Modelo del sensor');
-    expect(within(sensor).getAllByRole('option').map((o) => o.textContent)).toEqual(['MAX30100', 'MAX30102']);
-    expect(within(within(form).getByLabelText('Estado')).getAllByRole('option').map((o) => o.textContent))
-      .toEqual(['Operativo', 'En mantenimiento', 'Fuera de servicio']); // el retiro no es un estado de alta
-    await user.click(within(form).getByRole('button', { name: /Registrar dispositivo/ }));
-    expect(within(form).getByText(/Ingresá el código único/)).toBeInTheDocument();
-    expect(calls.some((call) => call.key === 'POST /devices')).toBe(false);
-    await user.type(within(form).getByLabelText('Código único del dispositivo'), 'GL-0001');
-    await user.type(within(form).getByLabelText('Nombre descriptivo'), 'Prototipo 1');
-    await user.selectOptions(sensor, 'MAX30100');
-    await user.type(within(form).getByLabelText('Versión de firmware'), '1.0.0');
-    await user.click(within(form).getByRole('button', { name: /Registrar dispositivo/ }));
-    expect(await screen.findByText('Registramos el dispositivo GL-0001.')).toBeInTheDocument();
-    expect(calls.find((call) => call.key === 'POST /devices').body).toEqual({
-      codigoDispositivo: 'GL-0001', nombre: 'Prototipo 1', modeloSensor: 'MAX30100', versionFirmware: '1.0.0', estado: 'OPERATIVO',
-    });
-    expect(await within(await screen.findByRole('table', { name: 'Dispositivos' })).findByText('GL-0001')).toBeInTheDocument();
-  });
-
-  it('un código duplicado se informa en el campo y no se pierde lo cargado', async () => {
-    routes(ADMIN, {
-      'GET /devices': page([]), 'GET /devices/summary': jsonResponse(200, COUNTS),
-      'GET /devices/institutions': jsonResponse(200, []),
-      'POST /devices': jsonResponse(409, { codigo: 'DISPOSITIVO_DUPLICADO', detail: 'Ya hay un dispositivo registrado con ese código.' }),
-    });
-    const user = userEvent.setup();
-    renderAt('/app/dispositivos');
-    await user.click(await screen.findByRole('button', { name: /Registrar dispositivo/ }));
-    const form = screen.getByRole('heading', { name: 'Registrar dispositivo', level: 2 }).closest('form');
-    await user.type(within(form).getByLabelText('Código único del dispositivo'), 'GL-0001');
-    await user.click(within(form).getByRole('button', { name: /Registrar dispositivo/ }));
-    expect(await within(form).findByText('Ya hay un dispositivo registrado con ese código.')).toBeInTheDocument();
-    expect(within(form).getByLabelText('Código único del dispositivo')).toHaveValue('GL-0001');
-  });
-
-  it('el administrador asigna una institución en el alta; la moderación no ve ese campo', async () => {
-    routes(ADMIN, {
-      'GET /devices': page([]), 'GET /devices/summary': jsonResponse(200, COUNTS),
-      'GET /devices/institutions': jsonResponse(200, [{ idInstitucion: ID, nombre: 'Centro Médico San José' }]),
-      [`GET /devices/institutions/${ID}/responsibles`]: jsonResponse(200, [PERSON]),
-    });
-    const user = userEvent.setup();
-    renderAt('/app/dispositivos');
-    await user.click(await screen.findByRole('button', { name: /Registrar dispositivo/ }));
-    const form = screen.getByRole('heading', { name: 'Registrar dispositivo', level: 2 }).closest('form');
-    expect(within(form).queryByLabelText('Responsable (opcional)')).not.toBeInTheDocument();
-    await user.selectOptions(await within(form).findByLabelText('Institución asignada (opcional)'), ID);
-    expect(await within(form).findByRole('option', { name: 'Ana Paz' })).toBeInTheDocument();
-  });
-
   it('los filtros y la búsqueda se envían al backend', async () => {
     const { calls } = routes(ADMIN, { 'GET /devices': () => page([]), 'GET /devices/summary': jsonResponse(200, COUNTS) });
     const user = userEvent.setup();
@@ -446,32 +385,6 @@ describe('Inventario institucional', () => {
     expect(calls.some((call) => call.key === `GET ${BASE}`)).toBe(false); // no consulta el inventario
   });
 
-  it('el propietario registra dentro de su institución y no elige responsable: se asigna a su propietario', async () => {
-    const { calls } = inst('PROPIETARIO', {
-      [`GET ${BASE}`]: [page([]), page([item({ idInstitucionAsignada: ID, responsable: PERSON })])],
-      [`GET ${BASE}/summary`]: jsonResponse(200, COUNTS),
-      [`POST ${BASE}`]: jsonResponse(201, detail({ idInstitucionAsignada: ID, responsable: PERSON })),
-    });
-    const user = userEvent.setup();
-    renderAt(`/app/instituciones/${ID}/dispositivos`);
-    await user.click(await screen.findByRole('button', { name: /Registrar dispositivo/ }));
-    const form = screen.getByRole('heading', { name: 'Registrar dispositivo', level: 2 }).closest('form');
-    expect(within(form).queryByLabelText('Institución asignada (opcional)')).not.toBeInTheDocument(); // siempre la propia
-    expect(within(form).queryByLabelText(/Responsable/)).not.toBeInTheDocument(); // no hay selector de responsable
-    expect(within(form).getByText(/Se asigna automáticamente al propietario\/a de la institución/)).toBeInTheDocument();
-    await user.type(within(form).getByLabelText('Código único del dispositivo'), 'GL-0001');
-    await user.click(within(form).getByRole('button', { name: /Registrar dispositivo/ }));
-    expect(await screen.findByText('Registramos el dispositivo GL-0001.')).toBeInTheDocument();
-    const body = calls.find((call) => call.key === `POST ${BASE}`).body;
-    expect(body).toMatchObject({ codigoDispositivo: 'GL-0001' });
-    expect(body.idInstitucionAsignada).toBeUndefined();
-    expect(body.idInstitucionUsuarioResponsable).toBeUndefined();
-    expect(calls.some((call) => call.key === `GET ${BASE}/responsibles`)).toBe(false);
-    const row = within(await screen.findByRole('table', { name: 'Dispositivos' })).getByText('GL-0001').closest('tr');
-    expect(row).toHaveTextContent('Ana Paz');
-    expect(row).toHaveTextContent('Centro Médico San José');
-  });
-
   it('muestra cinco indicadores reales y el aviso sobre la asignación y el significado de operativo', async () => {
     inst('PROPIETARIO', {
       [`GET ${BASE}`]: page([item({ idInstitucionAsignada: ID, responsable: PERSON })]),
@@ -489,13 +402,13 @@ describe('Inventario institucional', () => {
     expect(note).toHaveTextContent('no necesariamente conectado en tiempo real');
   });
 
-  it('sin dispositivos muestra el estado vacío con la acción de registrar, sin tabla', async () => {
+  it('sin dispositivos muestra el estado vacío, sin tabla y sin acción de alta', async () => {
     inst('PROPIETARIO', { [`GET ${BASE}`]: page([]), [`GET ${BASE}/summary`]: jsonResponse(200, { ...COUNTS, total: 0, operativos: 0, enMantenimiento: 0, fueraDeServicio: 0, descomisionados: 0 }) });
     renderAt(`/app/instituciones/${ID}/dispositivos`);
     expect(await screen.findByText('Todavía no hay dispositivos en el inventario.')).toBeInTheDocument();
-    expect(screen.getByText(/Registrá el primer dispositivo para comenzar a gestionar el inventario de esta institución/)).toBeInTheDocument();
+    expect(screen.getByText('Los dispositivos de esta institución aparecen aquí cuando un operador los conecta.')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Dispositivos' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /Registrar dispositivo/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /Registrar dispositivo/ })).not.toBeInTheDocument();
   });
 
   it('el buscador y el filtro por estado se envían al backend', async () => {

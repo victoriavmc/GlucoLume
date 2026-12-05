@@ -22,7 +22,7 @@ export function GlobalDevicesPage() {
   if (!PLATFORM_ACCOUNTS.includes(account.usuario.tipoCuenta)) return <Navigate to="/app/inicio" replace />;
   return (
     <DevicesInventory title="Inventario de dispositivos" lead="Todos los dispositivos de GlucoLume: registro, estados y asignación a instituciones."
-      api={api} institutional={false} canRegister canChangeState canAssign={account.usuario.tipoCuenta === 'ADMINISTRADOR_PLATAFORMA'}
+      api={api} institutional={false} canChangeState
       canDelete={account.usuario.tipoCuenta === 'ADMINISTRADOR_PLATAFORMA'}
       detailPath={(id) => id} handleOperationError={friendlyError} />
   );
@@ -51,7 +51,7 @@ export function InstitutionDevicesPage() {
         ? 'Dispositivos operativos que podés usar para medir.'
         : 'Dispositivos de esta institución, que registran los operadores al conectarlos. Podés consultarlos, cambiar su nombre y su estado, o cargar uno que todavía no se conectó.'}
       api={api} institutional institutionName={institution.nombre} showOwner={institution.rolInstitucion !== 'OPERADOR'}
-      canRegister={can(institution, 'GESTIONAR_DISPOSITIVOS')} canChangeState={can(institution, 'GESTIONAR_DISPOSITIVOS')} canAssign={false}
+      canChangeState={can(institution, 'GESTIONAR_DISPOSITIVOS')}
       detailPath={(id) => id} handleOperationError={handleOperationError} />
   );
 }

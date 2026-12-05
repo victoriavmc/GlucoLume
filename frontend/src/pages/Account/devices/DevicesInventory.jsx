@@ -1,7 +1,7 @@
-// Inventario de dispositivos: encabezado con la única acción de alta, resumen de estados, listado con búsqueda, filtros,
-// paginación y exportación. Compartido por el inventario global (plataforma) y el de cada institución; cambia solo `api` y lo que
-// el backend permite. En una institución el alta asigna el dispositivo al propietario (lo decide FastAPI) y lo único que se
-// modifica desde la lista es el estado; la autorización de cada operación se vuelve a validar en el servidor.
+// Inventario de dispositivos: resumen de estados, listado con búsqueda, filtros, paginación y exportación. Compartido por el
+// inventario global (plataforma) y el de cada institución; cambia solo `api` y lo que el backend permite. Desde la lista se
+// cambia el estado o se elimina un dispositivo; el alta no está en este listado. La autorización de cada operación se vuelve
+// a validar en el servidor.
 
 import {
   AlertCircle, Archive, CheckCircle2, ChevronLeft, ChevronRight, Download, MoreHorizontal, PackageOpen, Search, Wrench,
@@ -21,7 +21,6 @@ import { useLatestRequest } from '../../../utils/useLatestRequest.js';
 import '../institutions/InstitutionPanel.css';
 import '../institutions/exportControls.css';
 import './DevicesInventory.css';
-import { DeviceForm } from './DeviceForm.jsx';
 import { DEVICE_STATES, EDITABLE_STATES, personLabel, stateBadge } from './deviceFormat.js';
 
 const PAGE_SIZE = 10;
@@ -197,7 +196,7 @@ function ChangeStateModal({ device, api, handleOperationError, onClose, onChange
 }
 
 export function DevicesInventory({
-  title, lead, api, institutional, institutionName, showOwner = true, canRegister, canAssign, canChangeState, canDelete, detailPath,
+  title, lead, api, institutional, institutionName, showOwner = true, canChangeState, canDelete, detailPath,
   handleOperationError, embedded,
 }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -205,7 +204,6 @@ export function DevicesInventory({
   const [page, setPage] = useState(null);
   const [summary, setSummary] = useState(null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [registering, setRegistering] = useState(false);
   const [changing, setChanging] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [notice, setNotice] = useState('');
@@ -320,12 +318,6 @@ export function DevicesInventory({
         {institutional && <InventoryNote />}
       </section>
 
-      {registering && (
-        <DeviceForm api={api} institutional={institutional} canAssign={canAssign} handleOperationError={handleOperationError}
-          onCancel={() => setRegistering(false)}
-          onSaved={(saved) => { setRegistering(false); setNotice(`Registramos el dispositivo ${saved.codigoDispositivo}.`); load(); }} />
-      )}
-
       <section className="panel device-panel" aria-labelledby="inventario-listado">
         <div className="device-panel-head">
           <h3 id="inventario-listado">
@@ -361,8 +353,8 @@ export function DevicesInventory({
           ) : (
             <EmptyState variant="framed" icon={PackageOpen} title="Todavía no hay dispositivos en el inventario."
               description={institutional
-                ? 'Registrá el primer dispositivo para comenzar a gestionar el inventario de esta institución.'
-                : 'Registrá el primer dispositivo para comenzar a gestionar el inventario.'} />
+                ? 'Los dispositivos de esta institución aparecen aquí cuando un operador los conecta.'
+                : 'Los dispositivos aparecen aquí cuando un operador los conecta o se registran.'} />
           )
         ) : (
           <>
