@@ -32,8 +32,6 @@ beforeEach(() => {
   stream.emit = null;
 });
 
-// «Conectar dispositivo» (diseño con puente local) se prueba en ConnectDevice.test.jsx.
-
 const MEASUREMENT = {
   idMedicion: 'm-1', idPerfilMedicion: 'p-own', modoMedicion: 'OXIMETRIA', estadoMedicion: 'PENDIENTE',
   fechaHoraInicio: '2026-10-08T09:00:00', fechaHoraFin: null, fechaHoraUltimaComida: null, condicionComida: 'NO_INFORMADA',

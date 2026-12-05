@@ -171,9 +171,8 @@ def test_las_acciones_del_perfil_siguen_los_permisos_de_cada_rol(db, mails, team
 
 
 def test_el_operador_y_quien_no_pertenece_no_consultan_el_personal(db, mails, team):
-    with pytest.raises(AuthError) as denied:
-        listing(db, team, actor=team.operator)
-    assert denied.value.code == "PERMISO_INSUFICIENTE"
+    seen = listing(db, team, actor=team.operator)  # el operador ve el personal activo, sin datos sensibles
+    assert all(p.estadoRelacion == "ACTIVO" for p in seen.items)
     stranger = institutional(db, "ajeno@example.com", "ajeno")
     with pytest.raises(AuthError) as hidden:
         listing(db, team, actor=stranger)
@@ -212,8 +211,39 @@ def test_http_listado_perfil_y_permisos(db, mails, team, api):
     item = ok.json()["items"][0]
     profile = api(team.owner).get(f"{base}/{item['idInstitucionUsuario']}")
     assert profile.status_code == 200 and profile.json()["rolInstitucion"] == "OPERADOR" and profile.json()["historial"]
-    assert api(team.operator).get(base).status_code == 403
+    operatorView = api(team.operator).get(base)
+    assert operatorView.status_code == 200 and all(i["correoElectronico"] is None for i in operatorView.json()["items"])
+    assert api(team.operator).get(f"{base}/{uuid.uuid4()}").status_code in (403, 404)
     assert api(team.owner).get(f"{base}?rol=ROBOT").status_code == 422
     assert api(team.owner).get(f"{base}/{uuid.uuid4()}").status_code == 404
     stranger = institutional(db, "ajeno2@example.com", "ajeno2")
     assert api(stranger).get(base).status_code == 404
+
+
+def test_operador_ve_solo_el_personal_activo_sin_datos_sensibles(db, mails, team):
+    """El operador (sin CONSULTAR_EQUIPO) ve al personal ACTIVO con nombre y rol: sin invitaciones, bajas, correo ni legajo."""
+    invited = institutions.invite(db, team.moderator, team.id, "OPERADOR", institutional(db, "pendiente.op@example.com", "pendiente.op").correoElectronico)
+    institutions.updateMemberAdmin(db, team.moderator, team.id, "OPERADOR", relationOf(db, team, team.operator).idInstitucionUsuario,
+                                   {"legajoInstitucional": "L-7000"})
+    page = listing(db, team, actor=team.operator)
+    assert {p.rolInstitucion for p in page.items} <= {"PROPIETARIO", "MODERADOR", "OPERADOR"}
+    assert all(p.estadoRelacion == "ACTIVO" for p in page.items)
+    assert all(p.correoElectronico is None and p.legajoInstitucional is None and p.fechaInvitacion is None for p in page.items)
+    assert all(p.idInstitucionUsuario != invited.idInstitucionUsuario for p in page.items)
+    assert page.resumen.invitacionesPendientes == 0 and page.resumen.bajas == 0
+    assert listing(db, team, actor=team.operator, busqueda="L-7000").total == 0  # no se busca por legajo
+    assert listing(db, team, actor=team.operator, estado="BAJA").total == 0
+    expectError("PERMISO_INSUFICIENTE", personnel.getProfile, db, team.operator, team.id, page.items[0].idInstitucionUsuario)
+
+
+def test_operador_ve_el_correo_del_personal_activo_y_queda_auditado(db, mails, team):
+    """El operador ve el correo de una persona activa; cada consulta queda en la auditoría con quién y a quién."""
+    target = relationOf(db, team, team.moderator).idInstitucionUsuario
+    assert personnel.revealEmail(db, team.operator, team.id, target) == team.moderator.correoElectronico
+    events = db.scalars(select(Audit).where(Audit.accion == "CONSULTAR_CORREO_PERSONAL")).all()
+    assert len(events) == 1 and events[0].idUsuario == team.operator.idUsuario and events[0].idRegistro == target
+    # Quien no es operador no usa esta pantalla (propietario y moderador ya ven el correo en el listado).
+    expectError("PERMISO_INSUFICIENTE", personnel.revealEmail, db, team.owner, team.id, target)
+    # Una persona que no está activa no se puede consultar.
+    left = institutions.invite(db, team.moderator, team.id, "OPERADOR", institutional(db, "baja.op@example.com", "bajaop").correoElectronico)
+    expectError("MIEMBRO_NO_ENCONTRADO", personnel.revealEmail, db, team.operator, team.id, left.idInstitucionUsuario)

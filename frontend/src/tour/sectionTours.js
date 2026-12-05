@@ -87,11 +87,6 @@ const SECCIONES = [
     como: ['El propietario y el moderador las administran. El operador las consulta.'],
   },
   {
-    id: 'institucion-conectar', patron: /^\/app\/instituciones\/\d+\/conectar-dispositivo/, titulo: 'Conectar dispositivo',
-    texto: 'Vinculá tu equipo GlucoLume para medir a tus pacientes.',
-    como: ['Verificá que el estado sea Conectado antes de medir.'],
-  },
-  {
     id: 'institucion-auditoria', patron: /^\/app\/instituciones\/\d+\/auditoria/, titulo: 'Auditoría',
     texto: 'El registro de lo que se hizo en la institución.',
     como: ['Resumen, filtros y detalle de cada registro, con los cambios antes y después.', 'Es de solo lectura y la ve solo el propietario.'],

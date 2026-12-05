@@ -434,7 +434,7 @@ describe("Separación de roles y de pacientes", () => {
     await user.tab();
     await waitFor(() =>
       expect(
-        screen.queryByRole("link", { name: "Operadores" }),
+        screen.queryByRole("button", { name: /Agregar operador/ }),
       ).not.toBeInTheDocument(),
     );
   });

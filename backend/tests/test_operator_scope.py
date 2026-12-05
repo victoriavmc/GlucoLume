@@ -221,7 +221,8 @@ def test_el_operador_no_administra_matrices_ni_personal(db, mails, team, api):
     institutional(db, "nueva-op@example.com", "nuevaop")
     for call, args in ((institutions.invite, ("OPERADOR", "nueva-op@example.com")), (institutions.listMembers, ())):
         expectError("PERMISO_INSUFICIENTE", call, db, team.operator, team.id, *args)
-    assert api(team.operator).get(f"/api/v1/institutions/{team.id}/personnel").status_code == 403
+    staff = api(team.operator).get(f"/api/v1/institutions/{team.id}/personnel")  # solo el personal activo, sin correo
+    assert staff.status_code == 200 and all(i["correoElectronico"] is None and i["estadoRelacion"] == "ACTIVO" for i in staff.json()["items"])
     assert api(team.operator).get(f"/api/v1/institutions/{team.id}/invitations").status_code == 403
     # La matriz que se aplica a sus mediciones sí la consulta (sin reglas ni administración).
     assert institutions.ROLE_PERMISSIONS[institutions.ROL_OPERADOR].count("CONSULTAR_MATRIZ") == 1

@@ -377,6 +377,7 @@ ACTION_LABELS = {
     "MINIMIZAR_DATOS_PERSONAL_OMITIDA": "Minimización de datos del personal omitida por el tope de volumen",
     "ANONIMIZAR_PACIENTES_PARCIAL": "Anonimización de pacientes con errores parciales",
     "CONSULTAR_AUDITORIA_CUENTA": "Consulta de la auditoría de una cuenta",
+    "CONSULTAR_CORREO_PERSONAL": "Consulta del correo de un integrante del personal",
     "SOLICITAR_TRANSFERENCIA_ADMINISTRACION": "Solicitud de transferencia de la administración",
     "ACEPTAR_TRANSFERENCIA_ADMINISTRACION": "Transferencia de la administración aceptada",
     "RECHAZAR_TRANSFERENCIA_ADMINISTRACION": "Transferencia de la administración rechazada",

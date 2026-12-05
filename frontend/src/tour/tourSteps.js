@@ -171,11 +171,6 @@ const TEXTOS_MODULO = {
     texto: 'Las reglas de referencia que usa la estimación de glucosa.',
     como: ['El propietario y el moderador las administran. El operador las consulta.'],
   },
-  'conectar-dispositivo': {
-    titulo: 'Conectar dispositivo',
-    texto: 'Vinculá tu equipo GlucoLume para medir a tus pacientes.',
-    como: ['Verificá que el estado sea Conectado antes de medir.'],
-  },
   auditoria: {
     titulo: 'Auditoría',
     texto: 'El registro de lo que se hizo en la institución.',

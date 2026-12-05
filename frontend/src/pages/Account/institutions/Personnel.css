@@ -538,3 +538,20 @@
   background: var(--red-700);
   border-color: var(--red-700);
 }
+
+/* Operador: «Ver correo» en su propia columna, compacto. */
+.personnel-reveal {
+  display: block;
+  margin-top: 6px;
+  padding-left: 40px; /* alinea con el nombre, después del avatar */
+}
+.personnel-reveal .btn {
+  padding: 2px 12px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  border-radius: 999px;
+}
+.personnel-reveal small {
+  display: block;
+  margin-top: 4px;
+}

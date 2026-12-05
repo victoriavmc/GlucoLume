@@ -182,12 +182,14 @@ describe("Personal: vista general", () => {
     expect(calls.some((c) => c.url.includes("rol=OPERADOR"))).toBe(true);
   });
 
-  it("el operador no accede a Personal", async () => {
+  it("el operador ve solo el personal activo: sin invitaciones ni perfiles", async () => {
     const { calls } = routes("OPERADOR", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
     renderAt(`/app/instituciones/${ID}/personal`);
-    await screen.findByRole("link", { name: "Volver a instituciones" }); // lo lleva al panel de la institución
-    expect(screen.queryByRole("table", { name: "Integrantes de la institución" })).not.toBeInTheDocument();
-    expect(calls.some((c) => c.key === `GET ${BASE}/personnel`)).toBe(false);
+    await screen.findByRole("table", { name: "Integrantes de la institución" });
+    expect(calls.some((c) => c.key === `GET ${BASE}/personnel`)).toBe(true);
+    expect(screen.queryByRole("link", { name: "Invitaciones" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Pablo Ríos/ })).not.toBeInTheDocument(); // sin enlace al perfil
+    expect(screen.queryByText("Invitaciones pendientes")).not.toBeInTheDocument();
   });
 
   it("los botones para agregar dependen del permiso: propietario agrega moderadores y moderador, operadores", async () => {
@@ -604,10 +606,38 @@ describe("Personal: exportar", () => {
     expect(calls.find((call) => call.key === `POST ${BASE}/personnel/export`).url).toMatch(/\?formato=xlsx$/);
   });
 
-  it("el operador no llega al listado, así que no tiene ninguna opción de exportar", async () => {
+  it("el operador en Operadores ve solo nombre y rol de los activos: sin correo, legajo, matrícula, fechas, estado ni aviso", async () => {
+    routes("OPERADOR", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
+    renderAt(`/app/instituciones/${ID}/personal/operadores`);
+    await screen.findByRole("table", { name: "Integrantes de la institución" });
+    expect(screen.queryByText("pablo@example.com")).not.toBeInTheDocument();
+    for (const column of ["Legajo", "Matrícula", "Fecha de incorporación", "Fecha de baja", "Estado"]) {
+      expect(screen.queryByRole("columnheader", { name: column })).not.toBeInTheDocument();
+    }
+    expect(screen.queryByRole("heading", { name: "Integrantes" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Los operadores los incorpora un moderador/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox", { name: "Estado" })).not.toBeInTheDocument();
+  });
+
+  it("el operador ve el correo de una persona con un botón, y no lo ve sin pedirlo", async () => {
+    const { calls } = routes("OPERADOR", {
+      [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE),
+      [`GET ${BASE}/personnel/r-2/correo`]: jsonResponse(200, { correoElectronico: "pablo@example.com" }),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/personal/operadores`);
+    await screen.findByRole("table", { name: "Integrantes de la institución" });
+    expect(screen.queryByText("pablo@example.com")).not.toBeInTheDocument();
+    const row = screen.getByText("Pablo Ríos").closest("tr");
+    await user.click(within(row).getByRole("button", { name: "Ver correo" }));
+    expect(await within(row).findByText("pablo@example.com")).toBeInTheDocument();
+    expect(calls.some((c) => c.key === `GET ${BASE}/personnel/r-2/correo`)).toBe(true);
+  });
+
+  it("el operador no tiene ninguna opción de exportar", async () => {
     const { calls } = routes("OPERADOR", { [`GET ${BASE}/personnel`]: personnelByQuery(EVERYONE) });
     renderAt(`/app/instituciones/${ID}/personal`);
-    await screen.findByRole("link", { name: "Volver a instituciones" });
+    await screen.findByRole("table", { name: "Integrantes de la institución" });
     expect(screen.queryByRole("button", { name: /Exportar/ })).not.toBeInTheDocument();
     expect(calls.some((call) => call.key === `POST ${BASE}/personnel/export`)).toBe(false);
   });

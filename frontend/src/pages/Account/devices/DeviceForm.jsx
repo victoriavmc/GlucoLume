@@ -2,7 +2,7 @@
 // único, sensor MAX30100/MAX30102, estado, institución activa y responsable de esa institución). El código es el
 // identificador PROPIO del dispositivo (no el puerto COM) y no se cambia después del alta.
 // En una institución NO se elige responsable: el backend asigna el dispositivo al propietario vigente (solo se informa).
-// El alta normal se hace desde la primera conexión de un operador («Conectar dispositivo»); este formulario es el alta ADMINISTRATIVA
+// El alta normal se hace desde la primera medición con el Arduino; este formulario es el alta ADMINISTRATIVA
 // manual (un equipo que todavía no se conectó, o con firmware sin identificador). Comparte el código único: nunca duplica un dispositivo.
 // Al modificar, una institución cambia el nombre y el modelo; el sensor y el firmware los informa la propia conexión del Arduino.
 

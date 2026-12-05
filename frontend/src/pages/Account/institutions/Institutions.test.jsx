@@ -343,16 +343,17 @@ describe('Panel según el rol', () => {
       [`GET ${BASE}/activity`]: jsonResponse(200, { items: [] }) });
     renderAt(`/app/instituciones/${ID}`);
     const nav = await screen.findByRole('navigation', { name: 'Navegación de la institución' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Resumen', 'Pacientes', 'Recursos', 'Nueva medición']);
+    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual(['Resumen', 'Personal', 'Pacientes', 'Nueva medición']);
     expect(within(nav).getByRole('link', { name: 'Pacientes' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes?mios=1`);
     expect(within(nav).getByRole('link', { name: 'Nueva medición' })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes?mios=1&medir=1`);
     expect(screen.queryByRole('region', { name: 'Accesos rápidos' })).not.toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Mi dashboard de trabajo' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { name: 'Mi actividad reciente' })).toBeInTheDocument();
     for (const forbidden of [/Administrar personal/, /Administrar matrices/, /Ver inventario/, /Administrar moderadores/, /Auditoría/,
-      /Administración institucional/, /Moderadores/, /Operadores/, /Supervisión/, /Personal/]) {
+      /Administración institucional/, /Moderadores/, /Operadores/, /Supervisión/]) {
       expect(screen.queryByRole('link', { name: forbidden })).not.toBeInTheDocument();
     }
+    expect(screen.getAllByRole('link', { name: 'Personal' }).length).toBeGreaterThan(0); // ve el personal activo, sin invitaciones
     expect(screen.queryByRole('region', { name: 'Resumen de la institución' })).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Administración institucional' })).not.toBeInTheDocument();
   });

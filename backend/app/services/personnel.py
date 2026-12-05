@@ -146,45 +146,74 @@ def _summary(groups, now: datetime) -> PersonnelSummary:
     )
 
 
-def _matches(term: str, user: User, relations: list[InstitutionUser]) -> bool:
-    """Nombre, apellido, correo, legajo o matrícula, en cualquier período de la persona."""
+def _matches(term: str, user: User, relations: list[InstitutionUser], *, restricted: bool = False) -> bool:
+    """Nombre, apellido, correo, legajo o matrícula, en cualquier período de la persona.
+    `restricted` (operador): solo nombre y apellido; el correo, el legajo y la matrícula no se buscan."""
     # Una persona cuyos datos históricos se eliminaron no se encuentra por los de su cuenta vigente.
-    haystack = [] if all(r.fechaMinimizacionDatos is not None for r in relations) else [user.nombre, user.apellido, user.correoElectronico]
+    haystack = [] if all(r.fechaMinimizacionDatos is not None for r in relations) else [user.nombre, user.apellido]
+    if not restricted:
+        haystack = haystack + ([user.correoElectronico] if all(r.fechaMinimizacionDatos is None for r in relations) else [])
     for relation in relations:
-        haystack += [relation.nombreProfesionalHistorico, relation.apellidoProfesionalHistorico, relation.legajoInstitucional,
-                     relation.matriculaProfesional]
+        haystack += [relation.nombreProfesionalHistorico, relation.apellidoProfesionalHistorico]
+        if not restricted:
+            haystack += [relation.legajoInstitucional, relation.matriculaProfesional]
     return any(term in _fold(value) for value in haystack if value)
 
 
-def _select(groups, rol: str | None, estado: str | None, term: str) -> list[tuple[InstitutionUser, User, list[InstitutionUser]]]:
+def _select(groups, rol: str | None, estado: str | None, term: str, *, restricted: bool = False) -> list[tuple[InstitutionUser, User, list[InstitutionUser]]]:
     """Las personas que cumplen los filtros del listado (rol, estado y búsqueda ya normalizada), en el orden de la lista."""
     chosen = [
         (rep, user, relations) for rep, user, relations in groups
         if (rol is None or any(r.rolInstitucion == rol for r in relations))
         and (estado is None or rep.estadoRelacion == estado)
-        and (not term or _matches(term, user, relations))
+        and (not term or _matches(term, user, relations, restricted=restricted))
     ]
     chosen.sort(key=lambda g: (ROLE_ORDER.get(g[0].rolInstitucion, 3), _fold(_name(g[0], g[1])[1]), _fold(_name(g[0], g[1])[0])))
     return chosen
 
 
+def _operatorView(item: PersonnelItem) -> PersonnelItem:
+    """Lo que ve el operador del personal: solo nombre y rol de quien está activo. Sin correo, legajo, matrícula, función,
+    fechas de invitación o baja, ni períodos anteriores."""
+    return item.model_copy(update={
+        "correoElectronico": None, "legajoInstitucional": None, "matriculaProfesional": None, "funcionProfesional": None,
+        "fechaInvitacion": None, "fechaIncorporacion": None, "fechaBaja": None, "rolesAnteriores": [], "periodos": 1,
+        "invitacionVencida": False, "cuentaPendiente": False,
+    })
+
+
 def listPersonnel(db: Session, actor: User, idInstitucion: uuid.UUID, *, rol: str | None = None, estado: str | None = None,
                   busqueda: str | None = None, pagina: int = 1, tamanioPagina: int = 20) -> PersonnelPage:
-    """Todo el personal (incluye al propietario y a las personas dadas de baja) con filtros combinables."""
-    institutions.requireMembership(db, actor, idInstitucion, institutions.P_EQUIPO)
+    """Todo el personal (incluye al propietario y a las personas dadas de baja) con filtros combinables.
+    El OPERADOR no tiene CONSULTAR_EQUIPO: ve solo el personal ACTIVO (sin invitaciones ni bajas) y con datos mínimos."""
+    try:
+        institutions.requireMembership(db, actor, idInstitucion, institutions.P_EQUIPO)
+        restricted = False
+    except AuthError as error:
+        if error.code != "PERMISO_INSUFICIENTE":
+            raise
+        membership = institutions.requireMembership(db, actor, idInstitucion)
+        if membership.role != institutions.ROL_OPERADOR:
+            raise
+        restricted = True
     if rol is not None and rol not in ROLES:
         raise _error("DATOS_INVALIDOS", "El rol indicado no es válido.")
     if estado is not None and estado not in STATES:
         raise _error("DATOS_INVALIDOS", "El estado indicado no es válido.")
     now = nowForDb()
     groups = _groups(db, idInstitucion, now)
+    if restricted:
+        # Solo activos, con su rol actual: sin períodos anteriores (no se muestran al operador).
+        groups = [(rep, user, [rep]) for rep, user, _ in groups if rep.estadoRelacion == institutions.RELACION_ACTIVO]
     summary = _summary(groups, now)
-    chosen = _select(groups, rol, estado, _fold(busqueda).strip())
+    chosen = _select(groups, rol, estado, _fold(busqueda).strip(), restricted=restricted)
     tamanioPagina = max(1, min(tamanioPagina, MAX_PAGE_SIZE))
     pagina = max(1, pagina)
     page = chosen[(pagina - 1) * tamanioPagina: pagina * tamanioPagina]
-    return PersonnelPage(items=[_item(rep, user, relations, now) for rep, user, relations in page], total=len(chosen), pagina=pagina,
-                         tamanioPagina=tamanioPagina, resumen=summary)
+    items = [_item(rep, user, relations, now) for rep, user, relations in page]
+    if restricted:
+        items = [_operatorView(item) for item in items]
+    return PersonnelPage(items=items, total=len(chosen), pagina=pagina, tamanioPagina=tamanioPagina, resumen=summary)
 
 
 # --- Perfil e historial ------------------------------------------------------------------------------------------
@@ -504,3 +533,24 @@ def listSentInvitations(db: Session, actor: User, idInstitucion: uuid.UUID, *, e
     pagina = max(1, pagina)
     return SentInvitationsPage(items=items[(pagina - 1) * tamanioPagina: pagina * tamanioPagina], total=len(items), pagina=pagina,
                                tamanioPagina=tamanioPagina, resumen=counts)
+
+
+# --- Correo del personal para el operador -------------------------------------------------------------------------------------
+
+def revealEmail(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID) -> str | None:
+    """El OPERADOR pide ver el correo de una persona ACTIVA del personal. Cada vez queda en la auditoría (quién vio el correo de quién).
+    Solo para el operador: propietario y moderador ya ven el correo en el listado. Devuelve None si la persona no tiene correo."""
+    membership = institutions.requireMembership(db, actor, idInstitucion)
+    if membership.role != institutions.ROL_OPERADOR:
+        raise _error("PERMISO_INSUFICIENTE", "Solo el operador consulta el correo desde esta pantalla.")
+    row = db.execute(
+        select(InstitutionUser, User).join(User, User.idUsuario == InstitutionUser.idUsuarioInvitado)
+        .where(InstitutionUser.idInstitucionUsuario == idInstitucionUsuario, InstitutionUser.idInstitucion == idInstitucion)
+    ).first()
+    if row is None or row[0].estadoRelacion != institutions.RELACION_ACTIVO or row[0].fechaMinimizacionDatos is not None:
+        raise _error("MIEMBRO_NO_ENCONTRADO", NOT_FOUND)
+    relation, user = row
+    registerEvent(db, "ACCESO", "CONSULTAR_CORREO_PERSONAL", True, actor.idUsuario, "InstitucionUsuario", relation.idInstitucionUsuario,
+                  observacion="Consulta del correo electrónico de un integrante del personal", idInstitucion=idInstitucion, modulo="INSTITUCIONES")
+    db.commit()
+    return user.correoElectronico

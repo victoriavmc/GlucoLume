@@ -78,8 +78,6 @@ const MeasurementDetailPage = lazyNamed(loadMeasurementsPage, 'MeasurementDetail
 const MeasurementsPage = lazyNamed(loadMeasurementsPage, 'MeasurementsPage');
 const loadPatientMeasurePage = () => import('./pages/Account/institutions/patients/PatientMeasurePage.jsx');
 const PatientMeasurePage = lazyNamed(loadPatientMeasurePage, 'PatientMeasurePage');
-const loadConnectDevicePage = () => import('./pages/Account/acquisition/ConnectDevicePage.jsx');
-const InstitutionConnectDevicePage = lazyNamed(loadConnectDevicePage, 'InstitutionConnectDevicePage');
 const ProfilePage = lazyNamed(() => import('./pages/Account/ProfilePage.jsx'));
 const loadPlatformAuth = () => import('./pages/Platform/PlatformAuth.jsx');
 const PlatformActivateWithCode = lazyNamed(loadPlatformAuth, 'PlatformActivateWithCode');
@@ -300,8 +298,8 @@ export function AppRoutes() {
               <Route index element={<PersonnelPage key="TODOS" />} />
               <Route path="moderadores" element={<PersonnelPage key="MODERADOR" rol="MODERADOR" />} />
               <Route path="operadores" element={<PersonnelPage key="OPERADOR" rol="OPERADOR" />} />
-              <Route path="invitaciones" element={<PersonnelInvitationsPage />} />
-              <Route path="perfil/:idPersona" element={<PersonnelProfilePage />} />
+              <Route path="invitaciones" element={<SectionGuard permission="CONSULTAR_EQUIPO"><PersonnelInvitationsPage /></SectionGuard>} />
+              <Route path="perfil/:idPersona" element={<SectionGuard permission="CONSULTAR_EQUIPO"><PersonnelProfilePage /></SectionGuard>} />
               <Route path="operadores/:idOperador" element={<OperatorDashboardPage />} />
             </Route>
             <Route path="administracion" element={<SectionGuard permission="CONSULTAR_EQUIPO" />}>
@@ -333,10 +331,9 @@ export function AppRoutes() {
             <Route path="pacientes/reasignaciones" element={<SectionGuard permission="CONSULTAR_EQUIPO"><PatientsTabs /><ReassignmentsPage /></SectionGuard>} />
             <Route path="pacientes/transferencias" element={<><PatientsTabs /><TransfersPage /></>} />
             <Route path="pacientes/transferencias/:idTransferencia" element={<><PatientsTabs /><TransferDetailPage /></>} />
-            {/* Recursos: abre directo en su primera pantalla disponible. Las rutas de siempre (/dispositivos, /matrices, /conectar-dispositivo) se conservan. */}
+            {/* Recursos: abre directo en su primera pantalla disponible. Las rutas de siempre (/dispositivos, /matrices) se conservan. */}
             <Route path="recursos" element={<ResourcesIndex />} />
             <Route element={<ResourcesLayout />}>
-              <Route path="conectar-dispositivo" element={<InstitutionConnectDevicePage />} />
               <Route path="dispositivos" element={<SectionGuard permission="GESTIONAR_DISPOSITIVOS"><InstitutionDevicesPage /></SectionGuard>} />
               <Route path="matrices" element={<InstitutionMatricesPage />} />
             </Route>

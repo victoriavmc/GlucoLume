@@ -312,6 +312,11 @@ export function listPersonnel(idInstitucion, filters = {}) {
   return request(`/institutions/${idInstitucion}/personnel${queryString(filters)}`, { auth: true });
 }
 
+/** GET /institutions/{id}/personnel/{idInstitucionUsuario}/correo -> { correoElectronico } (operador; queda en la auditoría). */
+export function revealPersonnelEmail(idInstitucion, idInstitucionUsuario) {
+  return request(`/institutions/${idInstitucion}/personnel/${idInstitucionUsuario}/correo`, { auth: true });
+}
+
 /** GET /institutions/{id}/personnel/{idInstitucionUsuario} -> perfil institucional con fechas, períodos anteriores e historial. */
 export function getPersonnelProfile(idInstitucion, idInstitucionUsuario) {
   return request(`/institutions/${idInstitucion}/personnel/${idInstitucionUsuario}`, { auth: true });

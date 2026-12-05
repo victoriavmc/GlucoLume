@@ -386,7 +386,6 @@ export const AYUDA_INSTITUCIONAL = [
         ['Personal', '✔', '✔', '—'],
         ['Pacientes', '✔', '✔', '✔ (los suyos para editar y medir)'],
         ['Dispositivos', '✔', '✔', 'Los que puede usar'],
-        ['Conectar dispositivo', '—', '—', '✔'],
         ['Matrices', 'Administra', 'Administra', 'Consulta'],
         ['Administración', '✔', '✔', '—'],
         ['Actividad', '✔', '✔', '—'],
@@ -525,7 +524,6 @@ export const AYUDA_INSTITUCIONAL = [
     titulo: 'Dispositivos y medición',
     intro: 'El operador conecta el dispositivo y mide a sus pacientes. El inventario lo administran propietario y moderador.',
     pasos: [
-      { texto: 'Operador: en Conectar dispositivo, con el puente en marcha, elegí el medio y el dispositivo de esta conexión.', ir: { to: '/app/instituciones', label: 'Abrir Instituciones' } },
       { texto: 'Operador: en Pacientes → Medir, elegí dispositivo, modo y alimentación; iniciá, esperá la lectura estable y tocá Guardar medición.' },
       { texto: 'Propietario y moderador: en Dispositivos cargá equipos, cambiá su estado y revisá el inventario.' },
       { texto: 'Para enviar resultados por correo, cargá el correo que te dio el paciente y confirmá que lo autorizó.' },

@@ -127,11 +127,38 @@ function Value({ value, format = (v) => v }) {
 
 
 
+/** Operador: botón para ver el correo de una persona. Cada vez que lo pide queda en la auditoría (la API lo registra). */
+function RevealEmail({ institution, person }) {
+  const [state, setState] = useState({ status: 'idle', email: null });
+
+  const reveal = async () => {
+    setState({ status: 'loading', email: null });
+    try {
+      const { correoElectronico } = await institutionsApi.revealPersonnelEmail(institution.idInstitucion, person.idInstitucionUsuario);
+      setState({ status: 'shown', email: correoElectronico });
+    } catch {
+      setState({ status: 'error', email: null });
+    }
+  };
+
+  if (state.status === 'shown') {
+    return state.email ? <small>{state.email}</small> : <small className="is-empty">Sin correo informado</small>;
+  }
+  return (
+    <div className="personnel-reveal">
+      <button type="button" className="btn btn-outline" onClick={reveal} disabled={state.status === 'loading'}>
+        {state.status === 'loading' ? 'Consultando…' : 'Ver correo'}
+      </button>
+      {state.status === 'error' && <small className="field-hint" role="alert">No se pudo mostrar el correo.</small>}
+    </div>
+  );
+}
+
 /** Persona: avatar con iniciales, nombre y correo en la misma celda. */
 
 
 
-function PersonCell({ person }) {
+function PersonCell({ person, showEmail = true }) {
 
 
 
@@ -155,7 +182,7 @@ function PersonCell({ person }) {
 
 
 
-        {person.correoElectronico ? <small>{person.correoElectronico}</small> : <small className="is-empty">Sin correo informado</small>}
+        {showEmail && (person.correoElectronico ? <small>{person.correoElectronico}</small> : <small className="is-empty">Sin correo informado</small>)}
 
 
 
@@ -573,6 +600,7 @@ export function PersonnelPage({ rol }) {
 
 
   const canExport = can(institution, 'CONSULTAR_EQUIPO');
+  const canSeeTeam = canExport; // el operador ve el personal activo: sin invitaciones ni perfil
 
 
 
@@ -908,7 +936,7 @@ export function PersonnelPage({ rol }) {
 
 
 
-          { icon: MailPlus, label: 'Invitaciones pendientes', value: number(summary.invitacionesPendientes), to: `${base}/invitaciones` },
+          ...(canSeeTeam ? [{ icon: MailPlus, label: 'Invitaciones pendientes', value: number(summary.invitacionesPendientes), to: `${base}/invitaciones` }] : []),
 
 
 
@@ -936,7 +964,7 @@ export function PersonnelPage({ rol }) {
 
 
 
-      {!canAddOperator && rol === 'OPERADOR' && (
+      {canSeeTeam && !canAddOperator && rol === 'OPERADOR' && (
 
 
 
@@ -968,7 +996,7 @@ export function PersonnelPage({ rol }) {
 
 
 
-      <section className="panel personnel-panel" aria-labelledby="personal-integrantes">
+      <section className="panel personnel-panel" aria-labelledby={canSeeTeam ? 'personal-integrantes' : undefined} aria-label={canSeeTeam ? undefined : 'Personal activo'}>
 
 
 
@@ -976,11 +1004,11 @@ export function PersonnelPage({ rol }) {
 
 
 
-          <h2 id="personal-integrantes">Integrantes</h2>
+          {canSeeTeam && <h2 id="personal-integrantes">Integrantes</h2>}
 
 
 
-          {page && page.total > 0 && <span className="audit-count">{number(page.total)} {page.total === 1 ? 'persona' : 'personas'}</span>}
+          {canSeeTeam && page && page.total > 0 && <span className="audit-count">{number(page.total)} {page.total === 1 ? 'persona' : 'personas'}</span>}
 
 
 
@@ -1024,7 +1052,7 @@ export function PersonnelPage({ rol }) {
 
 
 
-              placeholder="Nombre, apellido, correo, legajo o matrícula" />
+              placeholder={canSeeTeam ? "Nombre, apellido, correo, legajo o matrícula" : "Nombre o apellido"} />
 
 
 
@@ -1032,7 +1060,7 @@ export function PersonnelPage({ rol }) {
 
 
 
-          <SelectField label="Estado" value={state} onChange={update(setState)}>
+          {canSeeTeam && (<SelectField label="Estado" value={state} onChange={update(setState)}>
 
 
 
@@ -1044,7 +1072,7 @@ export function PersonnelPage({ rol }) {
 
 
 
-          </SelectField>
+          </SelectField>)}
 
 
 
@@ -1132,11 +1160,11 @@ export function PersonnelPage({ rol }) {
 
 
 
-                    <th scope="col">Integrante</th><th scope="col">Rol</th><th scope="col">Legajo</th><th scope="col">Matrícula</th>
+                    <th scope="col">Integrante</th><th scope="col">Rol</th>{!canSeeTeam && <th scope="col">Correo electrónico</th>}{canSeeTeam && <th scope="col">Legajo</th>}{canSeeTeam && <th scope="col">Matrícula</th>}
 
 
 
-                    <th scope="col">Fecha de incorporación</th><th scope="col">Fecha de baja</th><th scope="col">Estado</th>
+                    {canSeeTeam && <th scope="col">Fecha de incorporación</th>}{canSeeTeam && <th scope="col">Fecha de baja</th>}{canSeeTeam && <th scope="col">Estado</th>}
 
 
 
@@ -1193,9 +1221,11 @@ export function PersonnelPage({ rol }) {
 
 
                         <th scope="row" data-label="Integrante">
-                          <Link to={`${base}/perfil/${person.idInstitucionUsuario}`} state={{ from: location.pathname, search: location.search }} className="person-link">
-                            <PersonCell person={person} />
-                          </Link>
+                          {canSeeTeam ? (
+                            <Link to={`${base}/perfil/${person.idInstitucionUsuario}`} state={{ from: location.pathname, search: location.search }} className="person-link">
+                              <PersonCell person={person} showEmail={canSeeTeam} />
+                            </Link>
+                          ) : <PersonCell person={person} showEmail={false} />}
                         </th>
 
 
@@ -1221,22 +1251,25 @@ export function PersonnelPage({ rol }) {
 
 
                         </td>
+                        {!canSeeTeam && (
+                          <td data-label="Correo electrónico"><RevealEmail institution={institution} person={person} /></td>
+                        )}
 
 
 
-                        <td data-label="Legajo"><Value value={person.legajoInstitucional} /></td>
+                        {canSeeTeam && <td data-label="Legajo"><Value value={person.legajoInstitucional} /></td>}
 
 
 
-                        <td data-label="Matrícula"><Value value={person.matriculaProfesional} /></td>
+                        {canSeeTeam && <td data-label="Matrícula"><Value value={person.matriculaProfesional} /></td>}
 
 
 
-                        <td data-label="Fecha de incorporación"><Value value={person.fechaIncorporacion} format={(v) => when(v)} /></td>
+                        {canSeeTeam && <td data-label="Fecha de incorporación"><Value value={person.fechaIncorporacion} format={(v) => when(v)} /></td>}
 
 
 
-                        <td data-label="Fecha de baja">
+                        {canSeeTeam && <td data-label="Fecha de baja">
 
 
 
@@ -1244,11 +1277,11 @@ export function PersonnelPage({ rol }) {
 
 
 
-                        </td>
+                        </td>}
 
 
 
-                        <td data-label="Estado"><Badge tone={toneFromClass(info.tone)}>{info.label}</Badge></td>
+                        {canSeeTeam && <td data-label="Estado"><Badge tone={toneFromClass(info.tone)}>{info.label}</Badge></td>}
 
 
 

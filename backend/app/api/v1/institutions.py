@@ -277,8 +277,9 @@ def institutionQuota(idInstitucion: uuid.UUID, auth: CurrentAuth, db: DbSession)
     "/{idInstitucion}/personnel",
     response_model=PersonnelPage,
     summary="Personal de la institución",
-    description="PROPIETARIO o MODERADOR. Todo el personal (propietario, moderadores y operadores, también los dados de baja), una "
-    "vez por persona, con su rol y estado actuales. Filtros combinables: `rol` (también considera los roles que tuvo), `estado`, "
+    description="PROPIETARIO o MODERADOR: todo el personal (propietario, moderadores y operadores, también los dados de baja), una "
+    "vez por persona, con su rol y estado actuales. OPERADOR: solo el personal ACTIVO, con nombre y rol (sin correo, legajo, "
+    "matrícula, invitaciones ni bajas). Filtros combinables: `rol` (también considera los roles que tuvo), `estado`, "
     "`busqueda` (nombre, apellido, correo, legajo o matrícula). El `resumen` cuenta a todo el personal, sin depender de los filtros.",
 )
 def listPersonnel(
@@ -336,6 +337,16 @@ def listSentInvitations(
 )
 def personnelProfile(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, auth: CurrentAuth, db: DbSession):
     return personnelService.getProfile(db, auth.user, idInstitucion, idInstitucionUsuario)
+
+
+@router.get(
+    "/{idInstitucion}/personnel/{idInstitucionUsuario}/correo",
+    summary="Ver el correo de un integrante del personal activo (operador)",
+    description="OPERADOR. Devuelve el correo de una persona ACTIVA del personal y lo registra en la auditoría. Propietario y moderador "
+    "ya ven el correo en el listado.",
+)
+def personnelEmail(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, auth: CurrentAuth, db: DbSession):
+    return {"correoElectronico": personnelService.revealEmail(db, auth.user, idInstitucion, idInstitucionUsuario)}
 
 
 @router.delete(

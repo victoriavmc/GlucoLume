@@ -22,7 +22,7 @@ const SUB_LABELS = { moderadores: 'Moderadores', operadores: 'Operadores', invit
 
 const DETAIL_LABELS = { transferencias: 'Detalle de la transferencia', operadores: 'Detalle del operador' };
 
-const RESOURCE_SECTIONS = ['dispositivos', 'matrices', 'conectar-dispositivo'];
+const RESOURCE_SECTIONS = ['dispositivos', 'matrices'];
 
 /** Migas de la sección actual (sin la institución): «Administración / Auditoría / Detalle del evento». */
 function breadcrumbs(pathname, idInstitucion) {

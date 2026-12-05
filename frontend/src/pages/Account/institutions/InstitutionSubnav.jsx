@@ -63,7 +63,8 @@ export function PersonnelLayout() {
 
   const { pathname } = useLocation();
 
-  if (!can(institution, 'CONSULTAR_EQUIPO')) return <Navigate to=".." replace />;
+  const canSeeTeam = can(institution, 'CONSULTAR_EQUIPO');
+  if (!canSeeTeam && institution.rolInstitucion !== 'OPERADOR') return <Navigate to=".." replace />;
 
   const onProfile = /\/personal\/perfil\//.test(pathname);
 
@@ -79,7 +80,8 @@ export function PersonnelLayout() {
 
     { to: `${base}/operadores`, label: 'Operadores', end: false },
 
-    { to: `${base}/invitaciones`, label: 'Invitaciones', end: false },
+    // Las invitaciones son del propietario y el moderador: el operador ve solo el personal activo.
+    ...(canSeeTeam ? [{ to: `${base}/invitaciones`, label: 'Invitaciones', end: false }] : []),
 
   ];
 
@@ -93,7 +95,7 @@ export function PersonnelLayout() {
 
 
 
-/** Recursos: pestañas para cambiar entre Dispositivos, Matrices de estimación y Conectar dispositivo (según el rol), y la pantalla debajo. */
+/** Recursos: pestañas para cambiar entre Dispositivos y Matrices de estimación (según el rol), y la pantalla debajo. */
 export function ResourcesLayout() {
   const context = useOutletContext();
   const base = `/app/instituciones/${context.institution.idInstitucion}`;
