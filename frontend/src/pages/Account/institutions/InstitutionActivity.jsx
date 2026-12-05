@@ -8,6 +8,7 @@ import { Link } from 'react-router-dom';
 
 import * as institutionsApi from '../../../api/institutionsApi.js';
 import { Badge } from '../../../components/Badge.jsx';
+import { can } from './institutionFormat.js';
 
 // Ícono de cada categoría de actividad (el backend informa la categoría; acá solo se elige cómo se dibuja).
 const CATEGORY_ICONS = {
@@ -59,6 +60,11 @@ export function InstitutionActivity({ institution, full = false, compact = false
         {!full && !compact && (
           <Link to="actividad" className="summary-link">
             Ver toda la actividad <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        )}
+        {compact && can(institution, 'CONSULTAR_AUDITORIA') && (
+          <Link to="auditoria" className="summary-link">
+            Ver auditoría <ArrowRight size={16} aria-hidden="true" />
           </Link>
         )}
       </div>

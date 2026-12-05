@@ -1170,22 +1170,47 @@ a.activity-link:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 44px;
-  padding: 0 12px;
+  gap: 12px;
+  min-height: 56px;
+  padding: 10px 12px;
+  border: 1px solid var(--red-100, #fecaca);
   border-radius: 10px;
   background: var(--red-50);
   color: var(--ink-900, inherit);
   text-decoration: none;
 }
 
-.exec-pending-link span {
+.exec-pending-link:hover {
+  border-color: var(--red-600);
+}
+
+.exec-pending-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.exec-pending-title {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  font-weight: 600;
 }
 
-.exec-pending-link b {
+.exec-pending-hint {
+  padding-left: 24px;
+  color: var(--ink-700);
+  font-size: 12px;
+}
+
+.exec-pending-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.exec-pending-count b {
   color: var(--red-600);
   font-size: 18px;
 }

@@ -136,17 +136,22 @@ describe('Eliminar mi cuenta', () => {
 
 describe('Pacientes pendientes de reasignación', () => {
   it('el panel del moderador muestra la cantidad, las bajas y el acceso para gestionar', async () => {
-    routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, OVERVIEW), [`GET ${BASE}/transfers`]: jsonResponse(200, { items: [], total: 1, pagina: 1, tamanioPagina: 1 }) });
+    routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, OVERVIEW), [`GET ${BASE}/transfers`]: jsonResponse(200, { items: [], total: 1, pagina: 1, tamanioPagina: 1 }),
+      [`GET ${BASE}/invitations`]: jsonResponse(200, { items: [], total: 3, pagina: 1, tamanioPagina: 1, resumen: { PENDIENTE: 3 } }) });
     renderAt(`/app/instituciones/${ID}`);
     const section = within((await screen.findByRole('heading', { name: 'Pendientes de gestión' })).closest('section'));
     expect(await section.findByRole('link', { name: /Pacientes sin operador asignado/ })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes/reasignaciones`);
     expect(section.getByRole('link', { name: /Pacientes sin operador asignado/ })).toHaveTextContent('2');
-    expect(section.getByRole('link', { name: /Transferencias pendientes/ })).toHaveTextContent('1');
+    expect(section.getByRole('link', { name: /Invitaciones pendientes/ })).toHaveAttribute('href', `/app/instituciones/${ID}/personal/invitaciones`);
+    expect(section.getByRole('link', { name: /Invitaciones pendientes/ })).toHaveTextContent('3');
+    expect(section.getByRole('link', { name: /Solicitudes de transferencia de paciente/ })).toHaveAttribute('href', `/app/instituciones/${ID}/pacientes/transferencias`);
+    expect(section.getByRole('link', { name: /Solicitudes de transferencia de paciente/ })).toHaveTextContent('1');
   });
 
   it('sin pendientes el panel no muestra la sección', async () => {
     routes('MODERADOR', { [`GET ${BASE}/reassignments`]: jsonResponse(200, { pendientes: 0, operadoresDisponibles: 1, grupos: [] }),
-      [`GET ${BASE}/transfers`]: jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 1 }) });
+      [`GET ${BASE}/transfers`]: jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 1 }),
+      [`GET ${BASE}/invitations`]: jsonResponse(200, { items: [], total: 0, pagina: 1, tamanioPagina: 1, resumen: {} }) });
     renderAt(`/app/instituciones/${ID}`);
     await screen.findByRole('heading', { name: 'Prueba' });
     expect(await screen.findByText('Sin pendientes de gestión.')).toBeInTheDocument();
