@@ -116,9 +116,9 @@ def normalizeStatus(value: str | None) -> str | None:
 
 
 def normalizeEmail(value: str | None) -> str | None:
-    """Correo electrónico: quita espacios externos y pasa el dominio a minúscula.
+    """Correo electrónico: quita espacios externos y lo guarda íntegro en minúsculas.
 
-    No modifica la parte local (se conservan ".", "_", "-", "+" y mayúsculas).
+    Se conservan los signos de la parte local (".", "_", "-", "+"), pero no las mayúsculas.
     Rechaza espacios internos. La validación del formato corresponde a EmailStr.
     """
     if value is None:
@@ -126,10 +126,7 @@ def normalizeEmail(value: str | None) -> str | None:
     text = _requireText(value).strip()
     if any(char.isspace() for char in text):
         raise ValueError("El correo electrónico no puede contener espacios.")
-    local, separator, domain = text.rpartition("@")
-    if not separator:
-        return text
-    return f"{local}@{domain.lower()}"
+    return text.lower()
 
 
 def normalizeDateTime(value: datetime | str | None) -> datetime | None:
