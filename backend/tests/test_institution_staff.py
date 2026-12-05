@@ -127,6 +127,13 @@ def test_activacion_valida_usuario_y_contrasena(db, mails, team):
     assert db.scalar(select(User).where(User.correoElectronico == "nueva@example.com")).estado == "PENDIENTE"
 
 
+def test_activacion_no_modifica_nombre_ni_apellido_de_la_invitacion(db, mails, team):
+    _, token = addNewModerator(db, team, mails)
+    accountActivation.completeActivation(db, token, "luciasosa", NEW_PASSWORD, aceptaPolitica=True)
+    user = db.scalar(select(User).where(User.correoElectronico == "nueva@example.com"))
+    assert (user.nombre, user.apellido, user.correoElectronico) == ("Lucía", "Sosa", "nueva@example.com")
+
+
 def test_enlace_vencido(db, mails, team):
     _, token = addNewModerator(db, team, mails)
     stored = db.scalar(select(AccountToken).where(AccountToken.tipo == "ACTIVACION_CUENTA"))

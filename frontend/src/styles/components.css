@@ -284,6 +284,14 @@
   padding-left: 16px;
 }
 
+/* Campo de solo lectura (p. ej. datos cargados por quien invita): mismo criterio visual que deshabilitado, sin foco. */
+.field-input:read-only {
+  background: #f3f4f8;
+  color: var(--ink-500);
+  cursor: default;
+  box-shadow: none;
+}
+
 /* Campo deshabilitado: se distingue por fondo, color y cursor (no solo por el atenuado del navegador). */
 .field-input:disabled {
   background: #f3f4f8;

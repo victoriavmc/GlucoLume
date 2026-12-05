@@ -2,7 +2,8 @@
 //
 // 1. Valida el enlace (POST /auth/account-activation/check) y muestra quién invita y con qué rol.
 // 2. La persona elige su nombre de usuario y su contraseña (POST /auth/account-activation/complete), con la misma
-//    política que el registro; nadie más la conoce. También puede ingresar con Google con ese mismo correo.
+//    política que el registro; nadie más la conoce. Nombre, apellido y correo los cargó quien invita: se muestran
+//    solo de lectura y el backend no los acepta al activar. También puede ingresar con Google con ese mismo correo.
 // 3. Con la sesión abierta pasa a Instituciones, donde acepta o rechaza la invitación (la aceptación es explícita).
 
 import { ArrowRight, AtSign, CircleAlert, Lock, User, UserCheck } from 'lucide-react';
@@ -41,7 +42,7 @@ export default function ActivateAccount() {
   const rulesId = useId();
   const tokenRef = useRef(undefined);
   const [state, setState] = useState({ phase: 'checking' });
-  const [form, setForm] = useState({ nombre: '', apellido: '', usuario: '', password: '', confirm: '' });
+  const [form, setForm] = useState({ usuario: '', password: '', confirm: '' });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
@@ -70,8 +71,6 @@ export default function ActivateAccount() {
     }
     checkAccountActivation(tokenRef.current)
       .then((info) => {
-        // Se precarga lo que ya trae la invitación; la persona lo confirma (o lo corrige) antes de activar.
-        setForm((current) => ({ ...current, nombre: info.nombre ?? '', apellido: info.apellido ?? '' }));
         setState({ phase: 'form', info });
       })
       .catch((checkError) => setState({ phase: 'error', message: linkError(checkError) }));
@@ -88,8 +87,6 @@ export default function ActivateAccount() {
     event.preventDefault();
     if (saving) return;
     const next = {};
-    if (!form.nombre.trim()) next.nombre = 'Ingresá tu nombre.';
-    if (!form.apellido.trim()) next.apellido = 'Ingresá tu apellido.';
     const usuarioError = usernameError(form.usuario);
     if (usuarioError) next.usuario = usuarioError;
     if (!passwordMeetsPolicy(form.password)) next.password = 'La contraseña no cumple todos los requisitos.';
@@ -101,7 +98,7 @@ export default function ActivateAccount() {
     setSaving(true);
     try {
       await completeActivation(tokenRef.current, {
-        nombre: form.nombre.trim(), apellido: form.apellido.trim(), usuario: form.usuario.trim(), password: form.password,
+        usuario: form.usuario.trim(), password: form.password,
       }, true);
       navigate('/app/instituciones', { replace: true, state: { notice: 'Activaste tu cuenta. Aceptá la invitación para sumarte a la institución.' } });
     } catch (activationError) {
@@ -158,10 +155,10 @@ export default function ActivateAccount() {
             </Alert>
           )}
           {error && <Alert>{error}</Alert>}
-          <TextField label="Nombre" icon={User} autoComplete="given-name" maxLength={100} value={form.nombre}
-            onChange={update('nombre')} error={errors.nombre} />
-          <TextField label="Apellido" icon={User} autoComplete="family-name" maxLength={100} value={form.apellido}
-            onChange={update('apellido')} error={errors.apellido} />
+          <TextField label="Nombre" icon={User} value={state.info.nombre ?? ''} readOnly
+            hint="Lo cargó quien te invitó; no se puede cambiar desde acá." />
+          <TextField label="Apellido" icon={User} value={state.info.apellido ?? ''} readOnly
+            hint="Lo cargó quien te invitó; no se puede cambiar desde acá." />
           <TextField label="Nombre de usuario" icon={AtSign} autoComplete="username" maxLength={50} value={form.usuario}
             onChange={update('usuario')} error={errors.usuario} />
           <TextField label="Contraseña" icon={Lock} revealable autoComplete="new-password" maxLength={128} value={form.password}

@@ -477,6 +477,9 @@ describe("Activación de la cuenta invitada", () => {
     renderAt("/activar-cuenta?token=tok-123");
     expect(await screen.findByText("Hola, Lucía")).toBeInTheDocument();
     expect(screen.getByText(/moderador\/a de Prueba/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Nombre")).toHaveValue("Lucía");
+    expect(screen.getByLabelText("Nombre")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Apellido")).toHaveAttribute("readonly");
     await user.type(screen.getByLabelText("Nombre de usuario"), "luciasosa");
     await user.type(
       screen.getByLabelText("Contraseña"),
@@ -500,8 +503,6 @@ describe("Activación de la cuenta invitada", () => {
       ).body,
     ).toEqual({
       token: "tok-123",
-      nombre: "Lucía",
-      apellido: "Sosa",
       usuario: "luciasosa",
       password: "Moderacion#Segura2026",
       aceptaPoliticaPrivacidad: true,
