@@ -11,12 +11,14 @@ from app.demo import seeder
 from app.models.accountDeviceLink import AccountDeviceLink
 from app.models.device import Device
 from app.models.measurement import Measurement
+from app.services import device as devices
 from app.services import individualDevice
 from app.services import telemetry as telemetryService
 from tests.test_account_deletion import db, engine, mails, makeUser  # noqa: F401 - fixtures
 from tests.test_demo_seed import actor, seeded  # noqa: F401 - fixtures y helpers del generador demo
 from tests.test_individual_device_reuse import _logicalDevices, cuentaA  # noqa: F401 - fixture
-from tests.test_telemetry import FakeBridge, clock, freshHub, startFor  # noqa: F401 - fixtures
+from tests.test_telemetry import FakeBridge, clock, freshHub, measuring, startFor  # noqa: F401 - fixtures
+from tests.test_audit import admin  # noqa: F401 - fixture
 from tests.test_telemetry import bridge as bridgeFixture  # noqa: F401 - fixture
 from tests.test_measurements import consumer  # noqa: F401 - fixture
 
@@ -225,3 +227,22 @@ def test_puente_conectado_hace_rato_espera_el_id_propio_antes_de_crear_prueba(db
     assert result.idDispositivo == physical.idDispositivo
     assert _linkOf(db, user).idDispositivo == physical.idDispositivo
     assert _deviceCount(db) == before  # no se creó ningún dispositivo de prueba
+
+
+# --- Eliminar un dispositivo: las mediciones de cada cuenta pasan a su dispositivo actual -------------------------------
+
+def test_eliminar_el_anterior_pasa_las_mediciones_de_la_cuenta_a_su_dispositivo_nuevo(db, mails, consumer, bridgeFixture, admin):  # noqa: F811
+    user, *_ = measuring(db, consumer, bridgeFixture)
+    bridgeFixture.seconds(9)
+    saved = telemetryService.saveSession(db, user)
+    old = saved.dispositivo.idDispositivo
+    oldDevice = db.get(Device, old)
+    oldDevice.estado = "FUERA_DE_SERVICIO"  # la siguiente conexión sustituye el dispositivo (CP-16)
+    db.commit()
+    hub.reset()
+    bridgeFixture.seconds(1)
+    replacement = individualDevice.connectTestDevice(db, user)
+    result = devices.deleteDevice(db, devices.platformScope(db, admin), old, None)  # sin destino: la cuenta ya tiene el nuevo
+    assert (result.medicionesTrasladadas, result.medicionesAlDispositivoActual, result.idDispositivoDestino) == (1, 1, None)
+    assert db.get(Measurement, saved.idMedicion).idDispositivo == replacement.idDispositivo
+    assert _linkOf(db, user).idDispositivo == replacement.idDispositivo

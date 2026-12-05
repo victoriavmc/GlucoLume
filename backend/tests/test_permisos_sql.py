@@ -73,7 +73,9 @@ def test_la_api_no_tiene_delete_de_esquema_y_solo_borra_tablas_que_existen():
     assert not re.search(r"GRANT[^;]*\bDELETE\b[^;]*ON SCHEMA", PERMISOS)  # el DELETE se concede tabla por tabla
     assert "REVOKE DELETE ON SCHEMA::dbo FROM rol_glucolume_api" in PERMISOS  # y se revoca el que dio una version anterior
     assert set(granted) == {"rol_glucolume_api", "rol_glucolume_retencion"}
-    assert granted["rol_glucolume_api"] <= granted["rol_glucolume_retencion"]
+    # Excepción explícita: la API borra Dispositivo (eliminación del administrador, tras trasladar mediciones y vínculos); la
+    # conservación no lo necesita. Cualquier otra tabla que la API borre debe estar también en la conservación.
+    assert granted["rol_glucolume_api"] - {"Dispositivo"} <= granted["rol_glucolume_retencion"]
     assert not {"Auditoria", "AuditoriaContexto"} & granted["rol_glucolume_api"]  # la auditoria es de solo agregado para la API
     assert {"Auditoria", "AuditoriaContexto"} <= granted["rol_glucolume_retencion"]
     assert re.search(r"DENY UPDATE, DELETE ON OBJECT::dbo\.Auditoria TO rol_glucolume_api;", PERMISOS)
@@ -81,8 +83,8 @@ def test_la_api_no_tiene_delete_de_esquema_y_solo_borra_tablas_que_existen():
     tables = modelTables()
     assert (granted["rol_glucolume_api"] | granted["rol_glucolume_retencion"]) <= tables
     # Tablas de negocio que se dan de baja con estados y nunca con DELETE: la API no puede borrarlas. (Matriz no está acá: la API
-    # borra versiones que nunca se usaron, según la documentación del script.)
-    for kept in ("Institucion", "InstitucionUsuario", "PerfilMedicion", "Dispositivo", "Grupo", "GrupoUsuario"):
+    # borra versiones que nunca se usaron, según la documentación del script. Dispositivo sí lo borra la API (ver arriba).)
+    for kept in ("Institucion", "InstitucionUsuario", "PerfilMedicion", "Grupo", "GrupoUsuario"):
         assert kept in tables and kept not in granted["rol_glucolume_api"]
 
 

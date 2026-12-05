@@ -31,7 +31,8 @@
 # conexión (o los corrige la plataforma). El responsable que es el propietario es custodia institucional, no exclusiva: no
 # impide que los operadores usen el equipo.
 # Una institución solo ve y administra los dispositivos asignados a ella; los demás responden como inexistentes.
-# Retirar o desvincular un dispositivo con mediciones en curso se rechaza. Nunca se borran dispositivos ni mediciones.
+# Retirar o desvincular un dispositivo con mediciones en curso se rechaza. Las mediciones nunca se borran. Un dispositivo se
+# elimina físicamente solo el administrador del sistema (deleteDevice), trasladando antes sus mediciones y vínculos a otro.
 # Fechas: UTC, igual que fechaRegistro (sysutcdatetime()).
 
 import json
@@ -39,7 +40,7 @@ import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import false, func, or_, select, update
+from sqlalchemy import delete, false, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, object_session
 
@@ -56,6 +57,7 @@ from app.models.user import User
 from app.schemas.device import (
     ESTADO_ALIAS,
     DeviceAssignRequest,
+    DeviceDeleteResult,
     DeviceDetail,
     DeviceEditRequest,
     DeviceInstitutionOption,
@@ -91,6 +93,9 @@ DENIED = "No tenés permiso para realizar esta operación sobre los dispositivos
 DUPLICATE = "Ya hay un dispositivo registrado con ese código."
 IN_USE = "El dispositivo tiene mediciones en curso: finalizalas o cancelalas antes de continuar."
 RETIRED = "El dispositivo está descomisionado: ya no admite cambios."
+DESTINATION_REQUIRED = ("Quedan mediciones o cuentas vinculadas sin dispositivo nuevo: elegí a qué dispositivo pasan "
+                        "antes de eliminarlo.")
+DESTINATION_INVALID = "El dispositivo destino no existe, es el mismo que se elimina o está descomisionado."
 
 
 def _error(code: str, message: str) -> AuthError:
@@ -104,7 +109,8 @@ def _utcNow() -> datetime:
 # --- Alcance y capacidades ------------------------------------------------------------------------------------
 
 CAPABILITIES = {
-    PLATFORM_ADMIN: {"ver", "registrar", "editar", "estado", "asignar", "responsable", "desvincular", "descomisionar", "mediciones"},
+    PLATFORM_ADMIN: {"ver", "registrar", "editar", "estado", "asignar", "responsable", "desvincular", "descomisionar", "eliminar",
+                     "mediciones"},
     PLATFORM_MODERATOR: {"ver", "registrar", "editar", "estado", "mediciones"},
 }
 
@@ -960,6 +966,83 @@ def decommission(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> DeviceD
            idInstitucion=institution)
     db.commit()
     return getDevice(db, scope, idDispositivo)
+
+
+def _currentDeviceOf(db: Session, idUsuario: uuid.UUID, source: uuid.UUID) -> uuid.UUID | None:
+    """Dispositivo ACTUAL de la cuenta individual si es otro distinto del que se elimina y sigue en servicio (no BAJA)."""
+    return db.scalar(select(AccountDeviceLink.idDispositivo).join(Device, Device.idDispositivo == AccountDeviceLink.idDispositivo)
+                     .where(AccountDeviceLink.idUsuario == idUsuario, AccountDeviceLink.idDispositivo != source, Device.estado != BAJA))
+
+
+def _measurementsOfAccount(source: uuid.UUID, idUsuario: uuid.UUID):
+    """Condición: mediciones del dispositivo `source` cuyo perfil pertenece a la cuenta `idUsuario`."""
+    profiles = select(MeasurementProfile.idPerfilMedicion).where(MeasurementProfile.idUsuario == idUsuario)
+    return (Measurement.idDispositivo == source) & Measurement.idPerfilMedicion.in_(profiles)
+
+
+def deleteDevice(db: Session, scope: Scope, idDispositivo: uuid.UUID, idDestino: uuid.UUID | None) -> DeviceDeleteResult:
+    """Eliminación física (solo administrador del sistema), en una sola transacción:
+    - cada cuenta individual con mediciones aquí pasa esas mediciones a SU dispositivo actual, si tiene uno distinto y en servicio;
+    - lo que no tenga a dónde ir (instituciones, cuentas sin dispositivo nuevo, mediciones sin cuenta) y los vínculos que apuntan a este
+      dispositivo pasan a `idDestino`, obligatorio solo si queda algo;
+    - se borra el registro. Las mediciones conservan su firmware y sensor de ese momento. Se rechaza con mediciones en curso.
+    Queda en la auditoría con cada destino y los conteos."""
+    _require(db, scope, "eliminar", "ELIMINAR_DISPOSITIVO")
+    device = db.get(Device, idDispositivo)
+    if device is None:
+        raise _error("DISPOSITIVO_NO_ENCONTRADO", NOT_FOUND)
+    _requireIdle(db, device)
+    source = device.idDispositivo
+    hasLinks = schemaCompat.hasTable(db, "VinculoCuentaDispositivo")
+    total = db.scalar(select(func.count()).select_from(Measurement).where(Measurement.idDispositivo == source))
+    links = db.scalar(select(func.count()).select_from(AccountDeviceLink).where(AccountDeviceLink.idDispositivo == source)) if hasLinks else 0
+    # Cuenta -> dispositivo nuevo, solo para las cuentas con mediciones aquí.
+    routes: dict[uuid.UUID, uuid.UUID] = {}
+    if hasLinks:
+        accounts = db.scalars(select(MeasurementProfile.idUsuario).join(
+            Measurement, Measurement.idPerfilMedicion == MeasurementProfile.idPerfilMedicion)
+            .where(Measurement.idDispositivo == source, MeasurementProfile.idUsuario.is_not(None)).distinct()).all()
+        for idUsuario in accounts:
+            current = _currentDeviceOf(db, idUsuario, source)
+            if current is not None:
+                routes[idUsuario] = current
+    routed = {idUsuario: db.scalar(select(func.count()).select_from(Measurement).where(_measurementsOfAccount(source, idUsuario)))
+              for idUsuario in routes}
+    automatic = sum(routed.values())
+    leftover = total - automatic  # mediciones que no tienen a dónde ir por cuenta
+    if (leftover or links) and idDestino is None:
+        raise _error("DISPOSITIVO_DESTINO_REQUERIDO", DESTINATION_REQUIRED)
+    destination = None
+    if idDestino is not None:
+        destination = db.get(Device, idDestino)
+        if destination is None or destination.idDispositivo == source or destination.estado == BAJA:
+            raise _error("DISPOSITIVO_DESTINO_INVALIDO", DESTINATION_INVALID)
+    previous = {"codigoDispositivo": device.codigoDispositivo, "nombre": device.nombre, "modelo": device.modelo,
+                "modeloSensor": device.modeloSensor, "estado": device.estado,
+                "idInstitucion": str(device.idInstitucionAsignada) if device.idInstitucionAsignada else None}
+    for idUsuario, target in routes.items():
+        db.execute(update(Measurement).where(_measurementsOfAccount(source, idUsuario))
+                   .values(idDispositivo=target).execution_options(synchronize_session=False))
+    if destination is not None:
+        if leftover:
+            db.execute(update(Measurement).where(Measurement.idDispositivo == source)
+                       .values(idDispositivo=destination.idDispositivo).execution_options(synchronize_session=False))
+        if links:
+            db.execute(update(AccountDeviceLink).where(AccountDeviceLink.idDispositivo == source)
+                       .values(idDispositivo=destination.idDispositivo).execution_options(synchronize_session=False))
+    result = DeviceDeleteResult(idDispositivo=source,
+                                idDispositivoDestino=destination.idDispositivo if destination else None,
+                                medicionesTrasladadas=total, medicionesAlDispositivoActual=automatic,
+                                vinculosTrasladados=links if destination else 0)
+    _audit(db, scope.actor, "ELIMINAR_DISPOSITIVO", device, previous=previous,
+           new={"idDispositivoDestino": str(result.idDispositivoDestino) if result.idDispositivoDestino else None,
+                "medicionesTrasladadas": total, "medicionesAlDispositivoActual": automatic,
+                "cuentasAlDispositivoActual": {str(k): str(v) for k, v in routes.items()},
+                "vinculosTrasladados": result.vinculosTrasladados},
+           idInstitucion=device.idInstitucionAsignada)
+    db.execute(delete(Device).where(Device.idDispositivo == source).execution_options(synchronize_session=False))
+    db.commit()
+    return result
 
 
 # --- Identificación durante la adquisición -----------------------------------------------------------------------

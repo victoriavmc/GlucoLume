@@ -22,6 +22,8 @@ export function devicesApi(idInstitucion) {
     setResponsible: (id, idInstitucionUsuarioResponsable) => post(`/${id}/responsible`, { idInstitucionUsuarioResponsable }),
     unassign: (id) => post(`/${id}/unassign`),
     decommission: (id) => post(`/${id}/decommission`),
+    /** Solo administrador del sistema. `idDispositivoDestino`: adónde pasan las mediciones y vínculos (obligatorio si los hay). */
+    remove: (id, idDispositivoDestino) => request(`${base}/${id}${queryString({ idDispositivoDestino })}`, { method: 'DELETE', auth: true }),
     /** 25 por página; `estado` (PENDIENTE, ADQUIRIENDO, PROCESANDO, COMPLETADA, INVALIDA, CANCELADA) filtra por estado de medición. */
     measurements: (id, pagina = 1, estado = '') => request(`${base}/${id}/measurements${queryString({ pagina, tamanioPagina: 25, estado })}`,
       { auth: true }),

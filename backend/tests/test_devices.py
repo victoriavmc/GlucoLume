@@ -328,10 +328,10 @@ def test_http_codigos_y_aislamiento_por_ruta(db, mails, team, north, admin, api)
     assert api(team.owner).get("/api/v1/devices").status_code == 403
     assert api(admin).get("/api/v1/devices").json()["total"] == 2
     assert api(team.owner).post(f"/api/v1/institutions/{team.id}/devices", json={**body, "codigoDispositivo": "GL-X2", "modeloSensor": "MAX30105"}).status_code == 422
-    # No hay forma de eliminar dispositivos por la API.
+    # Solo DELETE /devices/{id} elimina (administrador de plataforma); ninguna ruta institucional ni otra elimina.
     for route in app.routes:
-        if "/devices" in getattr(route, "path", ""):
-            assert "DELETE" not in route.methods, route.path
+        if "/devices" in getattr(route, "path", "") and "DELETE" in getattr(route, "methods", set()):
+            assert route.path.endswith("/devices/{idDispositivo}") and "/institutions/" not in route.path, route.path
 
 
 def test_http_la_institucion_no_elige_responsable_ni_desvincula_y_solo_edita_el_nombre(db, mails, team, api):
@@ -564,6 +564,45 @@ def test_desvincular_es_de_la_plataforma_y_conserva_el_dispositivo_y_las_medicio
     assert reload(db, Measurement, started.idMedicion).idDispositivo == device.idDispositivo
     expectError("DISPOSITIVO_NO_ENCONTRADO", devices.getDevice, db, instScope(db, team.owner, team.id), device.idDispositivo)
     expectError("DISPOSITIVO_SIN_INSTITUCION", devices.unassign, db, globalScope(db, admin), device.idDispositivo)
+
+
+# --- Eliminar ------------------------------------------------------------------------------------------------------
+
+
+def test_eliminar_pasa_las_mediciones_al_destino_y_borra_el_registro(db, mails, team, admin, platformModerator):
+    patient, device = institutionalSetup(db, team)
+    started = start(db, team, patient, device)
+    measurements.addSamples(db, team.operator, started.idMedicion, signalSamples(70, 97))
+    measurements.finishMeasurement(db, team.operator, started.idMedicion, MeasurementFinish())
+    platform = globalScope(db, admin)
+    expectError("PERMISO_INSUFICIENTE", devices.deleteDevice, db, globalScope(db, platformModerator), device.idDispositivo, None)
+    expectError("PERMISO_INSUFICIENTE", devices.deleteDevice, db, instScope(db, team.owner, team.id), device.idDispositivo, None)
+    expectError("DISPOSITIVO_DESTINO_REQUERIDO", devices.deleteDevice, db, platform, device.idDispositivo, None)
+    expectError("DISPOSITIVO_DESTINO_INVALIDO", devices.deleteDevice, db, platform, device.idDispositivo, device.idDispositivo)
+    expectError("DISPOSITIVO_DESTINO_INVALIDO", devices.deleteDevice, db, platform, device.idDispositivo, uuid.uuid4())
+    newDevice = devices.registerDevice(db, platform, register("GL-NUEVO")).idDispositivo
+    result = devices.deleteDevice(db, platform, device.idDispositivo, newDevice)
+    assert (result.medicionesTrasladadas, result.idDispositivoDestino) == (1, newDevice)
+    assert db.scalar(select(func.count()).select_from(Device).where(Device.idDispositivo == device.idDispositivo)) == 0
+    assert reload(db, Measurement, started.idMedicion).idDispositivo == newDevice
+    assert count(db) == 1
+
+
+def test_eliminar_sin_mediciones_no_pide_destino(db, mails, admin):
+    platform = globalScope(db, admin)
+    device = devices.registerDevice(db, platform, register("GL-VACIO")).idDispositivo
+    result = devices.deleteDevice(db, platform, device, None)
+    assert (result.medicionesTrasladadas, result.idDispositivoDestino) == (0, None)
+    assert count(db) == 0
+
+
+def test_eliminar_con_medicion_en_curso_se_rechaza(db, mails, team, admin):
+    patient, device = institutionalSetup(db, team)
+    start(db, team, patient, device)
+    platform = globalScope(db, admin)
+    other = devices.registerDevice(db, platform, register("GL-OTRO")).idDispositivo
+    expectError("DISPOSITIVO_EN_USO", devices.deleteDevice, db, platform, device.idDispositivo, other)
+    assert count(db) == 2
 
 
 def retire(db, team):

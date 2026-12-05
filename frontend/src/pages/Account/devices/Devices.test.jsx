@@ -92,6 +92,38 @@ describe('Inventario global (plataforma)', () => {
     expect(table.getByRole('link', { name: 'Ver detalle de GL-0001' })).toHaveAttribute('href', `/app/dispositivos/${DID}`);
   });
 
+  it('el administrador elimina un dispositivo y sus mediciones pasan al destino elegido', async () => {
+    const { calls } = routes(ADMIN, {
+      'GET /devices': page([item(), item({ idDispositivo: 'd-2', codigoDispositivo: 'GL-0002' })]),
+      'GET /devices/summary': jsonResponse(200, COUNTS),
+      [`GET /devices/${DID}`]: jsonResponse(200, detail()),
+      [`DELETE /devices/${DID}`]: jsonResponse(200, { idDispositivo: DID, idDispositivoDestino: 'd-2', medicionesTrasladadas: 2, vinculosTrasladados: 0 }),
+    });
+    const user = userEvent.setup();
+    renderAt('/app/dispositivos');
+    const table = within(await screen.findByRole('table', { name: 'Dispositivos' }));
+    await user.click(table.getByRole('button', { name: 'Acciones de GL-0001' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Eliminar' }));
+    const destino = await screen.findByLabelText(/Destino para lo que no tenga dispositivo nuevo/);
+    expect(destino).toHaveValue('');
+    await user.selectOptions(destino, 'd-2');
+    const confirm = screen.getByRole('button', { name: 'Eliminar dispositivo' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+    await waitFor(() => expect(calls.some((call) => call.key === `DELETE /devices/${DID}`)).toBe(true));
+    expect(calls.find((call) => call.key === `DELETE /devices/${DID}`).url).toContain('idDispositivoDestino=d-2');
+    expect(await screen.findByText(/Eliminamos el dispositivo GL-0001\. Trasladamos 2 mediciones: 2 a GL-0002\./)).toBeInTheDocument();
+  });
+
+  it('la moderación de plataforma no ofrece eliminar', async () => {
+    routes(PLATFORM_MODERATOR, { 'GET /devices': page([item()]), 'GET /devices/summary': jsonResponse(200, COUNTS) });
+    const user = userEvent.setup();
+    renderAt('/app/dispositivos');
+    await user.click(await screen.findByRole('button', { name: 'Acciones de GL-0001' }));
+    expect(screen.getByRole('menuitem', { name: 'Cambiar estado' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Eliminar' })).not.toBeInTheDocument();
+  });
+
   it('el menú de plataforma ofrece Dispositivos y el resto de las cuentas no entra', async () => {
     routes(PLATFORM_MODERATOR, { 'GET /devices': page([]), 'GET /devices/summary': jsonResponse(200, COUNTS) });
     renderAt('/app/dispositivos');

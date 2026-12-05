@@ -2,7 +2,8 @@
 #   /api/v1/devices                          inventario global (cuentas de plataforma) y resolución durante la adquisición
 #   /api/v1/institutions/{id}/devices        inventario de una institución (sus integrantes, según su rol)
 # Solo traducen HTTP <-> servicios. Los permisos, el aislamiento por institución y las reglas de estado y asignación
-# viven en backend/app/services/device.py. Ninguna ruta elimina dispositivos: el retiro es el estado BAJA.
+# viven en backend/app/services/device.py. El retiro normal es el estado BAJA; la eliminación física es solo del administrador
+# del sistema (DELETE /devices/{id}) y traslada antes las mediciones y los vínculos de cuentas a otro dispositivo.
 
 import uuid
 from typing import Annotated, Literal
@@ -12,6 +13,7 @@ from fastapi import APIRouter, Query, Response, status
 from app.api.deps import CurrentAuth, DbSession, PlatformMfaGate
 from app.schemas.device import (
     DeviceAssignRequest,
+    DeviceDeleteResult,
     DeviceDetail,
     DeviceEditRequest,
     DeviceExportRequest,
@@ -156,6 +158,14 @@ def unassignGlobal(idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession):
              "registro y las mediciones.")
 def decommissionGlobal(idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession):
     return deviceService.decommission(db, deviceService.platformScope(db, auth.user), idDispositivo)
+
+
+@router.delete("/{idDispositivo}", response_model=DeviceDeleteResult, summary="Eliminar un dispositivo",
+               description="Solo el administrador del sistema. Traslada a `idDispositivoDestino` las mediciones y los vínculos de "
+               "cuentas: cada cuenta individual pasa a su dispositivo actual; `idDispositivoDestino` solo si queda algo sin destino (no puede ser el mismo ni uno descomisionado). 409 si tiene mediciones en curso. "
+               "Borra el registro y queda en la auditoría.")
+def deleteGlobal(idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession, idDispositivoDestino: uuid.UUID | None = None):
+    return deviceService.deleteDevice(db, deviceService.platformScope(db, auth.user), idDispositivo, idDispositivoDestino)
 
 
 @router.get("/{idDispositivo}/measurements", response_model=DeviceMeasurementPage, summary="Mediciones hechas con el dispositivo",

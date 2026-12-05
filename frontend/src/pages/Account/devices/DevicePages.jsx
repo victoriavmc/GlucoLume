@@ -23,6 +23,7 @@ export function GlobalDevicesPage() {
   return (
     <DevicesInventory title="Inventario de dispositivos" lead="Todos los dispositivos de GlucoLume: registro, estados y asignación a instituciones."
       api={api} institutional={false} canRegister canChangeState canAssign={account.usuario.tipoCuenta === 'ADMINISTRADOR_PLATAFORMA'}
+      canDelete={account.usuario.tipoCuenta === 'ADMINISTRADOR_PLATAFORMA'}
       detailPath={(id) => id} handleOperationError={friendlyError} />
   );
 }

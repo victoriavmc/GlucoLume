@@ -154,6 +154,17 @@ class DeviceEditRequest(BaseModel):
         return normalizeUpper(value) if isinstance(value, str) and value.strip() else None
 
 
+class DeviceDeleteResult(BaseModel):
+    """Resultado de eliminar un dispositivo: a dónde pasaron sus mediciones y sus vínculos de cuentas."""
+
+    idDispositivo: uuid.UUID
+    idDispositivoDestino: uuid.UUID | None = None
+    medicionesTrasladadas: int
+    # De ellas, las de cuentas individuales que pasaron a su dispositivo actual (el resto va a idDispositivoDestino).
+    medicionesAlDispositivoActual: int = 0
+    vinculosTrasladados: int
+
+
 class DeviceStateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

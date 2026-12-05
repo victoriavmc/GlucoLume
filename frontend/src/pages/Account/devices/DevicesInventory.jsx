@@ -79,6 +79,80 @@ function InventoryNote() {
   );
 }
 
+/** Eliminación física (solo administrador del sistema): elige a qué dispositivo pasan las mediciones y las cuentas vinculadas. */
+function DeleteDeviceModal({ device, api, handleOperationError, onClose, onDeleted }) {
+  const [usage, setUsage] = useState(null); // { mediciones, cuentas } del dispositivo que se elimina
+  const [options, setOptions] = useState(null); // otros dispositivos posibles como destino
+  const [destino, setDestino] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.get(device.idDispositivo), api.list({ pagina: 1, tamanioPagina: 100 })])
+      .then(([detail, list]) => {
+        if (!active) return;
+        const others = list.items.filter((item) => item.idDispositivo !== device.idDispositivo && item.estado !== 'BAJA');
+        setUsage({ mediciones: detail.medicionesRegistradas ?? 0, cuentas: detail.cantidadUsuarios ?? 0 });
+        setOptions(others);
+      })
+      .catch((loadError) => {
+        if (active) setError(handleOperationError(loadError));
+      });
+    return () => { active = false; };
+  }, [api, device.idDispositivo, handleOperationError]);
+
+  const needsDestination = usage !== null && (usage.mediciones > 0 || usage.cuentas > 0);
+  const destinoCodigo = options?.find((item) => item.idDispositivo === destino)?.codigoDispositivo ?? '';
+
+  async function remove() {
+    setBusy(true);
+    setError('');
+    try {
+      // Sin destino elegido, el servidor pasa cada cuenta a su dispositivo nuevo; si algo queda sin destino, lo informa.
+      const result = await api.remove(device.idDispositivo, destino || undefined);
+      onDeleted(device, result, destinoCodigo);
+    } catch (removeError) {
+      setError(handleOperationError(removeError));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={`Eliminar ${device.codigoDispositivo}`} onClose={busy ? () => {} : onClose}
+      actions={(
+        <>
+          <button type="button" className="btn btn-ghost" disabled={busy} onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn btn-danger-outline" disabled={busy || !usage}
+            aria-busy={busy || undefined} onClick={remove}>
+            {busy && <span className="spinner" aria-hidden="true" />} Eliminar dispositivo
+          </button>
+        </>
+      )}>
+      <p>
+        Se borra el registro de <b>{device.codigoDispositivo}</b>. Esta acción <b>no se puede deshacer</b>. Si preferís conservarlo como
+        historial, usá «Descomisionar» en el detalle del dispositivo.
+      </p>
+      {usage && needsDestination && (
+        <p>
+          Tiene <b>{usage.mediciones}</b> {usage.mediciones === 1 ? 'medición' : 'mediciones'} y <b>{usage.cuentas}</b>{' '}
+          {usage.cuentas === 1 ? 'cuenta vinculada' : 'cuentas vinculadas'}. Cada cuenta pasa sus mediciones a su dispositivo nuevo, y cada
+          medición conserva su firmware y sensor de ese momento.
+        </p>
+      )}
+      {error && <Alert>{error}</Alert>}
+      {options && needsDestination && options.length > 0 && (
+        <div className="ui-stack device-state-fields">
+          <SelectField label="Destino para lo que no tenga dispositivo nuevo" value={destino} onChange={(event) => setDestino(event.target.value)}
+            options={[{ value: '', label: 'Ninguno (solo si todo tiene dispositivo nuevo)' },
+              ...options.map((item) => ({ value: item.idDispositivo, label: `${item.codigoDispositivo}${item.nombre ? ` · ${item.nombre}` : ''}` }))]} />
+          <p className="field-hint">Si queda alguna medición sin destino (por ejemplo de una institución), elegí aquí a qué dispositivo pasa.</p>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
 /** Cambio de estado administrativo desde la lista: pide confirmación explícita y no ofrece el retiro definitivo. */
 function ChangeStateModal({ device, api, handleOperationError, onClose, onChanged }) {
   const [estado, setEstado] = useState(EDITABLE_STATES.find((state) => state !== device.estado) ?? 'OPERATIVO');
@@ -123,7 +197,7 @@ function ChangeStateModal({ device, api, handleOperationError, onClose, onChange
 }
 
 export function DevicesInventory({
-  title, lead, api, institutional, institutionName, showOwner = true, canRegister, canAssign, canChangeState, detailPath,
+  title, lead, api, institutional, institutionName, showOwner = true, canRegister, canAssign, canChangeState, canDelete, detailPath,
   handleOperationError, embedded,
 }) {
   const [filters, setFilters] = useState(EMPTY_FILTERS);
@@ -133,6 +207,7 @@ export function DevicesInventory({
   const [loadFailed, setLoadFailed] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [changing, setChanging] = useState(null);
+  const [deleting, setDeleting] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(() => new Set()); // dispositivos marcados para exportar (solo de la página visible)
@@ -230,9 +305,11 @@ export function DevicesInventory({
   );
 
   const rowActions = (device) => {
-    // El código ya lleva al detalle; el menú agrupa las operaciones individuales. Un descomisionado no ofrece ninguna.
-    if (!canChangeState || device.estado === 'BAJA') return [];
-    return [{ key: 'state', label: 'Cambiar estado', onSelect: () => { setNotice(''); setChanging(device); } }];
+    // El código ya lleva al detalle; el menú agrupa las operaciones individuales. Un descomisionado no cambia de estado.
+    const items = [];
+    if (canChangeState && device.estado !== 'BAJA') items.push({ key: 'state', label: 'Cambiar estado', onSelect: () => { setNotice(''); setChanging(device); } });
+    if (canDelete) items.push({ key: 'delete', label: 'Eliminar', danger: true, groupStart: items.length > 0, onSelect: () => { setNotice(''); setDeleting(device); } });
+    return items;
   };
 
   const countText = page ? `${page.total}` : '';
@@ -376,6 +453,22 @@ export function DevicesInventory({
           onChanged={(device, estado) => {
             setChanging(null);
             setNotice(`El dispositivo ${device.codigoDispositivo} quedó ${DEVICE_STATES[estado].toLowerCase()}.`);
+            load();
+          }} />
+      )}
+
+      {deleting && (
+        <DeleteDeviceModal device={deleting} api={api} handleOperationError={handleOperationError} onClose={() => setDeleting(null)}
+          onDeleted={(device, result, destinoCodigo) => {
+            setDeleting(null);
+            const total = result.medicionesTrasladadas;
+            const automatic = result.medicionesAlDispositivoActual ?? 0;
+            const rest = total - automatic;
+            const parts = [];
+            if (automatic > 0) parts.push(`${automatic} al dispositivo nuevo de su cuenta`);
+            if (rest > 0) parts.push(`${rest} a ${destinoCodigo || 'otro dispositivo'}`);
+            const moved = total > 0 ? ` Trasladamos ${total} ${total === 1 ? 'medición' : 'mediciones'}: ${parts.join(' y ')}.` : '';
+            setNotice(`Eliminamos el dispositivo ${device.codigoDispositivo}.${moved}`);
             load();
           }} />
       )}

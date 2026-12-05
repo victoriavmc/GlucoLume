@@ -69,7 +69,9 @@ REVOKE DELETE ON SCHEMA::dbo FROM rol_glucolume_api;
 REVOKE DELETE ON SCHEMA::dbo FROM rol_glucolume_retencion;
 
 -- DELETE, una tabla por vez. API: tokens, credenciales y factores de cuenta, sesiones, datos de prueba (DEMO) y su material derivado, reglas en borrador, versiones de matriz nunca usadas,
--- cuentas sin verificar vencidas (con sus consentimientos) y la auditoria tecnica anonima de mediciones. No incluye Auditoria ni AuditoriaContexto.
+-- cuentas sin verificar vencidas (con sus consentimientos), la auditoria tecnica anonima de mediciones y el dispositivo que el administrador
+-- elimina (DELETE /devices/{id}, tras trasladar sus mediciones y vinculos). No incluye Auditoria ni AuditoriaContexto.
+GRANT DELETE ON OBJECT::dbo.Dispositivo TO rol_glucolume_api;
 GRANT DELETE ON OBJECT::dbo.AuditoriaRevision TO rol_glucolume_api;
 GRANT DELETE ON OBJECT::dbo.AuditoriaTecnicaMedicion TO rol_glucolume_api;
 GRANT DELETE ON OBJECT::dbo.CodigoRecuperacionMfa TO rol_glucolume_api;

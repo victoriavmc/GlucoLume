@@ -225,7 +225,9 @@ elegir el paciente al medir. Con el modo restringido, un equipo de otra instituc
 usa sin vincularlo.
 
 **Inventario y estados administrativos:** `OPERATIVO`, `EN_MANTENIMIENTO`, `FUERA_DE_SERVICIO`, `BAJA` (terminal). Solo `OPERATIVO` mide.
-Nunca se borran dispositivos ni mediciones; retirar o desvincular con mediciones en curso se rechaza. Tres estados independientes:
+Las mediciones nunca se borran; retirar o desvincular con mediciones en curso se rechaza. Solo el administrador del sistema puede
+**eliminar** un dispositivo (`DELETE /devices/{id}`): sus mediciones y vínculos de cuentas pasan a otro dispositivo elegido (obligatorio
+si los hay), se rechaza si hay mediciones en curso y queda en la auditoría (`ELIMINAR_DISPOSITIVO`). Tres estados independientes:
 administrativo, de comunicación y disponibilidad para medir. Permisos de inventario por rol: [funcional/INSTITUCION.md](funcional/INSTITUCION.md)
 y [funcional/PLATAFORMA.md](funcional/PLATAFORMA.md).
 
