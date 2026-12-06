@@ -724,8 +724,12 @@ def operatorDashboard(db: Session, actor: User, idInstitucion: uuid.UUID, idOper
         Audit, (Audit.idRegistro == ProfileTransfer.idTransferenciaPerfil) & (Audit.tablaAfectada == "TransferenciaPerfil")
     ).where(request, ProfileTransfer.idOperadorDestino == relId).group_by(ProfileTransfer.estado)).all())
 
-    lastTransfer = db.scalar(select(func.max(ProfileTransfer.fechaPeticion)).where(ProfileTransfer.idOperadorDestino == relId))
-    activity = [moment for moment in (lastStart, lastTransfer) if moment]
+    # Última actividad PROPIA: mediciones que inició y transferencias que solicitó (no las que otros le pidieron a él).
+    lastRequest = db.scalar(select(func.max(ProfileTransfer.fechaPeticion)).join(
+        Audit, (Audit.idRegistro == ProfileTransfer.idTransferenciaPerfil) & (Audit.tablaAfectada == "TransferenciaPerfil")
+    ).where(request, Audit.idRelacionado == relId))
+    activity = [(moment, text) for moment, text in ((lastStart, "Medición iniciada"), (lastRequest, "Transferencia solicitada")) if moment]
+    last = max(activity, key=lambda item: item[0]) if activity else None
 
     available = db.scalars(select(Device).where(
         Device.idInstitucionAsignada == idInstitucion, Device.estado == "OPERATIVO",
@@ -740,7 +744,7 @@ def operatorDashboard(db: Session, actor: User, idInstitucion: uuid.UUID, idOper
         medicionesRealizadas=sum(perStatus.values()), medicionesEnPeriodo=inPeriod, medicionesPorEstado=perStatus,
         medicionesRealizadasDemo=demoTotal, medicionesEnPeriodoDemo=demoInPeriod,
         medicionesEnPeriodoSinResultado=noResultInPeriod, medicionesSinResultado=noResultTotal,
-        ultimaActividad=max(activity) if activity else None,
+        ultimaActividad=last[0] if last else None, ultimaActividadDescripcion=last[1] if last else None,
         graficos=_operatorCharts(db, performedAllIds, assignedRows, assignedIds, start, end, now) if isSelf and incluirGraficos else None,
         realizadas=_performedRows(db, recentRows, pseudonyms, withOperator=False) if isSelf else [],
         ultimasDePacientes=_performedRows(db, ofPatients, pseudonyms, withOperator=True) if isSelf else [],

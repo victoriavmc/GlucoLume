@@ -149,3 +149,9 @@ def test_los_graficos_solo_los_recibe_el_propio_operador(db, scene):
     team = scene["team"]
     own = dashboards.operatorDashboard(db, team.operator, team.id, "me")
     assert dashboards.operatorCharts(db, team.owner, team.id, str(own.operador.idInstitucionUsuario)) is None
+
+
+def test_la_ultima_actividad_propia_describe_su_accion(db, scene):
+    # La última actividad propia es una medición que él inició (la más reciente de sus mediciones), con su descripción breve.
+    own = panel(db, scene)
+    assert own.ultimaActividad is not None and own.ultimaActividadDescripcion == "Medición iniciada"

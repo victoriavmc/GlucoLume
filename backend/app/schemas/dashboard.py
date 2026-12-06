@@ -362,6 +362,7 @@ class OperatorDashboard(BaseModel):
     medicionesSinResultado: int = 0  # ídem sobre `medicionesRealizadas`
     medicionesPorEstado: dict[str, int]
     ultimaActividad: datetime | None
+    ultimaActividadDescripcion: str | None = None  # breve: qué hizo el propio operador en ese momento
     graficos: OperatorCharts | None = None  # solo el propio operador
     realizadas: list[PerformedMeasurement]
     ultimasDePacientes: list[PerformedMeasurement]
