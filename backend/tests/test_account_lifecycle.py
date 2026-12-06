@@ -704,8 +704,8 @@ def test_el_moderador_elimina_los_datos_historicos_de_un_operador_desvinculado(d
     assert (kept.rolInstitucion, kept.estadoRelacion, kept.fechaIncorporacion, kept.idUsuarioInvitador) == (
         "OPERADOR", "BAJA", relation.fechaIncorporacion, relation.idUsuarioInvitador)
     assert personName(kept, reload(db, User, operator.idUsuario)) is None
-    row = next(i for i in personnel.listPersonnel(db, team.owner, team.id, estado="BAJA").items if i.idInstitucionUsuario == relation.idInstitucionUsuario)
-    assert not row.nombre and row.correoElectronico is None and row.nombreCompleto == "Usuario eliminado" and row.datosEliminados is True
+    listed = {i.idInstitucionUsuario for i in personnel.listPersonnel(db, team.owner, team.id, estado="BAJA").items}
+    assert relation.idInstitucionUsuario not in listed  # datos suprimidos con cuenta activa: no se lista
     assert personnel.listPersonnel(db, team.owner, team.id, busqueda="MP-123").total == 0  # ni el dato borrado ni la cuenta vigente lo encuentran
     assert personnel.listPersonnel(db, team.owner, team.id, busqueda=operator.correoElectronico).total == 0
     assert personnel.getProfile(db, team.moderator, team.id, relation.idInstitucionUsuario).acciones.puedeEliminarDatos is False
@@ -780,9 +780,9 @@ def test_el_listado_de_personal_no_identifica_a_la_persona_de_un_vinculo_minimiz
     personnelRetention.minimizeExpired(db, 120)
     db.expire_all()
     page = personnel.listPersonnel(db, team.owner, team.id, estado="BAJA")
-    row = next(item for item in page.items if item.idInstitucionUsuario == relation.idInstitucionUsuario)
-    assert not row.nombre and not row.apellido and row.correoElectronico is None and row.nombreCompleto == "Usuario eliminado"
-    assert row.rolInstitucion == "OPERADOR" and row.fechaBaja is not None and row.fechaIncorporacion is not None  # lo demás se conserva
+    assert relation.idInstitucionUsuario not in {item.idInstitucionUsuario for item in page.items}  # datos suprimidos con cuenta activa: no se lista
+    kept = reload(db, InstitutionUser, relation.idInstitucionUsuario)
+    assert kept.estadoRelacion == "BAJA" and kept.fechaBaja is not None and kept.fechaIncorporacion is not None  # lo demás se conserva
     # Una institución que no es la dueña del vínculo no lo ve con su UUID.
     from tests.test_institution_patients import otherInstitution
     foreign, _, _ = otherInstitution(db)

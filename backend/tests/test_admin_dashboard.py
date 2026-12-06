@@ -158,9 +158,10 @@ def test_un_operador_desvinculado_con_la_cuenta_eliminada_se_muestra_sin_datos_p
     relation.fechaBaja = nowForDb()
     relation.fechaMinimizacionDatos = nowForDb()  # vencida la conservación de sus datos históricos
     db.commit()
-    row = {o.idInstitucionUsuario: o for o in admin(db, team.owner, team).porOperador}[maria]
-    assert (row.nombre, row.apellido, row.total) == ("Operador desvinculado", None, 2)  # rótulo neutro: la cifra histórica se conserva
-    assert "María" not in admin(db, team.owner, team).model_dump_json()
+    stats = admin(db, team.owner, team)
+    assert maria not in {o.idInstitucionUsuario for o in stats.porOperador}  # sin datos identificatorios no se muestra en la tabla
+    assert maria not in {p.idInstitucionUsuario for p in stats.operadores}  # ni en el filtro de operador
+    assert "María" not in stats.model_dump_json() and "suprimidos" not in stats.model_dump_json()
 
 
 def test_los_conteos_administrativos_no_traen_valores_de_salud_ni_pacientes(db, scene):

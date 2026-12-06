@@ -307,10 +307,12 @@ def _adminStats(db: Session, idInstitucion: uuid.UUID, profileIds, start: dateti
     people = []
     load = []
     for rel, (relation, user) in operators.items():
+        if personName(relation, user) is None:
+            continue  # datos personales suprimidos: no se muestra en la tabla, el filtro ni los gráficos (sus cifras siguen en los totales)
         name, surname = _staffName(relation, user)
         isActive = relation.estadoRelacion == institutions.RELACION_ACTIVO
         # Un operador desvinculado sigue en las estadísticas mientras tenga actividad en el período y los filtros elegidos (con su identificación
-        # histórica permitida, o «Operador desvinculado»); sin actividad no es más que una fila de ceros y se omite. Nada se borra: si el período
+        # histórica permitida, o «Datos personales suprimidos»); sin actividad no es más que una fila de ceros y se omite. Nada se borra: si el período
         # cambia, su actividad se recalcula. Elegirlo explícitamente (filtro de operador) siempre lo muestra.
         item = AdminOperator(idInstitucionUsuario=rel, nombre=name, apellido=surname, activo=isActive, pacientesAsignados=assigned.get(rel, 0),
                              **_counts(byOperator.get(rel, [])))
@@ -552,7 +554,7 @@ def _staffName(relation: InstitutionUser, user: User | None) -> tuple[str | None
     conservan atribuidas a su vínculo. La nómina de la institución (personal) es otra pantalla, con su propia regla de conservación."""
     full = personName(relation, user) or ""  # personName ya devuelve None si el vínculo se minimizó
     if not full:
-        return ("Operador desvinculado" if relation.rolInstitucion == institutions.ROL_OPERADOR else "Integrante desvinculado"), None
+        return "Datos personales suprimidos", None
     return full.split(" ", 1)[0] or None, full.partition(" ")[2] or None
 
 

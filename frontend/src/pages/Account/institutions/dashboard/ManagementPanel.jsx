@@ -24,7 +24,7 @@ export const GRANULARITIES = { dia: 'Por día', semana: 'Por semana', mes: 'Por 
 export const STATE_ORDER = ['COMPLETADA', 'CANCELADA', 'INVALIDA', 'PENDIENTE', 'ADQUIRIENDO', 'PROCESANDO'];
 
 const option = (value, label) => ({ value, label });
-export const personName = (person) => [person?.nombre, person?.apellido].filter(Boolean).join(' ') || 'Operador desvinculado';
+export const personName = (person) => [person?.nombre, person?.apellido].filter(Boolean).join(' ') || 'Datos personales suprimidos';
 
 /** Inicio del día, de la semana (lunes) o del mes de una fecha «AAAA-MM-DD», sin tocar zonas horarias. */
 export function bucketOf(iso, granularity) {

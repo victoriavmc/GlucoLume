@@ -78,8 +78,15 @@ def _name(relation: InstitutionUser, user: User) -> tuple[str | None, str | None
 
 
 def _fullName(relation: InstitutionUser, user: User) -> str:
+    """Nombre para mostrar. «Usuario eliminado» solo si la cuenta fue eliminada; si la cuenta sigue activa y los datos del
+    vínculo fueron suprimidos, no se dice que la persona (ni su cuenta) fue eliminada."""
     first, last = _name(relation, user)
-    return " ".join(part for part in (first, last) if part) or "Usuario eliminado"
+    name = " ".join(part for part in (first, last) if part)
+    if name:
+        return name
+    if user.estado == "ELIMINADO":
+        return "Usuario eliminado"
+    return "Datos personales suprimidos"
 
 
 def _joined(relation: InstitutionUser) -> bool:
@@ -206,7 +213,9 @@ def listPersonnel(db: Session, actor: User, idInstitucion: uuid.UUID, *, rol: st
         # Solo activos, con su rol actual: sin períodos anteriores (no se muestran al operador).
         groups = [(rep, user, [rep]) for rep, user, _ in groups if rep.estadoRelacion == institutions.RELACION_ACTIVO]
     summary = _summary(groups, now)
-    chosen = _select(groups, rol, estado, _fold(busqueda).strip(), restricted=restricted)
+    # Datos personales suprimidos (cuenta activa): la persona no se lista; sigue en el resumen, la auditoría y las invitaciones.
+    listed = [g for g in groups if not (g[0].fechaMinimizacionDatos is not None and g[1].estado != "ELIMINADO")]
+    chosen = _select(listed, rol, estado, _fold(busqueda).strip(), restricted=restricted)
     tamanioPagina = max(1, min(tamanioPagina, MAX_PAGE_SIZE))
     pagina = max(1, pagina)
     page = chosen[(pagina - 1) * tamanioPagina: pagina * tamanioPagina]

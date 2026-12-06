@@ -344,10 +344,10 @@ def test_los_totales_institucionales_no_cambian_al_anonimizar_y_no_hay_datos_ind
 def test_operador_eliminado_o_minimizado_no_expone_datos_personales_en_estadisticas(db, mails, team):
     relation = relationOf(db, team, team.operator)
     visible = dashboard._staffName(relation, team.operator)  # cuenta vigente: su nombre
-    assert visible[0] and visible[0] != "Operador desvinculado"
+    assert visible[0] and visible[0] != "Datos personales suprimidos"
     relation.fechaMinimizacionDatos = nowForDb()  # datos históricos ya minimizados
     db.commit()
-    assert dashboard._staffName(relation, team.operator) == ("Operador desvinculado", None)
+    assert dashboard._staffName(relation, team.operator) == ("Datos personales suprimidos", None)
     relation.fechaMinimizacionDatos = None
     team.operator.estado, team.operator.fechaEliminacion = "ELIMINADO", nowForDb()  # cuenta eliminada
     team.operator.nombre = team.operator.apellido = None  # anonimizada: ya no tiene nombre propio
@@ -355,12 +355,12 @@ def test_operador_eliminado_o_minimizado_no_expone_datos_personales_en_estadisti
     assert dashboard._staffName(relation, team.operator) == ("Victoria", "Cortés")  # eliminada la cuenta, el nombre histórico del vínculo sigue siendo el permitido
     relation.nombreProfesionalHistorico = relation.apellidoProfesionalHistorico = None
     db.commit()
-    assert dashboard._staffName(relation, team.operator) == ("Operador desvinculado", None)  # sin ninguna identificación registrada: neutro
+    assert dashboard._staffName(relation, team.operator) == ("Datos personales suprimidos", None)  # sin ninguna identificación registrada: neutro
     relation.nombreProfesionalHistorico, relation.apellidoProfesionalHistorico = "Victoria", "Cortés"
     db.commit()
     relation.fechaMinimizacionDatos = nowForDb()
     db.commit()
-    assert dashboard._staffName(relation, team.operator) == ("Operador desvinculado", None)  # vencida la conservación: neutro
+    assert dashboard._staffName(relation, team.operator) == ("Datos personales suprimidos", None)  # vencida la conservación: neutro
 
 
 @pytest.mark.parametrize("dni", ["20111222", None])

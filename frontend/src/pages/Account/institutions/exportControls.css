@@ -36,6 +36,35 @@
 /* Exportar dispositivos: la barra va entre los filtros y la tabla, o debajo de los datos del dispositivo. */
 .device-export {
   margin: 14px 0;
+  justify-content: space-between;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--shadow-soft);
+}
+
+.device-export .field-hint {
+  margin: 0;
+  color: var(--ink-500);
+  font-size: 13px;
+}
+
+.device-export .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 999px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 6px 16px rgba(220, 38, 38, 0.25);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.device-export .btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.32);
 }
 
 /* Detalle de una medición: exportar, enviar y eliminar en una misma línea, con los controles alineados por la base. */
