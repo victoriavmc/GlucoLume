@@ -540,7 +540,8 @@ def test_historial_individual_con_filtros_orden_y_estadisticas(db, mails, consum
     assert (stats.spo2.minimo, stats.spo2.maximo, stats.spo2.promedio) == pytest.approx((95.0, 99.0, 97.0), abs=0.3)
     assert (stats.frecuenciaCardiaca.minimo, stats.frecuenciaCardiaca.maximo) == (60.0, 80.0)
     assert len(stats.serieDiaria) == 1 and stats.glucosa.cantidad == 0
-    expectError("PERIODO_INVALIDO", measurements.ownStatistics, db, user, 365)
+    assert measurements.ownStatistics(db, user, 365).cantidadMediciones == 2  # 180 y 365 son períodos válidos
+    expectError("PERIODO_INVALIDO", measurements.ownStatistics, db, user, 45)
     assert measurements.ownStatistics(db, user, 30, date.today(), date.today()).cantidadMediciones == 2
 
 

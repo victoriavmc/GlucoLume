@@ -1,29 +1,45 @@
-/* Filtro de período (PeriodFilter, components/dashboard.jsx): segmentos de acceso rápido y rango desde/hasta. */
+/* Filtro de período (PeriodFilter, components/dashboard.jsx).
+ * Reutilizable en cualquier barra de filtros: ocupa el ancho de su contenedor, no tiene márgenes propios
+ * (el espaciado lo da el contenedor) y se adapta al ancho DISPONIBLE del propio filtro (container query),
+ * no al de la ventana. Así sirve igual en escritorio, tablet, móvil y con zoom del navegador.
+ *
+ * - Ancho suficiente: segmentos en una sola fila, sin saltos de línea, repartidos en todo el ancho.
+ * - Ancho insuficiente: el segmentado se reemplaza por un desplegable con la misma lista de opciones.
+ * - Fechas «Desde» / «Hasta»: solo se muestran con el período personalizado.
+ */
 
 .pf-filter {
+  container: pf / inline-size;
   display: grid;
-  gap: 10px;
-  margin: 0 0 16px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
 }
 
 .pf-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
+  line-height: 1.2;
   color: var(--ink-500, #5b6578);
   text-transform: uppercase;
 }
 
+/* --- Segmentado (ancho suficiente) ------------------------------------------------------------------------------ */
 .pf-segments {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: stretch;
   gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
   padding: 4px;
-  width: fit-content;
-  max-width: 100%;
   border-radius: 14px;
   background: var(--ink-50, #f1f3f7);
   border: 1px solid var(--ink-100, #e4e8ef);
@@ -31,14 +47,20 @@
 
 .pf-seg {
   appearance: none;
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   border: 0;
   background: transparent;
-  padding: 8px 14px;
+  padding: 0 12px;
   min-height: 38px;
   border-radius: 10px;
   font: inherit;
   font-size: 14px;
   font-weight: 500;
+  line-height: 1.2;
   color: var(--ink-700, #3d4658);
   cursor: pointer;
   white-space: nowrap;
@@ -56,35 +78,67 @@
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12), 0 0 0 1px rgba(16, 24, 40, 0.06);
 }
 
+/* --- Desplegable (ancho insuficiente): misma lista de opciones y misma altura que los demás campos --------------- */
+.pf-select {
+  display: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line, #d5dae3);
+  border-radius: 12px;
+  background: #fff;
+  font: inherit;
+  font-size: 15px;
+  color: var(--ink-900, #1d2433);
+}
+
+@container pf (max-width: 640px) {
+  .pf-segments {
+    display: none;
+  }
+
+  .pf-select {
+    display: block;
+  }
+}
+
 .pf-seg:focus-visible,
+.pf-select:focus-visible,
 .pf-date input:focus-visible {
   outline: 2px solid var(--red-500, #d32f2f);
   outline-offset: 2px;
 }
 
+/* --- Rango personalizado: «Desde» y «Hasta» con etiquetas y campos alineados ----------------------------------- */
 .pf-range {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
   gap: 10px;
+  box-sizing: border-box;
+  width: 100%;
   padding: 12px;
   border-radius: 14px;
   background: #fff;
   border: 1px solid var(--ink-100, #e4e8ef);
-  width: fit-content;
-  max-width: 100%;
 }
 
 .pf-date {
   display: grid;
   gap: 4px;
+  min-width: 0;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-500, #5b6578);
 }
 
 .pf-date input {
-  min-height: 40px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid var(--ink-200, #d5dae3);
@@ -94,33 +148,23 @@
   color: var(--ink-900, #1d2433);
 }
 
+/* Centrado con el campo (44 px de alto): la flecha queda a la altura de los campos, no del rótulo. */
 .pf-sep {
+  align-self: end;
+  margin-bottom: 13px;
   color: var(--ink-500, #5b6578);
-  margin-bottom: 10px;
 }
 
 .pf-filter .field-error {
   margin: 0;
 }
 
-@media (max-width: 640px) {
-  .pf-segments {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
-  }
-
+@container pf (max-width: 480px) {
   .pf-range {
-    width: 100%;
-    display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .pf-sep {
     display: none;
-  }
-
-  .pf-date input {
-    width: 100%;
   }
 }

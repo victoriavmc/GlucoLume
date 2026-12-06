@@ -112,7 +112,7 @@ def ownEvolution(auth: CurrentAuth, db: DbSession, dias: int = 30, desde: date |
 
 @router.get("/dashboard", response_model=PersonalDashboard, summary="Mi dashboard personal",
             description="Resumen, estadísticas del período y mediciones recientes de MI perfil, calculados sobre Medicion. "
-            "Período: dias (7, 30 o 90) o desde/hasta.")
+            "Período: dias (7, 30, 90, 180 o 365) o desde/hasta.")
 def personalDashboard(auth: CurrentAuth, db: DbSession, dias: int = 30, desde: date | None = None, hasta: date | None = None):
     return dashboardService.personalDashboard(db, auth.user, dias, desde, hasta)
 

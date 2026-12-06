@@ -719,7 +719,7 @@ def listPatientMeasurements(
 @router.get("/{idInstitucion}/patients/{idPerfilMedicion}/measurements/statistics",
             response_model=SharedStatisticsRead, summary="Estadísticas de las mediciones del paciente",
             description="Promedios, mínimos, máximos y serie diaria solo sobre mediciones COMPLETADA. Últimos "
-            "`dias` (7, 30 o 90) o un rango `desde`/`hasta`.")
+            "`dias` (7, 30, 90, 180 o 365) o un rango `desde`/`hasta`.")
 def patientStatistics(idInstitucion: uuid.UUID, idPerfilMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession,
                       dias: int = 30, desde: date | None = None, hasta: date | None = None):
     return measurementService.patientStatistics(db, auth.user, idInstitucion, idPerfilMedicion, dias, desde, hasta)

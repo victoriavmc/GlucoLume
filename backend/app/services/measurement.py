@@ -114,7 +114,7 @@ OXIMETRIA, GLUCOSA = "OXIMETRIA", "GLUCOSA_EXPERIMENTAL"
 DEVICE_OPERATIVO = "OPERATIVO"
 MATRIX_ACTIVA = "ACTIVA"
 MAX_PAGE_SIZE = 50
-STATISTICS_DAYS = (7, 30, 90)
+STATISTICS_DAYS = (7, 30, 90, 180, 365)
 
 NOT_FOUND = "No encontramos esa medición."
 PROFILE_NOT_FOUND = "No encontramos ese perfil de medición."
@@ -1074,12 +1074,12 @@ def patientEvolution(db: Session, actor: User, idInstitucion: uuid.UUID, idPerfi
 
 
 def _checkPeriod(dias: int, desde: date | None, hasta: date | None) -> None:
-    """Un rango explícito (desde/hasta) reemplaza a «últimos N días»; sin rango, N debe ser 7, 30 o 90."""
+    """Un rango explícito (desde/hasta) reemplaza a «últimos N días»; sin rango, N debe ser 7, 30, 90, 180 o 365."""
     if desde or hasta:
         if desde and hasta and hasta < desde:
             raise _error("PERIODO_INVALIDO", "La fecha final no puede ser anterior a la inicial.")
     elif dias not in STATISTICS_DAYS:
-        raise _error("PERIODO_INVALIDO", "El período debe ser de 7, 30 o 90 días.")
+        raise _error("PERIODO_INVALIDO", "El período debe ser de 7, 30, 90, 180 o 365 días.")
 
 
 def ownStatistics(db: Session, actor: User, dias: int = 30, desde=None, hasta=None) -> SharedStatisticsRead:

@@ -38,6 +38,7 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
   }
 
   const invalid = custom && draft.desde && draft.hasta && draft.hasta < draft.desde;
+  const dayLabel = (count) => (count === 1 ? '24 h' : `${count} días`);
   return (
     <form className="pf-filter" aria-label="Filtro de período" onSubmit={(event) => event.preventDefault()}>
       <span className="pf-title" id={labelId}><CalendarDays size={16} aria-hidden="true" />Período</span>
@@ -46,7 +47,7 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
           const active = !custom && value.dias === count;
           return (
             <button key={count} type="button" className={`pf-seg${active ? ' is-active' : ''}`} aria-pressed={active} onClick={() => pickDays(count)}>
-              {count === 1 ? '24 h' : `${count} días`}
+              {dayLabel(count)}
             </button>
           );
         })}
@@ -54,6 +55,12 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
           Personalizado
         </button>
       </div>
+      {/* Mismas opciones que el segmentado, para anchos en los que no entran en una fila (lo elige el CSS). */}
+      <select className="pf-select" aria-labelledby={labelId} value={custom ? 'custom' : String(value.dias)}
+        onChange={(event) => (event.target.value === 'custom' ? pickCustom() : pickDays(Number(event.target.value)))}>
+        {days.map((count) => <option key={count} value={String(count)}>{dayLabel(count)}</option>)}
+        <option value="custom">Personalizado</option>
+      </select>
       {custom && (
         <div className="pf-range">
           <label className="pf-date" htmlFor={`${idPrefix}-desde`}>
