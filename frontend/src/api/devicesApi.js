@@ -43,5 +43,7 @@ export function devicesApi(idInstitucion) {
     exportList: (body, formato = 'csv') => exportFile(`${base}/export`, body, 'dispositivos', formato),
     /** Datos de un dispositivo (mismo alcance que su detalle). -> { blob, filename } */
     exportOne: (id, formato = 'csv') => exportFile(`${base}/${id}/export`, undefined, 'dispositivo', formato),
+    /** Usuarios marcados del detalle: `body` { usuarios: [{ tipo, idInstitucionUsuario? | correoElectronico? }] }. -> { blob, filename } */
+    exportUsers: (id, body, formato = 'csv') => exportFile(`${base}/${id}/usuarios/export`, body, 'usuarios-dispositivo', formato),
   };
 }

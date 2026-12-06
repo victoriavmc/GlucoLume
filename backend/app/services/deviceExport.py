@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.models.device import Device
 from app.models.institution import Institution
+from app.schemas.device import DeviceUserRef
 from app.services import device as deviceService
 from app.services import schemaCompat
 from app.services.csvExport import csvDate, csvText
@@ -154,10 +155,13 @@ def _datosDispositivo(device: Device) -> list[tuple[str, str]]:
 
 
 def _userRows(db: Session, scope: deviceService.Scope, device: Device) -> list[list[str]]:
-    """Una fila por usuario del dispositivo (institucionales y, en plataforma, cuentas individuales). «Registrado en el dispositivo»:
-    la fecha de vinculación de la cuenta o, si no hay, la de la primera medición. Sin permiso de mediciones, los conteos y las fechas
-    de medición quedan en «—» (igual que el detalle)."""
-    followUps = deviceService.followUpOf(db, scope, device)
+    """Una fila por usuario del dispositivo (institucionales y, en plataforma, cuentas individuales)."""
+    return _userRowsOf(scope, deviceService.followUpOf(db, scope, device))
+
+
+def _userRowsOf(scope: deviceService.Scope, followUps: list) -> list[list[str]]:
+    """«Registrado en el dispositivo»: la fecha de vinculación de la cuenta o, si no hay, la de la primera medición. Sin permiso de
+    mediciones, los conteos y las fechas de medición quedan en «—» (igual que el detalle)."""
     if not followUps:
         return [[csvText("Sin usuarios")] + [""] * (len(DEVICE_USER_COLUMNS) - 1)]
     conMediciones = scope.can("mediciones")
@@ -170,6 +174,33 @@ def _userRows(db: Session, scope: deviceService.Scope, device: Device) -> list[l
         rows.append([csvText(item.nombre), csvText(item.apellido), csvText(item.correoElectronico), tipo, registro,
                      *[str(valor) if isinstance(valor, int) else valor for valor in counts]])
     return rows
+
+
+def _seleccionado(item, usuarios: list[DeviceUserRef]) -> bool:
+    """¿El usuario del seguimiento está entre los marcados? Institucional por id de relación; individual por correo."""
+    for ref in usuarios:
+        if ref.tipo == "INSTITUCIONAL" and item.tipo == "INSTITUCIONAL" and ref.idInstitucionUsuario == item.idInstitucionUsuario:
+            return True
+        if ref.tipo == "INDIVIDUAL" and item.tipo == "INDIVIDUAL" and ref.correoElectronico and item.correoElectronico \
+                and ref.correoElectronico.strip().lower() == item.correoElectronico.strip().lower():
+            return True
+    return False
+
+
+def exportDeviceUsers(db: Session, scope: deviceService.Scope, idDispositivo: uuid.UUID, usuarios: list[DeviceUserRef],
+                      formato: FormatoExportacion = "csv") -> tuple[bytes, str]:
+    """Usuarios marcados del detalle de un dispositivo, con su seguimiento (sin valores clínicos). Mismo permiso que el detalle."""
+    with auditedExport(db, scope.actor, EXPORT_TIPO_DATOS, ambito=_ambito(scope), idInstitucion=scope.idInstitucion,
+                       formato=formato.upper()) as export:
+        deviceService._require(db, scope, "ver", "CONSULTAR_DISPOSITIVO")
+        device = deviceService._load(db, scope, idDispositivo)
+        selected = [item for item in deviceService.followUpOf(db, scope, device) if _seleccionado(item, usuarios)]
+        rows = _userRowsOf(scope, selected)
+        export.registros = len(selected)
+        now = nowForDb()
+        safe = re.sub(r"[^A-Za-z0-9]+", "-", device.codigoDispositivo or "dispositivo").strip("-")[:40] or "dispositivo"
+        return deviceFile(formato, f"usuarios-dispositivo-{safe}-{now:%Y%m%d-%H%M}", f"Usuarios del dispositivo {device.codigoDispositivo}",
+                          _datosDispositivo(device), DEVICE_USER_COLUMNS, rows, now)
 
 
 def exportDevice(db: Session, scope: deviceService.Scope, idDispositivo: uuid.UUID, formato: FormatoExportacion = "csv") -> tuple[bytes, str]:

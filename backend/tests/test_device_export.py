@@ -103,6 +103,37 @@ def test_exportar_un_dispositivo_sale_con_sus_datos_y_nombre_del_codigo(db, mail
     assert filename.startswith("dispositivo-GL-0001-") and filename.endswith(".csv")
 
 
+def test_exportar_usuarios_marcados_solo_sale_el_seleccionado(db, mails, team, inventory):
+    """Usuarios marcados en el detalle: solo las filas de los marcados, con el mismo encabezado de usuarios."""
+    from app.schemas.device import DeviceUserRef
+
+    scope = instScope(db, team.owner, team.id)
+    device = inventory["own"]
+    responsable = devices.getDevice(db, scope, device.idDispositivo).responsable
+    content, filename = deviceExport.exportDeviceUsers(
+        db, scope, device.idDispositivo, [DeviceUserRef(tipo="INSTITUCIONAL", idInstitucionUsuario=responsable.idInstitucionUsuario)], "csv")
+    text = content.decode("utf-8")
+    rows = list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+    header = rows[rows.index(["Usuarios del dispositivo"]) + 2]
+    assert header == list(deviceExport.DEVICE_USER_COLUMNS)
+    userRows = rows[rows.index(header) + 1:]
+    assert len(userRows) == 1 and userRows[0][3] == "Institucional"
+    assert filename.startswith("usuarios-dispositivo-GL-INST-1-") and filename.endswith(".csv")
+
+
+def test_usuarios_marcados_que_no_ve_la_cuenta_no_salen(db, mails, admin, inventory):
+    """Un marcado que no pertenece al dispositivo no aporta filas: nunca se exporta algo fuera del seguimiento."""
+    from app.schemas.device import DeviceUserRef
+
+    import uuid as uuidModule
+
+    ajeno = DeviceUserRef(tipo="INSTITUCIONAL", idInstitucionUsuario=uuidModule.uuid4())
+    text = deviceExport.exportDeviceUsers(db, globalScope(db, admin), inventory["first"].idDispositivo, [ajeno], "csv")[0].decode("utf-8")
+    rows = list(csv.reader(io.StringIO(text[1:]), delimiter=";"))
+    header = rows[rows.index(["Usuarios del dispositivo"]) + 2]
+    assert rows[rows.index(header) + 1][0] == "Sin usuarios"
+
+
 def test_el_dispositivo_de_otra_institucion_no_existe_para_la_propietaria(db, mails, admin, team, inventory):
     with pytest.raises(AuthError) as hidden:
         deviceExport.exportDevice(db, instScope(db, team.owner, team.id), inventory["first"].idDispositivo, "csv")

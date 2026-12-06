@@ -175,6 +175,34 @@ describe('Detalle y acciones (global)', () => {
     expect(data.getByText('Disponible para medir', { exact: false })).toBeInTheDocument();
   });
 
+  it('marca usuarios del detalle y exporta solo los marcados, en el formato elegido', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:prueba');
+    URL.revokeObjectURL = vi.fn();
+    const { calls } = open({
+      [`GET /devices/${DID}`]: jsonResponse(200, detail({ idInstitucionAsignada: ID, nombreInstitucion: 'Centro Médico San José', responsable: PERSON },
+        { puedeCambiarResponsable: false })),
+      [`GET /devices/${DID}/measurements`]: jsonResponse(200, EMPTY_PAGE),
+      'GET /devices/institutions': jsonResponse(200, []),
+      [`POST /devices/${DID}/usuarios/export`]: () => new Response('x', {
+        headers: { 'Content-Disposition': 'attachment; filename="usuarios-prueba.csv"' },
+      }),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/dispositivos/${DID}`);
+    const list = await screen.findByRole('list', { name: 'Usuarios del dispositivo' });
+    expect(within(list).getByRole('checkbox', { name: 'Seleccionar a Ana Paz' })).not.toBeChecked();
+    await user.click(within(list).getByRole('checkbox', { name: 'Seleccionar a Ana Paz' }));
+    await user.click(screen.getByRole('button', { name: 'Exportar usuarios del dispositivo' }));
+    expect(screen.getByRole('button', { name: 'Exportar seleccionados (1)' })).toBeEnabled();
+    await user.click(screen.getByRole('radio', { name: 'Excel (.xlsx)' }));
+    await user.click(screen.getByRole('button', { name: 'Exportar seleccionados (1)' }));
+    await waitFor(() => expect(calls.some((call) => call.key === `POST /devices/${DID}/usuarios/export`)).toBe(true));
+    const sent = calls.find((call) => call.key === `POST /devices/${DID}/usuarios/export`);
+    expect(sent.url).toContain('formato=xlsx');
+    expect(sent.body).toEqual({ usuarios: [{ tipo: 'INSTITUCIONAL', idInstitucionUsuario: 'r-1' }] });
+    expect(await screen.findByText('Exportación lista: usuarios-prueba.csv.')).toBeInTheDocument();
+  });
+
   it('modifica los datos con los valores precargados y confirma el guardado', async () => {
     const edited = detail({ nombre: 'Prototipo 1B', versionFirmware: '1.1.0' });
     const { calls } = open({

@@ -20,6 +20,7 @@ from app.schemas.device import (
     DeviceInstitutionOption,
     DeviceMeasurementPage,
     DeviceUserFollowUp,
+    DeviceUsersExportRequest,
     DevicePage,
     DeviceRegisterRequest,
     DeviceResolveRequest,
@@ -116,6 +117,15 @@ def exportGlobal(body: DeviceExportRequest, auth: CurrentAuth, db: DbSession, fo
 def exportGlobalDevice(idDispositivo: uuid.UUID, auth: CurrentAuth, db: DbSession, formato: FormatoExportacion = "csv"):
     scope = deviceService.platformScope(db, auth.user)
     content, filename = deviceExport.exportDevice(db, scope, idDispositivo, formato)
+    return _fileResponse(content, filename, formato)
+
+
+@router.post("/{idDispositivo}/usuarios/export", response_class=Response, summary="Exportar los usuarios marcados de un dispositivo (CSV, Excel o PDF)",
+             description="`usuarios`: los marcados en el detalle del dispositivo. `formato` = csv (por defecto), xlsx o pdf. Cada exportación queda en la auditoría.")
+def exportGlobalDeviceUsers(idDispositivo: uuid.UUID, body: DeviceUsersExportRequest, auth: CurrentAuth, db: DbSession,
+                            formato: FormatoExportacion = "csv"):
+    scope = deviceService.platformScope(db, auth.user)
+    content, filename = deviceExport.exportDeviceUsers(db, scope, idDispositivo, body.usuarios, formato)
     return _fileResponse(content, filename, formato)
 
 
@@ -232,6 +242,16 @@ def exportInstitutionDevice(idInstitucion: uuid.UUID, idDispositivo: uuid.UUID, 
                             formato: FormatoExportacion = "csv"):
     scope = deviceService.institutionScope(db, auth.user, idInstitucion)
     content, filename = deviceExport.exportDevice(db, scope, idDispositivo, formato)
+    return _fileResponse(content, filename, formato)
+
+
+@institutionRouter.post("/{idDispositivo}/usuarios/export", response_class=Response,
+                        summary="Exportar los usuarios marcados de un dispositivo de la institución",
+                        description="`usuarios`: los marcados en el detalle del dispositivo. `formato` = csv (por defecto), xlsx o pdf. Cada exportación queda en la auditoría.")
+def exportInstitutionDeviceUsers(idInstitucion: uuid.UUID, idDispositivo: uuid.UUID, body: DeviceUsersExportRequest, auth: CurrentAuth,
+                                 db: DbSession, formato: FormatoExportacion = "csv"):
+    scope = deviceService.institutionScope(db, auth.user, idInstitucion)
+    content, filename = deviceExport.exportDeviceUsers(db, scope, idDispositivo, body.usuarios, formato)
     return _fileResponse(content, filename, formato)
 
 

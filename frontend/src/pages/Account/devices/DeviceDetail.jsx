@@ -11,6 +11,7 @@ import { Alert, SelectField, SubmitButton, TextField } from '../../../components
 import { saveBlob } from '../../../utils/downloadFile.js';
 import { EXPORT_FORMATS } from '../../../utils/exportFormats.js';
 import '../institutions/exportControls.css';
+import { ExportFormatMenu } from '../measurements/ExportFormatMenu.jsx';
 import { DeviceForm } from './DeviceForm.jsx';
 import { DEVICE_STATES, EDITABLE_STATES, formatDateTime, personLabel, stateBadge } from './deviceFormat.js';
 
@@ -71,6 +72,11 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
   const [userFilter, setUserFilter] = useState({ texto: '', tipo: '' });
   const [followUp, setFollowUp] = useState(null); // seguimiento por usuario (null mientras carga)
   const [exporting, setExporting] = useState(false);
+  const [selectedUsers, setSelectedUsers] = useState(() => new Set()); // claves de usuarios marcados para exportar
+
+  useEffect(() => {
+    setSelectedUsers(new Set());
+  }, [idDispositivo]);
 
   const adopt = useCallback((loaded) => {
     setDevice(loaded);
@@ -122,6 +128,22 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
     }
   }
 
+  // Exporta solo los usuarios marcados (el backend vuelve a validar que la cuenta los ve en el seguimiento).
+  async function exportUsers(chosen, formato) {
+    setExporting(true);
+    setError('');
+    setNotice('');
+    try {
+      const { blob, filename } = await api.exportUsers(idDispositivo, { usuarios: chosen.map((user) => user.ref) }, formato);
+      saveBlob(blob, filename);
+      setNotice(`Exportación lista: ${filename}.`);
+    } catch (failure) {
+      setError(handleOperationError(failure));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function run(call, message) {
     setBusy(true);
     setError('');
@@ -148,24 +170,47 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
   const relacionResponsable = device.responsable?.idInstitucionUsuario;
   const followByRelation = new Map((followUp ?? []).filter((row) => row.tipo === 'INSTITUCIONAL').map((row) => [row.idInstitucionUsuario, row]));
   const followByEmail = new Map((followUp ?? []).filter((row) => row.tipo === 'INDIVIDUAL').map((row) => [row.correoElectronico, row]));
+  // `ref`: cómo nombra el servidor a este usuario en la exportación (institucional por id de relación, individual por correo).
   const users = [
     ...(device.responsable ? [{
       key: `institucional-${relacionResponsable}`, nombre: personLabel(device.responsable), tipo: 'INSTITUCIONAL',
       correo: device.responsable.correoElectronico, rol: institutional ? 'Propietario asignado' : 'Responsable institucional',
       seguimiento: followByRelation.get(relacionResponsable),
+      ref: { tipo: 'INSTITUCIONAL', idInstitucionUsuario: relacionResponsable },
     }] : []),
     ...(followUp ?? []).filter((row) => row.tipo === 'INSTITUCIONAL' && row.idInstitucionUsuario !== relacionResponsable).map((row) => ({
       key: `institucional-${row.idInstitucionUsuario}`, nombre: personLabel(row), tipo: 'INSTITUCIONAL',
-      correo: row.correoElectronico, rol: 'Integrante que usó el dispositivo', seguimiento: row,
+      correo: row.correoElectronico, rol: 'Cuenta institucional', seguimiento: row,
+      ref: { tipo: 'INSTITUCIONAL', idInstitucionUsuario: row.idInstitucionUsuario },
     })),
     ...(device.cuentasIndividuales ?? []).map((account) => ({
       key: `individual-${account.correoElectronico ?? personLabel(account)}`, nombre: personLabel(account), tipo: 'INDIVIDUAL',
       correo: account.correoElectronico, rol: 'Cuenta individual', seguimiento: followByEmail.get(account.correoElectronico),
+      ref: { tipo: 'INDIVIDUAL', correoElectronico: account.correoElectronico },
     })),
   ];
   const termino = userFilter.texto.trim().toLowerCase();
   const visibleUsers = users.filter((user) => (!userFilter.tipo || user.tipo === userFilter.tipo)
     && (!termino || `${user.nombre} ${user.correo ?? ''}`.toLowerCase().includes(termino)));
+  // Una cuenta individual sin correo no se puede identificar en la exportación: no se ofrece para marcar.
+  const chosenUsers = users.filter((user) => selectedUsers.has(user.key) && (user.ref.tipo === 'INSTITUCIONAL' || user.ref.correoElectronico));
+  const allVisibleSelected = visibleUsers.length > 0 && visibleUsers.every((user) => selectedUsers.has(user.key));
+
+  function toggleUser(key) {
+    setSelectedUsers((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleVisibleUsers() {
+    setSelectedUsers((current) => {
+      const next = new Set(current);
+      visibleUsers.forEach((user) => (allVisibleSelected ? next.delete(user.key) : next.add(user.key)));
+      return next;
+    });
+  }
 
   return (
     <>
@@ -312,17 +357,38 @@ export function DeviceDetail({ idDispositivo, api, institutional, handleOperatio
             {visibleUsers.length === 0 ? (
               <p className="field-hint">Ningún usuario coincide con el filtro.</p>
             ) : (
-              <ul className="member-list-items" aria-label="Usuarios del dispositivo">
-                {visibleUsers.map((user) => (
-                  <li key={user.key} className="member-row">
-                    <span>
-                      <b>{user.nombre}</b>
-                      <span style={{ display: 'block', fontSize: '0.9em' }}>{user.rol}{user.correo ? ` · ${user.correo}` : ''}</span>
-                      {user.seguimiento && <FollowUpLine row={user.seguimiento} />}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <>
+                <div className="export-toolbar" role="group" aria-label="Exportar usuarios seleccionados">
+                  <ExportFormatMenu label="Exportar" ariaLabel="Exportar usuarios del dispositivo" busy={exporting} scopes={[
+                    {
+                      label: `Exportar seleccionados${chosenUsers.length > 0 ? ` (${chosenUsers.length})` : ''}`, disabled: chosenUsers.length === 0,
+                      onPick: (format) => exportUsers(chosenUsers, format),
+                    },
+                  ]} />
+                  <label className="field-hint" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                    <input type="checkbox" className="export-check" checked={allVisibleSelected} disabled={exporting}
+                      onChange={toggleVisibleUsers} aria-label="Seleccionar todos los usuarios visibles" />
+                    Seleccionar todos los visibles
+                  </label>
+                </div>
+                <ul className="member-list-items" aria-label="Usuarios del dispositivo">
+                  {visibleUsers.map((user) => (
+                    <li key={user.key} className="member-row">
+                      <span className="export-check-slot">
+                        {(user.ref.tipo === 'INSTITUCIONAL' || user.ref.correoElectronico) && (
+                          <input type="checkbox" className="export-check" checked={selectedUsers.has(user.key)} disabled={exporting}
+                            onChange={() => toggleUser(user.key)} aria-label={`Seleccionar a ${user.nombre}`} />
+                        )}
+                      </span>
+                      <span>
+                        <b>{user.nombre}</b>
+                        <span style={{ display: 'block', fontSize: '0.9em' }}>{user.rol}{user.correo ? ` · ${user.correo}` : ''}</span>
+                        {user.seguimiento && <FollowUpLine row={user.seguimiento} />}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
           </>
         )}

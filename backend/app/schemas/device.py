@@ -386,3 +386,21 @@ class DeviceExportRequest(BaseModel):
     estado: str | None = Field(default=None, max_length=30)
     asignado: bool | None = None
     uso: Literal["INSTITUCION", "INDIVIDUAL"] | None = None
+
+
+class DeviceUserRef(BaseModel):
+    """Un usuario marcado en el detalle del dispositivo: institucional por `idInstitucionUsuario`, individual por `correoElectronico`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tipo: Literal["INSTITUCIONAL", "INDIVIDUAL"]
+    idInstitucionUsuario: uuid.UUID | None = None
+    correoElectronico: str | None = Field(default=None, max_length=254)
+
+
+class DeviceUsersExportRequest(BaseModel):
+    """Usuarios seleccionados del dispositivo. Solo se exportan los que la cuenta ya ve en su seguimiento (nunca más)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    usuarios: list[DeviceUserRef] = Field(min_length=1, max_length=500)
