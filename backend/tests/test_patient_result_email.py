@@ -270,3 +270,12 @@ def test_un_fallo_del_correo_de_confirmacion_queda_en_la_auditoria(db, mails, te
     resultEmail.setResultEmail(db, team.operator, team.id, patient.idPerfilMedicion, body())  # no levanta: el envío es en segundo plano
     [entry] = audits(db, "SOLICITAR_CONFIRMACION_CORREO_RESULTADOS")
     assert entry.resultado != "EXITO" and not mails
+
+
+def test_un_mismo_correo_puede_recibir_los_resultados_de_varios_pacientes(db, mails, team, patient):
+    # Un correo de familia sirve para varios pacientes: cada uno lo confirma por su lado y ninguno le quita el correo al otro.
+    second = patients.createPatient(db, team.operator, team.id, patientData(nombre="juan", apellido="díaz", dni="20.333.444"))
+    loadEmail(db, mails, team, patient.idPerfilMedicion)
+    loadEmail(db, mails, team, second.idPerfilMedicion)
+    assert resultEmailStore.recipient(db, patient.idPerfilMedicion, nowForDb()) == MAIL
+    assert resultEmailStore.recipient(db, second.idPerfilMedicion, nowForDb()) == MAIL
