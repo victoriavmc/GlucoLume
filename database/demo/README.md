@@ -1,20 +1,48 @@
 # Demo: datos genéricos de GlucoLume
 
-Carpeta para cargar datos ficticios en una base de GlucoLume. Todo lo que aparece aquí es de prueba: nombres, correos y mediciones son inventados.
+Carpeta para cargar datos ficticios en una base de GlucoLume. Todo lo que aparece aquí es de prueba: nombres, correos y mediciones son inventados (salvo los correos que la persona responsable indicó para algunas cuentas).
 
-## Orden de ejecución
+## Script único: `cargar_datos_demo.sql`
 
-Hacer un respaldo de la base antes de cada paso.
+Carga en una sola ejecución:
 
-1. **Matriz de referencia (unificada)**: `01_matriz_completa.sql`. Agrega las columnas `referenciaBase` y `urlReferencia` a `dbo.Matriz` (si faltan) y carga la matriz global ADA. Ejecutar con `-I` y la confirmación.
+1. **Matriz de referencia ADA** (`dbo.Matriz` y `dbo.ReglaMatriz`).
+2. **Administrador del sistema**: `glucolume` (tipo `ADMINISTRADOR_PLATAFORMA`).
+3. **Cuentas individuales**: `individuo1` a `individuo9`, con un grupo familiar (`individuo2` propietario) y mediciones semanales (miércoles 09:00, 13:00 o 13:45) desde 2022 hasta 2026.
+4. **Cuentas institucionales** (`institucion1` a `institucion12`):
+   - Institución 1 (1,5 años): propietario `institucion1`, moderador `institucion4`, operadores `institucion3`, `6`, `7` y `8`.
+   - Institución 2 (1 año): propietario `institucion2`, moderador `institucion5`, operadores `institucion9`, `10`, `11` y `12`.
+   - Cada operador tiene de 5 a 8 pacientes, con 1 a 9 mediciones por paciente. Los moderadores no tienen pacientes.
+
+Todas las cuentas usan **una sola contraseña**, cargada en `@HashPassword` (ver abajo).
+
+El listado de cuentas, instituciones y pacientes está en `cuentas_datos_demo.xlsx`.
+
+### Antes de ejecutar
+
+1. Hacer un respaldo de la base.
+2. Generar el hash de la contraseña común con el backend (desde la carpeta del repo) y pegar la salida (empieza con `$argon2`) en `@HashPassword`, dentro de `cargar_datos_demo.sql`:
    ```powershell
-   sqlcmd -S <servidor> -d GlucoLume -E -C -I -b -f 65001 -v CONFIRMAR="ACTUALIZAR_MATRIZ_REFERENCIA" -i 01_matriz_completa.sql
+   docker compose run --rm backend python -c "from app.core.security import hashPassword; print(hashPassword('TU_CONTRASEÑA'))"
    ```
-2. **Administrador del sistema**: `02_crear_administrador.ps1`. Crea la invitación del primer administrador. No define contraseña: la persona recibe un enlace de un solo uso y elige su usuario y contraseña. Solo se puede crear uno; si ya existe un administrador activo, el comando se niega.
-   ```powershell
-   .\02_crear_administrador.ps1 -Nombre "<nombre>" -Apellido "<apellido>" -Correo "<correo>"
-   ```
-3. **Datos demo**: `04_demo_individuos_y_grupo.sql`. Carga 9 cuentas individuales (`individuo1` a `individuo9`), un grupo familiar y un dispositivo demo único, con historial de mediciones. Antes de ejecutarlo hay que generar el hash de la contraseña común en `@HashPassword` (ver el encabezado del script). Si ya existen las cuentas o el dispositivo, se detiene sin cambiar nada.
-   ```powershell
-   sqlcmd -S <servidor> -d GlucoLume -E -C -I -b -f 65001 -i 04_demo_individuos_y_grupo.sql
-   ```
+
+### Limpieza de cargas anteriores
+
+Antes de cargar, el script borra los datos demo de cargas anteriores (variable `@LimpiarDemoAnterior = 1`, activa por defecto):
+
+- Cuentas `individuo1..9`, `institucion1..12`, `demo-prop-*`, `demo-mod-*`, `demo-op-*` y cualquier cuenta con correo `demo.*@example.com`.
+- Instituciones demo (por CUIT o por nombre `Institución Demo`, `Consultorio DEMO`, `Clínica DEMO`, `Laboratorio DEMO`).
+- Dispositivos `DEMO-DISP-*` y el grupo `Grupo familiar DEMO`.
+- Todo lo que depende de esos datos: vínculos, perfiles, mediciones, suscripciones y **la auditoría asociada a esas cuentas e instituciones**.
+
+No borra el administrador `glucolume` ni cuentas reales. Si no hay datos anteriores, no borra nada. Todo corre en una sola transacción: si algo falla, no se borra ni se carga nada.
+
+Antes de ejecutar: respaldo completo de la base (la auditoría borrada no se recupera salvo desde el respaldo).
+
+### Ejecución
+
+```powershell
+sqlcmd -S <servidor> -d GlucoLume -E -C -I -b -f 65001 -v CONFIRMAR="ACTUALIZAR_MATRIZ_REFERENCIA" -i cargar_datos_demo.sql
+```
+
+La variable `CONFIRMAR` habilita la carga de la matriz. Si ya existen cuentas `glucolume`, `individuo1..9`, `institucion1..12`, instituciones o dispositivos de esta carga, el script se detiene sin cambiar nada (`THROW`).
