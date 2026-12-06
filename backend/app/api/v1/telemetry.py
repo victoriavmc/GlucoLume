@@ -160,7 +160,7 @@ def registerConnectedDevice(data: DeviceConnectRegister, auth: CurrentAuth, db: 
              summary="Vincular a la institución un dispositivo existente que no tiene institución",
              description="Un OPERADOR de la institución, con el Arduino conectado y verificado, pasa al inventario de su institución un dispositivo que existía "
              "sin institución (p. ej. el que dio de alta el puente). Exige `confirmaVinculacion: true`; con firmware sin ID propio también "
-             "`confirmaIdentidad: true`. Queda a cargo del propietario, deja de estar disponible para cuentas individuales y conserva sus "
+             "`confirmaIdentidad: true`. Queda a cargo del propietario, las cuentas individuales lo siguen usando y conserva sus "
              "mediciones. Nunca toca uno de otra institución (404) ni uno descomisionado. Idempotente.")
 def linkConnectedDevice(data: DeviceConnectLink, auth: CurrentAuth, db: DbSession):
     return deviceConnection.link(db, auth.user, data)

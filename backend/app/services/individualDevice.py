@@ -114,9 +114,10 @@ def connectTestDevice(db: Session, actor) -> Device:
     link = db.scalar(select(AccountDeviceLink).where(AccountDeviceLink.idUsuario == actor.idUsuario))
     current = db.get(Device, link.idDispositivo) if link is not None else None
     if physical is not None:
-        if physical.estado != ESTADO_OPERATIVO or physical.idInstitucionAsignada is not None:
+        # Un equipo asignado a una institución también lo usan las cuentas individuales: la asignación no las restringe.
+        if physical.estado != ESTADO_OPERATIVO:
             raise AuthError("DISPOSITIVO_NO_DISPONIBLE",
-                            "Este Arduino ya está registrado pero no está disponible para medir (fuera de servicio o asignado a una institución).")
+                            "Este Arduino ya está registrado pero no está disponible para medir (fuera de servicio o descomisionado).")
         if link is None or link.idDispositivo != physical.idDispositivo:
             now = nowForDb()
             previous = link.idDispositivo if link is not None else None

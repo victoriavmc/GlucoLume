@@ -26,6 +26,7 @@ from app.acquisition.telemetry import Notice, Reading, TelemetryError, hub, pars
 from app.core.config import Settings, getSettings
 from app.core.exceptions import AuthError
 from app.models.audit import Audit
+from app.models.device import Device
 from app.models.measurement import Measurement
 from app.services import securityMonitor
 from app.schemas.acquisition import BridgeIngest, BridgeLine, ConnectRequest, DeviceConnectConfirm, TelemetrySessionStart
@@ -836,14 +837,13 @@ def test_un_operador_no_mide_pacientes_de_otro(db, mails, team, bridge):
     assert raised.value.code in ("PERMISO_INSUFICIENTE", "PERFIL_NO_ENCONTRADO") and hub.session is None
 
 
-def test_un_dispositivo_de_otra_institucion_no_se_puede_usar(db, mails, team, consumer, bridge, deviceMode):
-    deviceMode(False)  # modo restringido por asignación (DEC-01)
+def test_un_dispositivo_asignado_a_una_institucion_lo_usa_una_cuenta_individual(db, mails, team, consumer, bridge, deviceMode):
+    deviceMode(False)  # sin el interruptor: la asignación a una institución no restringe a las cuentas individuales
     user, profileId = consumer
-    dev = device(db, institucion=team.id, codigo=CODE)  # asignado a una institución: una cuenta individual no lo usa
+    dev = device(db, institucion=team.id, codigo=CODE)  # asignado a una institución: la cuenta individual lo usa igual
     bridge.seconds(1)
-    with pytest.raises(AuthError) as raised:
-        startFor(db, user, profileId, dev)
-    assert raised.value.code == "DISPOSITIVO_NO_DISPONIBLE"
+    assert startFor(db, user, profileId, dev).estadoMedicion == "ADQUIRIENDO"
+    assert db.get(Device, dev.idDispositivo).idInstitucionAsignada == team.id  # la asignación no cambia
 
 
 # --- Datos de prueba: consultar y eliminar -------------------------------------------------------------------------------------

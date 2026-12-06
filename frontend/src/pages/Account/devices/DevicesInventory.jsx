@@ -300,6 +300,7 @@ export function DevicesInventory({
   const rowActions = (device) => {
     // El código ya lleva al detalle; el menú agrupa las operaciones individuales. Un descomisionado no cambia de estado.
     const items = [];
+    if (device.asignadoAOtraInstitucion) return items; // solo lectura: el equipo es de otra institución
     if (canChangeState && device.estado !== 'BAJA') items.push({ key: 'state', label: 'Cambiar estado', onSelect: () => { setNotice(''); setChanging(device); } });
     if (canDelete) items.push({ key: 'delete', label: 'Eliminar', danger: true, groupStart: items.length > 0, onSelect: () => { setNotice(''); setDeleting(device); } });
     return items;
@@ -391,6 +392,7 @@ export function DevicesInventory({
                         <Link to={detailPath(device.idDispositivo)} className="patient-link" aria-label={`Ver detalle de ${device.codigoDispositivo}`}>
                           {device.codigoDispositivo}
                         </Link>
+                        {device.asignadoAOtraInstitucion && <span className="field-hint" style={{ display: 'block' }}>Asignado a otra institución · solo lectura</span>}
                       </th>
                       <td data-label="Nombre">{device.nombre ?? '—'}</td>
                       <td data-label="Modelo">{device.modelo ?? device.modeloSensor}</td>

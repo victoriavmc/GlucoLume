@@ -217,11 +217,10 @@ def test_el_cliente_no_puede_fijar_resultados_ni_datos_del_servidor():
         MeasurementFinish(glucosaEstimada=90)  # la glucosa nunca se recibe
 
 
-def test_dispositivo_no_operativo_o_de_otra_institucion_no_se_usa(db, mails, consumer, team, deviceMode):
-    deviceMode(False)  # modo restringido: el equipo de una institución no aparece para la cuenta individual
+def test_dispositivo_no_operativo_no_se_usa(db, mails, consumer, team, deviceMode):
+    deviceMode(False)
     user, profileId = consumer
     expectError("DISPOSITIVO_NO_DISPONIBLE", oximetry, db, user, profileId, device(db, estado="EN_MANTENIMIENTO"))
-    expectError("DISPOSITIVO_NO_DISPONIBLE", oximetry, db, user, profileId, device(db, institucion=team.id))
     expectError("DISPOSITIVO_NO_DISPONIBLE", measurements.startMeasurement, db, user, MeasurementStart(
         idPerfilMedicion=profileId, idDispositivo=uuid.uuid4()))
     assert [d.idDispositivo for d in measurements.listDevices(db, user, profileId)] == []

@@ -497,9 +497,11 @@ def test_reasignar_a_otra_institucion_conserva_el_historial_y_no_expone_lo_medid
     # La medición anterior sigue apuntando al dispositivo y a su contexto original.
     assert reload(db, Measurement, started.idMedicion).idDispositivo == device.idDispositivo
     assert measurements.getMeasurement(db, team.operator, started.idMedicion).dispositivo.codigoDispositivo == "GL-0001"
-    # La institución nueva no ve las mediciones previas; la anterior ya no ve el dispositivo.
+    # La institución nueva no ve las mediciones previas. La anterior sigue viendo el equipo que usaron sus operadores, solo lectura.
     assert devices.listMeasurements(db, instScope(db, north.owner, north.id), device.idDispositivo).total == 0
-    expectError("DISPOSITIVO_NO_ENCONTRADO", devices.getDevice, db, instScope(db, team.owner, team.id), device.idDispositivo)
+    readOnly = devices.getDevice(db, instScope(db, team.owner, team.id), device.idDispositivo)
+    assert readOnly.asignadoAOtraInstitucion and readOnly.responsable is None and not readOnly.permisos.puedeEditar
+    expectError("DISPOSITIVO_NO_ENCONTRADO", devices.changeState, db, instScope(db, team.owner, team.id), device.idDispositivo, "EN_MANTENIMIENTO", None)
     expectError("MEDICION_NO_ENCONTRADA", measurements.getMeasurement, db, north.operator, started.idMedicion)
     global_ = devices.listMeasurements(db, adminScope, device.idDispositivo)
     assert global_.total == 1 and global_.items[0].nombreInstitucion == "Hospital X"
@@ -525,6 +527,33 @@ def test_reasignado_el_dispositivo_la_nueva_institucion_no_ve_quien_lo_registro_
     assert devices.listMeasurements(db, instScope(db, north.owner, north.id), device.idDispositivo).total == 0
     # La plataforma conserva la visión completa.
     assert devices.getDevice(db, globalScope(db, admin), device.idDispositivo).medicionesRegistradas == 1
+
+
+def test_el_equipo_que_usan_sus_operadores_aparece_en_solo_lectura_aunque_este_asignado_a_otra(db, mails, team, north, admin):
+    """Propietario y moderador ven los equipos que usan sus operadores, aunque estén asignados a otra institución: solo lectura, sin
+    datos administrativos de la otra. Un operador no los ve; la institución dueña sí ve sus datos completos."""
+    patient, device = institutionalSetup(db, team)
+    started = start(db, team, patient, device)
+    measurements.addSamples(db, team.operator, started.idMedicion, samples())
+    measurements.finishMeasurement(db, team.operator, started.idMedicion, MeasurementFinish())
+    devices.assignInstitution(db, globalScope(db, admin), device.idDispositivo, DeviceAssignRequest(idInstitucion=north.id))
+    row = next(i for i in devices.listDevices(db, instScope(db, team.owner, team.id)).items if i.idDispositivo == device.idDispositivo)
+    assert row.asignadoAOtraInstitucion and row.idInstitucionAsignada is None and row.responsable is None
+    assert row.fechaAsignacionInstitucional is None
+    assert device.idDispositivo not in [i.idDispositivo for i in devices.listDevices(db, instScope(db, team.operator, team.id)).items]
+    own = devices.getDevice(db, instScope(db, north.owner, north.id), device.idDispositivo)
+    assert not own.asignadoAOtraInstitucion and own.idInstitucionAsignada == north.id
+
+
+def test_el_seguimiento_muestra_a_los_integrantes_que_usan_el_equipo_aunque_este_asignado_a_otra(db, mails, team, north, admin):
+    patient, device = institutionalSetup(db, team)
+    started = start(db, team, patient, device)
+    measurements.addSamples(db, team.operator, started.idMedicion, samples())
+    measurements.finishMeasurement(db, team.operator, started.idMedicion, MeasurementFinish())
+    devices.assignInstitution(db, globalScope(db, admin), device.idDispositivo, DeviceAssignRequest(idInstitucion=north.id))
+    rows = devices.userFollowUp(db, instScope(db, team.owner, team.id), device.idDispositivo)
+    assert len(rows) == 1 and rows[0].tipo == "INSTITUCIONAL" and rows[0].total == 1 and rows[0].correoElectronico is None
+    assert devices.userFollowUp(db, instScope(db, north.owner, north.id), device.idDispositivo) == []
 
 
 def test_las_mediciones_del_dispositivo_de_una_institucion_solo_incluyen_sus_pacientes(db, mails, team, north, admin):
@@ -562,7 +591,9 @@ def test_desvincular_es_de_la_plataforma_y_conserva_el_dispositivo_y_las_medicio
     assert (stored.idInstitucionAsignada, stored.idInstitucionUsuarioResponsable, stored.fechaAsignacionInstitucional) == (None, None, None)
     assert stored.estado == "OPERATIVO" and count(db) == 1 and count(db, Measurement) == 1
     assert reload(db, Measurement, started.idMedicion).idDispositivo == device.idDispositivo
-    expectError("DISPOSITIVO_NO_ENCONTRADO", devices.getDevice, db, instScope(db, team.owner, team.id), device.idDispositivo)
+    # sus operadores lo usaron: la institución lo sigue viendo en solo lectura aunque ya no esté asignado
+    readOnly = devices.getDevice(db, instScope(db, team.owner, team.id), device.idDispositivo)
+    assert readOnly.idInstitucionAsignada is None and not readOnly.permisos.puedeEditar
     expectError("DISPOSITIVO_SIN_INSTITUCION", devices.unassign, db, globalScope(db, admin), device.idDispositivo)
 
 

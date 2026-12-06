@@ -324,8 +324,8 @@ def test_vincular_exige_confirmacion_explicita_y_deja_el_dispositivo_en_el_inven
     assert len(audits(db, "VINCULAR_DISPOSITIVO_INSTITUCION")) == 1
 
 
-def test_vincular_conserva_las_mediciones_anteriores_y_lo_quita_de_las_cuentas_individuales(db, mails, team, consumer, bridge, deviceMode):
-    deviceMode(False)  # modo restringido: al vincularlo deja de estar disponible para las cuentas individuales (con TRUE lo siguen usando)
+def test_vincular_conserva_las_mediciones_anteriores_y_las_cuentas_individuales_lo_siguen_usando(db, mails, team, consumer, bridge, deviceMode):
+    deviceMode(False)  # sin el interruptor: vincularlo a la institución no quita el equipo a las cuentas individuales
     user, profileId = consumer
     shared = makeDevice(db, codigo=ARDUINO)
     connect(bridge)
@@ -334,7 +334,7 @@ def test_vincular_conserva_las_mediciones_anteriores_y_lo_quita_de_las_cuentas_i
     scope = devices.institutionScope(db, team.owner, team.id)
     link(db, team.operator, team, shared.idDispositivo, confirmaVinculacion=True)
     assert devices.getDevice(db, scope, shared.idDispositivo).medicionesRegistradas == 1  # el historial no se pierde
-    expectCode("DISPOSITIVO_NO_DISPONIBLE", startFor, db, user, profileId, shared)  # ya no es de las cuentas individuales
+    assert startFor(db, user, profileId, shared).estadoMedicion == "ADQUIRIENDO"  # la cuenta individual sigue midiendo con él
     assert '"medicionesPrevias": 1' in audits(db, "VINCULAR_DISPOSITIVO_INSTITUCION")[0].datosNuevos
 
 

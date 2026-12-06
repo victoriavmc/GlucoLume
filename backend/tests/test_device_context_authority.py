@@ -89,22 +89,15 @@ def test_operador_de_la_institucion_duena_conserva_su_autorizacion(db, mails, te
     assert authority == {"contexto": "INSTITUCIONAL_PROPIA", "permitido": True, "motivo": None}
 
 
-def test_individual_frente_a_un_dispositivo_de_una_institucion_sigue_bloqueado_con_su_explicacion(db, mails, consumer, team, bridge, api, deviceMode):
-    deviceMode(False)  # modo restringido por asignación (DEC-01)
+def test_individual_frente_a_un_dispositivo_de_una_institucion_lo_puede_usar_sin_el_interruptor(db, mails, consumer, team, bridge, deviceMode):
+    deviceMode(False)  # sin el interruptor: la asignación a una institución no restringe a las cuentas individuales
     user, profileId = consumer
     device(db, institucion=team.id, codigo=CODE)
     bridge.seconds(2)  # físicamente conectado, con telemetría
     readiness = telemetryService.readiness(db, user, profileId)
-    authority = readiness["ordenesPuente"]
-    assert authority["contexto"] == "INSTITUCIONAL_AJENA" and authority["permitido"] is False
-    assert "una cuenta individual" in authority["motivo"] and "operador de la institución" not in authority["motivo"]
-    assert not readiness["listo"] and steps(readiness)["ASOCIADO"]["estado"] == "ERROR"
-    assert "administración" not in steps(readiness)["ASOCIADO"]["solucion"]
-    response = api(user).post(COMMAND, json={"accion": "DETENER"})
-    assert response.status_code == 403 and response.json()["codigo"] == "PERMISO_INSUFICIENTE"
-    assert len(refused(db)) == 1  # intento auditado
-    expectError("DISPOSITIVO_NO_DISPONIBLE", startFor, db, user, profileId, db.scalar(select(Device)))
-    assert owner(db) == team.id  # nunca se reasigna ni se libera solo
+    assert readiness["ordenesPuente"] == {"contexto": "INDIVIDUAL", "permitido": True, "motivo": None}
+    assert steps(readiness)["ASOCIADO"]["estado"] != "ERROR"
+    assert owner(db) == team.id  # la asignación no cambia ni se libera sola
 
 
 def test_operador_de_otra_institucion_conserva_el_mensaje_institucional(db, mails, team, north, bridge):
@@ -133,8 +126,8 @@ def test_con_el_interruptor_la_cuenta_individual_mide_con_el_equipo_de_la_instit
     saved = telemetryService.saveSession(db, user)
     assert saved.estadoMedicion == "COMPLETADA" and session.idMedicion == saved.idMedicion
     assert owner(db) == team.id  # la propiedad no cambia
-    deviceMode(False)  # modo restringido: vuelve el bloqueo
-    assert telemetryService.readiness(db, user, profileId)["ordenesPuente"]["permitido"] is False
+    deviceMode(False)  # sin el interruptor la cuenta individual sigue pudiendo usar el equipo de la institución
+    assert telemetryService.readiness(db, user, profileId)["ordenesPuente"]["permitido"] is True
 
 
 # --- Modo compartido (DEC-01, ALLOW_INDIVIDUAL_ON_INSTITUTIONAL_DEVICE=true) ------------------------------------------------------

@@ -264,6 +264,8 @@ class DeviceItem(BaseModel):
     versionFirmware: str | None
     estado: EstadoDispositivo
     idInstitucionAsignada: uuid.UUID | None
+    # Solo lectura para esta institución: el equipo lo usan sus operadores pero está asignado a otra (no se informa a cuál).
+    asignadoAOtraInstitucion: bool = False
     # Solo en el inventario global (el institucional ya está acotado a una institución).
     nombreInstitucion: str | None = None
     responsable: DeviceResponsible | None

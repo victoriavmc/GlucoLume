@@ -365,7 +365,7 @@ class BridgeAuthority(BaseModel):
     """¿Puede quien consulta dar órdenes al puente? Lo resuelve el backend según el contexto del dispositivo que el puente atiende."""
 
     # COMPARTIDO: uso compartido del equipo (DEC-01). Lo devuelve services/telemetry.bridgeAuthority.
-    contexto: Literal["SIN_DISPOSITIVO", "PERSONAL", "COMPARTIDO", "INSTITUCIONAL_PROPIA", "INSTITUCIONAL_AJENA", "INSTITUCIONAL_PAUSADA"]
+    contexto: Literal["SIN_DISPOSITIVO", "PERSONAL", "COMPARTIDO", "INDIVIDUAL", "INSTITUCIONAL_PROPIA", "INSTITUCIONAL_AJENA", "INSTITUCIONAL_PAUSADA"]
     permitido: bool
     motivo: str | None = None
 
@@ -399,7 +399,7 @@ class DeviceConnectRegister(BaseModel):
 
 class DeviceConnectLink(BaseModel):
     """«Vincular a la institución» un dispositivo existente que todavía no pertenece a ninguna. Requiere la confirmación explícita
-    (`confirmaVinculacion: true`): deja de estar disponible para las cuentas individuales y pasa al inventario de la institución."""
+    (`confirmaVinculacion: true`): pasa al inventario de la institución; las cuentas individuales lo siguen usando."""
 
     model_config = ConfigDict(extra="forbid")
 

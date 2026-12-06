@@ -167,9 +167,6 @@ def check(db: Session, data: BridgeCheckRequest) -> BridgeCheckRead:
                            asignadoAInstitucion=device.idInstitucionAsignada is not None)
 
 
-_OUTSIDER_INDIVIDUAL = ("El dispositivo conectado está registrado en una institución, y una cuenta individual no puede darle órdenes al puente "
-                        "ni medir con él. Con tu propio Arduino (sin institución) no hace falta ningún operador. Si este es tu dispositivo, "
-                        "pedí a esa institución que lo libere; no se reasigna automáticamente.")
 _OUTSIDER_INSTITUTIONAL = "Solo un operador de la institución a la que pertenece el dispositivo puede dar órdenes al puente."
 
 
@@ -190,6 +187,9 @@ def bridgeAuthority(db: Session, actor: User) -> tuple[dict, Device | None]:
         return {"contexto": "PERSONAL", "permitido": True, "motivo": None}, device
     if deviceService.sharedDeviceMode():  # DEC-01: la asignación administrativa (ni su pausa) no restringe el uso del único equipo
         return {"contexto": "COMPARTIDO", "permitido": True, "motivo": None}, device
+    if actor.tipoCuenta == individualDevice.TIPO_INDIVIDUAL:
+        # Cuenta individual: la asignación del equipo a una institución no la restringe (puede medir con su propio dispositivo vinculado).
+        return {"contexto": "INDIVIDUAL", "permitido": True, "motivo": None}, device
     if not institutions.isOperating(db, device.idInstitucionAsignada):  # institución pausada (o cerrada): nadie opera con sus dispositivos
         return {"contexto": "INSTITUCIONAL_PAUSADA", "permitido": False, "motivo": institutions.PAUSED_MESSAGE}, device
     isOperator = actor.tipoCuenta == TIPO_INSTITUCIONAL and db.scalar(
@@ -198,8 +198,7 @@ def bridgeAuthority(db: Session, actor: User) -> tuple[dict, Device | None]:
             InstitutionUser.rolInstitucion == "OPERADOR", InstitutionUser.estadoRelacion == "ACTIVO").limit(1)) is not None
     if isOperator:
         return {"contexto": "INSTITUCIONAL_PROPIA", "permitido": True, "motivo": None}, device
-    reason = _OUTSIDER_INSTITUTIONAL if actor.tipoCuenta == TIPO_INSTITUCIONAL else _OUTSIDER_INDIVIDUAL
-    return {"contexto": "INSTITUCIONAL_AJENA", "permitido": False, "motivo": reason}, device
+    return {"contexto": "INSTITUCIONAL_AJENA", "permitido": False, "motivo": _OUTSIDER_INSTITUTIONAL}, device
 
 
 def _requireBridgeAuthority(db: Session, actor: User) -> None:
@@ -436,11 +435,6 @@ def readiness(db: Session, actor: User, idPerfilMedicion=None, idInstitucion=Non
             usable, reason = measurements.deviceService.usableBy(device, access.idInstitucion, measurements._operatorRelation(access))
             if usable:
                 steps.append(_step("ASOCIADO", "Dispositivo asociado al perfil", "OK", "El perfil puede usar este dispositivo."))
-            elif access.idInstitucion is None and device.idInstitucionAsignada is not None and device.estado == measurements.DEVICE_OPERATIVO:
-                # Cuenta individual frente a un dispositivo de una institución: no se pide ningún operador ni «administración» para ella.
-                steps.append(_step("ASOCIADO", "Dispositivo asociado al perfil", "ERROR",
-                                   "El dispositivo conectado está registrado en una institución: una cuenta individual no puede medir con él.",
-                                   "Conectá tu propio Arduino (sin institución). Si este es tu dispositivo, pedí a esa institución que lo libere."))
             else:
                 steps.append(_step("ASOCIADO", "Dispositivo asociado al perfil", "ERROR",
                                    f"El dispositivo está conectado, pero todavía no está asociado a este perfil: {reason}",

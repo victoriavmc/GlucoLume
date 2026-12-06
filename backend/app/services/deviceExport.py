@@ -193,7 +193,7 @@ def exportDeviceUsers(db: Session, scope: deviceService.Scope, idDispositivo: uu
     with auditedExport(db, scope.actor, EXPORT_TIPO_DATOS, ambito=_ambito(scope), idInstitucion=scope.idInstitucion,
                        formato=formato.upper()) as export:
         deviceService._require(db, scope, "ver", "CONSULTAR_DISPOSITIVO")
-        device = deviceService._load(db, scope, idDispositivo)
+        device = deviceService._loadVisible(db, scope, idDispositivo)  # como el seguimiento: también los equipos que usan sus operadores
         selected = [item for item in deviceService.followUpOf(db, scope, device) if _seleccionado(item, usuarios)]
         rows = _userRowsOf(scope, selected)
         export.registros = len(selected)

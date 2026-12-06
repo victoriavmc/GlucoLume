@@ -13,8 +13,7 @@
 #   2. Registro: con comunicación verificada, un operador registra el dispositivo NUEVO en SU institución (a cargo del propietario vigente).
 #   3. Vinculación: un dispositivo que existe pero NO tiene institución (el que dio de alta el puente o usó una cuenta individual) NO se
 #      adjudica solo: el operador lo vincula con una confirmación explícita, con el Arduino conectado y verificado. Pasa al inventario de la
-#      institución (el propietario lo ve) y conserva todas sus mediciones. Con el uso restringido (ALLOW_INDIVIDUAL_ON_INSTITUTIONAL_DEVICE=false)
-#      deja de estar disponible para las cuentas individuales; con el uso compartido (DEC-01) lo siguen usando todas las cuentas habilitadas.
+#      institución (el propietario lo ve) y conserva todas sus mediciones. Las cuentas individuales lo siguen usando: la asignación no las restringe.
 #   4. Nunca se transfiere: un dispositivo de OTRA institución no se vincula; con el uso restringido tampoco se usa ni se revela a quién
 #      pertenece (es un procedimiento administrativo: asignación del administrador). Con el uso compartido se usa sin cambiar su titularidad.
 #   5. Medición: con el uso restringido un paciente se mide solo con dispositivos del inventario de su institución; con el uso compartido,
@@ -171,11 +170,9 @@ def link(db: Session, actor: User, data: DeviceConnectLink) -> dict:
     confirmación manual). No modifica dispositivos de otras instituciones ni los descomisionados y no duplica registros."""
     membership = deviceService.operatorMembership(db, actor, data.idInstitucion)
     if not data.confirmaVinculacion:
-        effect = ("con el uso compartido habilitado lo siguen usando las demás cuentas" if deviceService.sharedDeviceMode()
-                  else "deja de estar disponible para las cuentas individuales")
         raise AuthError("CONFIRMACION_REQUERIDA",
-                        f"Confirmá explícitamente que querés vincular este dispositivo a tu institución: pasa al inventario de la institución, "
-                        f"{effect} y sus mediciones anteriores se conservan.")
+                        "Confirmá explícitamente que querés vincular este dispositivo a tu institución: pasa al inventario de la institución, "
+                        "las cuentas individuales lo siguen usando y sus mediciones anteriores se conservan.")
     identity = _requireCommunication()
     device = db.get(Device, data.idDispositivo)
     # Los de otra institución responden como inexistentes: no se revela que existen.

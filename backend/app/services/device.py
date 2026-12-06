@@ -178,6 +178,21 @@ def _load(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> Device:
     return device
 
 
+def _loadVisible(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> Device:
+    """Solo lectura (detalle): además de lo asignado a la institución, los equipos que usan sus operadores. Operador y escrituras: `_load`."""
+    if scope.idInstitucion is None or scope.isOperator:
+        return _load(db, scope, idDispositivo)
+    device = db.get(Device, idDispositivo)
+    if device is None or (device.idInstitucionAsignada != scope.idInstitucion and not _isUsedBy(db, device, scope.idInstitucion)):
+        raise _error("DISPOSITIVO_NO_ENCONTRADO", NOT_FOUND)
+    return device
+
+
+def _assignedElsewhere(device: Device, scope: Scope) -> bool:
+    """Asignado a OTRA institución (la que mira no es la dueña): no se muestran sus datos administrativos ni se puede modificar."""
+    return scope.idInstitucion is not None and device.idInstitucionAsignada not in (None, scope.idInstitucion)
+
+
 def _operatorSees(device: Device, relationId: uuid.UUID) -> bool:
     return device.estado == OPERATIVO and (device.idInstitucionUsuarioResponsable in (None, relationId) or _heldByOwner(device))
 
@@ -243,21 +258,28 @@ def _item(db: Session, device: Device, scope: Scope) -> DeviceItem:
     mine = bool(scope.membership and device.idInstitucionUsuarioResponsable == scope.membership.relation.idInstitucionUsuario)
     institution = db.get(Institution, device.idInstitucionAsignada) if (scope.idInstitucion is None and device.idInstitucionAsignada) else None
     operator = scope.isOperator
+    elsewhere = _assignedElsewhere(device, scope)
     return DeviceItem(
         idDispositivo=device.idDispositivo, codigoDispositivo=device.codigoDispositivo, nombre=device.nombre,
         modelo=device.modelo, modeloSensor=device.modeloSensor, versionFirmware=device.versionFirmware, estado=device.estado,
-        idInstitucionAsignada=device.idInstitucionAsignada, nombreInstitucion=institution.nombre if institution else None,
+        # Asignado a otra institución: su titular y su responsable no se informan a esta institución.
+        idInstitucionAsignada=None if elsewhere else device.idInstitucionAsignada, asignadoAOtraInstitucion=elsewhere,
+        nombreInstitucion=institution.nombre if institution else None,
         # El operador ve solo lo mínimo: su propia responsabilidad, sin datos administrativos.
-        responsable=None if operator and not mine else _responsible(db, device, withEmail=scope.idInstitucion is None),
+        responsable=None if (operator and not mine) or elsewhere else _responsible(db, device, withEmail=scope.idInstitucion is None),
         vinculadoCuentasIndividuales=scope.idInstitucion is None and _linkedToIndividual(db, device),
         correosIndividuales=_individualEmails(db, device) if scope.idInstitucion is None else [],
         cantidadUsuarios=_userCount(db, device) if scope.idInstitucion is None and not operator else None,
-        fechaRegistro=device.fechaRegistro, fechaAsignacionInstitucional=None if operator else device.fechaAsignacionInstitucional,
+        fechaRegistro=device.fechaRegistro,
+        fechaAsignacionInstitucional=None if (operator or elsewhere) else device.fechaAsignacionInstitucional,
         disponibleParaMedir=device.estado == OPERATIVO, esMio=mine,
     )
 
 
 def _permissions(device: Device, scope: Scope) -> DevicePermissions:
+    if scope.idInstitucion is not None and device.idInstitucionAsignada != scope.idInstitucion:  # solo lectura: no es de esta institución (de otra, o sin asignar pero usado por sus operadores)
+        return DevicePermissions(puedeEditar=False, puedeCambiarEstado=False, puedeAsignarInstitucion=False, puedeCambiarResponsable=False,
+                                 puedeDesvincular=False, puedeDescomisionar=False, puedeVerMediciones=scope.can("mediciones"))
     active = device.estado != BAJA
     assigned = device.idInstitucionAsignada is not None
     return DevicePermissions(
@@ -282,27 +304,46 @@ def _usage(db: Session, device: Device, idInstitucion: uuid.UUID | None = None) 
 
 def getDevice(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> DeviceDetail:
     _require(db, scope, "ver", "CONSULTAR_DISPOSITIVO")
-    device = _load(db, scope, idDispositivo)
+    device = _loadVisible(db, scope, idDispositivo)
     from app.services import individualDevice  # import local: individualDevice ya usa este módulo
     accounts = individualDevice.accountsOf(db, device.idDispositivo) if scope.idInstitucion is None else []
+    elsewhere = _assignedElsewhere(device, scope)
     return DeviceDetail(**_item(db, device, scope).model_dump(), permisos=_permissions(device, scope), cuentasIndividuales=accounts,
                         medicionesRegistradas=_usage(db, device, scope.idInstitucion) if scope.can("mediciones") else None,
-                        # Quién lo registró: dato administrativo, no se informa al operador.
-                        registro=registration(db, device, scope.idInstitucion) if scope.can("ver") and not scope.isOperator else None)
+                        # Quién lo registró: dato administrativo, no se informa al operador ni a otra institución.
+                        registro=registration(db, device, scope.idInstitucion) if scope.can("ver") and not scope.isOperator and not elsewhere
+                        else None)
 
 
 def _like(value: str) -> str:
     return "%" + value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
+def _usedByInstitution(idInstitucion: uuid.UUID):
+    """Dispositivos con mediciones de pacientes de esta institución (el responsable del paciente es integrante de ella), esté o no
+    asignado a ella. Un equipo puede estar asignado a otra institución o a ninguna y aun así lo usan sus operadores."""
+    relations = select(InstitutionUser.idInstitucionUsuario).where(InstitutionUser.idInstitucion == idInstitucion)
+    return (select(Measurement.idDispositivo)
+            .join(MeasurementProfile, MeasurementProfile.idPerfilMedicion == Measurement.idPerfilMedicion)
+            .where(MeasurementProfile.idInstitucionUsuarioResponsable.in_(relations)))
+
+
+def _isUsedBy(db: Session, device: Device, idInstitucion: uuid.UUID) -> bool:
+    return db.scalar(select(func.count()).select_from(_usedByInstitution(idInstitucion).where(
+        Measurement.idDispositivo == device.idDispositivo).subquery())) > 0
+
+
 def _filtered(query, scope: Scope, *, busqueda, estado, asignado, idInstitucion, uso=None, linksAvailable=False):
     if scope.idInstitucion is not None:
-        query = query.where(Device.idInstitucionAsignada == scope.idInstitucion)
+        assigned = Device.idInstitucionAsignada == scope.idInstitucion
         if scope.isOperator:
-            query = query.where(Device.estado == OPERATIVO,
+            query = query.where(assigned, Device.estado == OPERATIVO,
                                 or_(Device.idInstitucionUsuarioResponsable.is_(None),
                                     Device.idInstitucionUsuarioResponsable == scope.membership.relation.idInstitucionUsuario,
                                     Device.idInstitucionUsuarioResponsable.in_(_ownerRelations())))
+        else:
+            # Propietario y moderador: además, los equipos que usan sus operadores (aunque estén asignados a otra institución).
+            query = query.where(or_(assigned, Device.idDispositivo.in_(_usedByInstitution(scope.idInstitucion))))
     elif idInstitucion is not None:
         query = query.where(Device.idInstitucionAsignada == idInstitucion)
     if estado:
@@ -524,7 +565,8 @@ def userFollowUp(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> list[De
     del dispositivo incluido) y, solo en plataforma, las cuentas individuales vinculadas. Solo conteos y fechas: nunca valores ni
     datos del paciente. Una medición cuenta para el integrante responsable de su paciente."""
     _require(db, scope, "mediciones", "CONSULTAR_MEDICIONES_DISPOSITIVO")
-    return followUpOf(db, scope, _load(db, scope, idDispositivo))
+    # Solo lectura, como el detalle: un equipo que usan sus operadores aunque esté asignado a otra institución también muestra sus usuarios.
+    return followUpOf(db, scope, _loadVisible(db, scope, idDispositivo))
 
 
 def followUpOf(db: Session, scope: Scope, device: Device) -> list[DeviceUserFollowUp]:
@@ -1063,7 +1105,8 @@ def usableBy(device: Device, idInstitucion: uuid.UUID | None, relationId: uuid.U
         return False, "El dispositivo no está operativo (mantenimiento o fuera de servicio)."
     if sharedDeviceMode():  # uso compartido: la institución asignada y el responsable no restringen el uso del hardware
         return True, None
-    if device.idInstitucionAsignada not in (None, idInstitucion):
+    # Solo en contexto institucional: una cuenta individual (sin institución) usa el equipo aunque esté asignado a una institución.
+    if idInstitucion is not None and device.idInstitucionAsignada not in (None, idInstitucion):
         return False, "El dispositivo pertenece a otra institución."
     if (device.idInstitucionUsuarioResponsable is not None and relationId is not None
             and device.idInstitucionUsuarioResponsable != relationId and not _heldByOwner(device)):
@@ -1110,7 +1153,7 @@ def resolveDevice(db: Session, actor: User, data: DeviceResolveRequest) -> Devic
             device = db.scalar(select(Device).where(func.lower(Device.codigoDispositivo) == data.codigoDispositivo.lower()))
     if not created:
         if device.idInstitucionAsignada not in (None, data.idInstitucion):
-            # No se revela a qué institución pertenece.
+            # No se revela a qué institución pertenece (ni su responsable: la vista de una cuenta individual saldría con sus datos).
             raise _error("DISPOSITIVO_NO_DISPONIBLE", "El dispositivo no está disponible en este contexto.")
         if device.modeloSensor != data.modeloSensor:
             raise _error("DISPOSITIVO_INCONSISTENTE",
