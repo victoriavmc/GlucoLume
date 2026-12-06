@@ -149,3 +149,11 @@ class TransferPage(BaseModel):
     total: int
     pagina: int
     tamanioPagina: int
+
+
+class TransferExportRequest(BaseModel):
+    """Historial a exportar: todas (por defecto), recibidas o enviadas."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    direccion: Literal["todas", "recibidas", "enviadas"] = "todas"

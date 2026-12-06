@@ -61,7 +61,7 @@ from app.schemas.reassignment import (
     ReassignmentRegularizeRequest,
     ReassignmentRegularizeResult,
 )
-from app.schemas.profileTransfer import TransferDetail, TransferItem, TransferPage, TransferRequest
+from app.schemas.profileTransfer import TransferDetail, TransferExportRequest, TransferItem, TransferPage, TransferRequest
 from app.schemas.matrix import InstitutionMatrixOverview, MatrixSummary
 from app.services import institution as institutionService
 from app.services import institutionSupport
@@ -533,14 +533,14 @@ def revokeOperator(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, au
     response_model=PatientPage,
     summary="Pacientes de la institución",
     description="Cualquier integrante activo. `busqueda` por nombre, apellido, documento o seudónimo; filtros por "
-    "responsable, estado (ACTIVO | BAJA | ANONIMIZADO | TODOS) o `soloMios`. Con BAJA, `venceEnDias` deja los que pierden sus datos "
+    "responsable, estado (ACTIVO | BAJA | TODOS) o `soloMios`. Con BAJA, `venceEnDias` deja los que pierden sus datos "
     "dentro de ese plazo (también los ya vencidos) y se ordena por vencimiento. Paginado (máximo 50 por página).",
 )
 def listPatients(
     idInstitucion: uuid.UUID, auth: CurrentAuth, db: DbSession,
     busqueda: Annotated[str | None, Query(max_length=100)] = None,
     idResponsable: uuid.UUID | None = None,
-    estado: Literal["ACTIVO", "BAJA", "ANONIMIZADO", "TODOS"] = "ACTIVO",
+    estado: Literal["ACTIVO", "BAJA", "TODOS"] = "ACTIVO",
     soloMios: bool = False,
     venceEnDias: Annotated[int | None, Query(ge=1, le=3650)] = None,
     pagina: Annotated[int, Query(ge=1)] = 1,
@@ -812,6 +812,15 @@ def dischargePatient(idInstitucion: uuid.UUID, idPerfilMedicion: uuid.UUID, auth
     return patientService.dischargePatient(db, auth.user, idInstitucion, idPerfilMedicion)
 
 
+@router.post("/{idInstitucion}/patients/{idPerfilMedicion}/delete-data", status_code=204,
+             summary="Eliminar los datos personales de un paciente (irreversible)",
+             description="PROPIETARIO o MODERADOR. Anonimiza al paciente en el acto: se borran sus datos personales y sus mediciones "
+             "quedan sin persona, en la cohorte anónima de la institución.")
+def deleteAllPatientData(idInstitucion: uuid.UUID, idPerfilMedicion: uuid.UUID, auth: CurrentAuth, db: DbSession):
+    patientService.deleteAllPatientData(db, auth.user, idInstitucion, idPerfilMedicion)
+    return Response(status_code=204)
+
+
 # --- Transferencia de pacientes entre operadores (RF32) -----------------------------------------
 
 
@@ -840,10 +849,23 @@ def listTransfers(
     idInstitucion: uuid.UUID, auth: CurrentAuth, db: DbSession,
     direccion: Literal["recibidas", "enviadas", "todas"] = "todas",
     estado: Literal["PENDIENTE", "ACEPTADA", "RECHAZADA", "CANCELADA"] | None = None,
+    participacion: Literal["mias", "otros"] | None = None,
+    orden: Literal["recientes", "antiguas"] = "recientes",
     pagina: Annotated[int, Query(ge=1)] = 1, tamanioPagina: Annotated[int, Query(ge=1, le=50)] = 20,
 ):
     return transferService.listTransfers(db, auth.user, idInstitucion, direccion=direccion, estado=estado,
-                                         pagina=pagina, tamanioPagina=tamanioPagina)
+                                         participacion=participacion, orden=orden, pagina=pagina, tamanioPagina=tamanioPagina)
+
+
+@router.post("/{idInstitucion}/transfers/export", response_class=Response,
+             summary="Exportar el historial de transferencias (CSV, Excel o PDF)",
+             description="Con el permiso de pacientes. `direccion` = todas (por defecto), recibidas o enviadas. Sin nombre ni documento "
+             "del paciente. Queda en la auditoría como TRANSFERENCIAS_INSTITUCION.")
+def exportTransfers(idInstitucion: uuid.UUID, body: TransferExportRequest, auth: CurrentAuth, db: DbSession,
+                    formato: FormatoExportacion = "csv"):
+    content, filename = transferService.exportTransfers(db, auth.user, idInstitucion, direccion=body.direccion, formato=formato)
+    return Response(content=content, media_type=mediaTypeOf(formato),
+                    headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"})
 
 
 @router.get(

@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass
 from datetime import date, datetime
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.orm import Session
 
@@ -205,6 +205,7 @@ def buildInstitutionalProfile(responsable: InstitutionUser, data: InstitutionalP
         age = calculateAge(data.fechaNacimiento, nowForDb().date())
         if age > EDAD_MAXIMA:
             raise AuthError("EDAD_FUERA_DE_RANGO", f"La edad debe estar entre {EDAD_MINIMA} y {EDAD_MAXIMA} años.")
+    now = nowForDb()
     return MeasurementProfile(
         tipoPerfil=TIPO_INSTITUCIONAL,
         idInstitucionUsuarioResponsable=responsable.idInstitucionUsuario,
@@ -214,4 +215,31 @@ def buildInstitutionalProfile(responsable: InstitutionUser, data: InstitutionalP
         dni=data.dni,
         fechaNacimiento=data.fechaNacimiento,
         sexoModelo=data.sexoModelo,
+        fechaCreacion=now,
+        # Los datos personales cargados vencen un año después del alta.
+        fechaVencimientoDatosPersonales=addOneYear(now),
     )
+
+
+def renewPersonalDataExpiration(db, profileId, lastMeasurementEnd: datetime) -> None:
+    """Renueva el vencimiento de los datos personales de un paciente institucional: un año desde su última medición completada.
+
+    Solo avanza (nunca acorta): una medición anterior a otra ya registrada no reduce el plazo. Quien llame ya comprobó que la
+    medición cuenta (completada y no de prueba)."""
+    newExpiration = addOneYear(lastMeasurementEnd)
+    db.execute(
+        update(MeasurementProfile)
+        .where(MeasurementProfile.idPerfilMedicion == profileId,
+               MeasurementProfile.tipoPerfil == TIPO_INSTITUCIONAL,
+               or_(MeasurementProfile.fechaVencimientoDatosPersonales.is_(None),
+                   MeasurementProfile.fechaVencimientoDatosPersonales < newExpiration))
+        .values(fechaVencimientoDatosPersonales=newExpiration).execution_options(synchronize_session=False)
+    )
+
+
+def addOneYear(moment: datetime) -> datetime:
+    """Mismo día y hora un año después; el 29 de febrero pasa a 28 si el año siguiente no es bisiesto."""
+    try:
+        return moment.replace(year=moment.year + 1)
+    except ValueError:
+        return moment.replace(year=moment.year + 1, day=28)

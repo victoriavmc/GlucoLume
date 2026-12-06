@@ -212,6 +212,11 @@ export function dischargePatient(idInstitucion, idPerfilMedicion) {
   return request(`${patientsPath(idInstitucion)}/${idPerfilMedicion}/discharge`, { method: 'POST', auth: true });
 }
 
+/** POST /institutions/{id}/patients/{idPerfilMedicion}/delete-data -> 204. Anonimización inmediata, irreversible. */
+export function deleteAllPatientData(idInstitucion, idPerfilMedicion) {
+  return request(`${patientsPath(idInstitucion)}/${idPerfilMedicion}/delete-data`, { method: 'POST', auth: true });
+}
+
 /** Mediciones del paciente (Medicion.idPerfilMedicion). Filtros: { desde, hasta, modo, estado, orden, pagina, tamanioPagina }. */
 export function getPatientMeasurements(idInstitucion, idPerfilMedicion, filters = {}) {
   return request(`${patientsPath(idInstitucion)}/${idPerfilMedicion}/measurements${queryString(filters)}`, { auth: true });

@@ -98,6 +98,8 @@ class MeasurementProfile(Base):
     fechaCreacion: Mapped[datetime] = mapped_column(DATETIME2(precision=3), server_default=text("sysutcdatetime()"))
     fechaUltimaMedicion: Mapped[datetime | None] = mapped_column(DATETIME2(precision=3))
     fechaExpiracionDatosPersonales: Mapped[datetime | None] = mapped_column(DATETIME2(precision=3))
+    # Vencimiento de los datos personales cargados (alta + 1 año). Informativa: no marca la baja (ver fechaExpiracionDatosPersonales).
+    fechaVencimientoDatosPersonales: Mapped[datetime | None] = mapped_column(DATETIME2(precision=3))
     fechaDepuracionDatosPersonales: Mapped[datetime | None] = mapped_column(DATETIME2(precision=3))
     idInstitucion: Mapped[uuid.UUID | None] = mapped_column(
         UNIQUEIDENTIFIER(as_uuid=True), ForeignKey("Institucion.idInstitucion", name="FK_PerfilMedicion_Institucion")

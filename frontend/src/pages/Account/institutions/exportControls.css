@@ -22,6 +22,17 @@
   width: 1%;
 }
 
+/* Casilla de cada paciente: el hueco se reserva siempre, para que los datos no se corran entre filas con y sin casilla. */
+.member-row > .export-check-slot {
+  flex: 0 0 18px;
+  display: flex;
+  justify-content: center;
+}
+
+.member-row > .export-check-slot + span {
+  flex: 1 1 auto;
+}
+
 /* Exportar dispositivos: la barra va entre los filtros y la tabla, o debajo de los datos del dispositivo. */
 .device-export {
   margin: 14px 0;
@@ -48,6 +59,11 @@
 /* Menú «Exportar» de una medición (cuenta individual y de institución): disparador primario y panel con formato y descarga. */
 .export-menu {
   position: relative;
+}
+
+/* Con el menú abierto, todo el bloque sube por encima de la barra lateral y del listado (el panel sale hacia la izquierda del botón). */
+.export-menu:has(.export-menu-panel) {
+  z-index: 40;
 }
 
 .export-menu-panel {
@@ -96,4 +112,15 @@
 .export-menu--start .export-menu-panel {
   left: 0;
   right: auto;
+}
+
+/* Fila de paciente: nombre y DNI, operador responsable, vencimiento de los datos y estado, una línea por dato. */
+.patient-summary {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.patient-summary-line {
+  display: block;
 }

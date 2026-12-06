@@ -50,6 +50,7 @@ from app.services import deviceConnection
 from app.services import individualDevice
 from app.services import institution as institutions
 from app.services import measurement as measurements
+from app.services import measurementProfile
 from app.services import schemaCompat
 from app.services import notifications
 from app.services import userNotifications
@@ -719,6 +720,7 @@ def _persist(db: Session, actor: User, session) -> MeasurementDetail:
             MeasurementProfile.idPerfilMedicion == measurement.idPerfilMedicion,
             or_(MeasurementProfile.fechaUltimaMedicion.is_(None), MeasurementProfile.fechaUltimaMedicion < end),
         ).values(fechaUltimaMedicion=end).execution_options(synchronize_session=False))
+        measurementProfile.renewPersonalDataExpiration(db, measurement.idPerfilMedicion, end)
     registerEvent(
         db, "CRUD", "GUARDAR_MEDICION_DISPOSITIVO", True, actor.idUsuario, "Medicion", session.idMedicion,
         datosPrevios={"estadoMedicion": previous},

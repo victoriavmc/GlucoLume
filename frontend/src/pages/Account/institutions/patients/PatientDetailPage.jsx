@@ -163,7 +163,7 @@ function DischargePatient({ institution, patient, onSaved, handleOperationError 
         </span>
         <div>
           <h2 id="paciente-baja">Dar de baja</h2>
-          <p>El paciente deja de estar activo. Sus datos se conservan 12 meses y luego se desidentifican.</p>
+          <p>El paciente deja de estar activo. Sus datos personales se conservan hasta que venzan y luego se anonimizan.</p>
         </div>
       </div>
       {error && <Alert>{error}</Alert>}
@@ -181,6 +181,56 @@ function DischargePatient({ institution, patient, onSaved, handleOperationError 
         ) : (
           <button type="button" className="btn btn-outline" onClick={() => setConfirming(true)}>
             Dar de baja
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function DeleteAllPatientData({ institution, patient, onDeleted, handleOperationError }) {
+  const [confirming, setConfirming] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function remove() {
+    setSaving(true);
+    setError('');
+    try {
+      await institutionsApi.deleteAllPatientData(institution.idInstitucion, patient.idPerfilMedicion);
+      onDeleted();
+    } catch (removeError) {
+      setError(handleOperationError(removeError));
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="panel is-danger" aria-labelledby="paciente-eliminar">
+      <div className="panel-title">
+        <span className="panel-icon">
+          <UserMinus size={22} aria-hidden="true" />
+        </span>
+        <div>
+          <h2 id="paciente-eliminar">Eliminar datos personales</h2>
+          <p>Anonimiza al paciente en el acto: se borran su nombre, apellido, documento, fecha de nacimiento y sexo. No se puede deshacer. Sus mediciones se conservan sin persona.</p>
+        </div>
+      </div>
+      {error && <Alert>{error}</Alert>}
+      <div className="form-actions">
+        {confirming ? (
+          <>
+            <span className="field-hint">¿Eliminar los datos personales de {patientName(patient)}? Esta acción es irreversible.</span>
+            <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setConfirming(false)}>
+              Volver
+            </button>
+            <button type="button" className="btn btn-primary" disabled={saving} onClick={remove}>
+              {saving && <span className="spinner" aria-hidden="true" />} Confirmar eliminación
+            </button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-outline" onClick={() => setConfirming(true)}>
+            Eliminar datos personales
           </button>
         )}
       </div>
@@ -290,6 +340,9 @@ export function PatientDetailPage() {
             {!administrativeOnly && <Row label="Sexo">{SEXO_LABELS[patient.sexoModelo]}</Row>}
             <Row label="Operador responsable">{responsible && `${responsible}${patient.responsable.activo ? '' : ' (desvinculado)'}`}</Row>
             <Row label="Registrado el">{formatDateTime(patient.fechaCreacion)}</Row>
+            {patient.fechaVencimientoDatosPersonales && !patient.anonimizado && (
+              <Row label="Datos personales vencen el">{formatDateTime(patient.fechaVencimientoDatosPersonales)}</Row>
+            )}
             <Row label="Registrado por">{patient.registradoPor && `${[patient.registradoPor.nombre, patient.registradoPor.apellido].filter(Boolean).join(' ') || 'Usuario'}${patient.registradoPor.rolInstitucion ? ` (${ROLE_NAMES[patient.registradoPor.rolInstitucion] ?? patient.registradoPor.rolInstitucion})` : ''}`}</Row>
             {patient.medicionesAutorizadas && <Row label="Última medición">{patient.fechaUltimaMedicion && formatDateTime(patient.fechaUltimaMedicion)}</Row>}
             {patient.fechaExpiracionDatosPersonales && (
@@ -325,6 +378,10 @@ export function PatientDetailPage() {
       {active && can(institution, 'BAJA_PACIENTES') && !editing && (
         <DischargePatient institution={institution} patient={patient} onSaved={handleSaved}
           handleOperationError={handleOperationError} />
+      )}
+      {!patient.anonimizado && can(institution, 'BAJA_PACIENTES') && !editing && (
+        <DeleteAllPatientData institution={institution} patient={patient} handleOperationError={handleOperationError}
+          onDeleted={() => navigate(`/app/instituciones/${institution.idInstitucion}/pacientes`)} />
       )}
     </>
   );

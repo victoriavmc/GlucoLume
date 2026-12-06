@@ -4,6 +4,7 @@
 #     python -m pytest tests/test_patient_export.py -v
 
 import csv
+from datetime import datetime
 import io
 import json
 import uuid
@@ -51,6 +52,11 @@ def test_propietario_exporta_todos_los_pacientes_con_sus_datos_administrativos(d
     dario = next(row for row in rows if row["Nombre"] == "Dario")
     assert dario["Documento"] == "40000009" and dario["Operador responsable"]  # el propietario ve documento y responsable
     assert dario["Estado"] == "Activo" and dario["Fecha de nacimiento"] == "02/01/1980"
+    # El vencimiento de los datos personales sale en el archivo, y la fecha de baja queda en su propia columna (vacía, sigue activo).
+    alta = datetime.strptime(dario["Fecha de alta"], "%d/%m/%Y %H:%M")
+    vence = datetime.strptime(dario["Datos personales vencen el"], "%d/%m/%Y %H:%M")
+    assert vence.date() == alta.date().replace(year=alta.year + 1)
+    assert dario["Fin de conservación (baja)"] == ""
 
 
 def test_moderador_exporta_todos_los_pacientes(db, mails, team, clinic):

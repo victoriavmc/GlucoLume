@@ -199,6 +199,52 @@ describe('Transferencias recibidas', () => {
 });
 
 describe('Transferencias enviadas e historial', () => {
+  it('si el listado del historial falla, no queda cargando y los filtros siguen visibles', async () => {
+    routes('OPERADOR', {
+      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('participacion') === 'otros'
+        ? jsonResponse(500, { detail: 'Error interno' }) : list([])),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/transferencias`);
+    await user.click(await screen.findByRole('tab', { name: 'Historial' }));
+    await user.selectOptions(await screen.findByLabelText('Participación'), 'otros');
+    await waitFor(() => expect(screen.queryByText(/Cargando transferencias/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText('Participación')).toBeInTheDocument();
+  });
+
+  it('entre otros operadores sin resultados: los filtros siguen visibles y se informa que no hay coincidencias', async () => {
+    routes('OPERADOR', {
+      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('participacion') === 'otros'
+        ? list([]) : list([transfer({ estado: 'ACEPTADA', fechaTransferencia: '2026-10-08T10:30:00', esRecibida: false, puedeAceptar: false })])),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/transferencias`);
+    await user.click(await screen.findByRole('tab', { name: 'Historial' }));
+    await user.selectOptions(await screen.findByLabelText('Participación'), 'otros');
+    expect(await screen.findByText('No hay transferencias con estos filtros.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Participación')).toHaveValue('otros');
+    expect(screen.getByLabelText('Orden')).toBeInTheDocument();
+  });
+
+  it('las pestañas van Todas, Recibidas, Enviadas e Historial; el historial ordena y separa mis transferencias de las de otros', async () => {
+    const { calls } = routes('OPERADOR', {
+      [`GET ${BASE}/transfers`]: list([transfer({ estado: 'ACEPTADA', fechaTransferencia: '2026-10-08T10:30:00', esRecibida: false, puedeAceptar: false })]),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/transferencias`);
+    const tabs = await screen.findAllByRole('tab');
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Todas', 'Recibidas', 'Enviadas', 'Historial']);
+
+    await user.click(screen.getByRole('tab', { name: 'Historial' }));
+    await user.selectOptions(screen.getByLabelText('Orden'), 'antiguas');
+    await user.selectOptions(screen.getByLabelText('Participación'), 'otros');
+    await waitFor(() => {
+      const last = calls.filter((call) => call.key === `GET ${BASE}/transfers`).at(-1);
+      expect(new URL(`http://x${last.url}`).searchParams.get('orden')).toBe('antiguas');
+      expect(new URL(`http://x${last.url}`).searchParams.get('participacion')).toBe('otros');
+    });
+  });
+
   it('el solicitante cancela una pendiente', async () => {
     const sent = transfer({ esRecibida: false, esEnviada: true, puedeAceptar: false, puedeRechazar: false, puedeCancelar: true });
     const { calls } = routes('OPERADOR', {
@@ -227,12 +273,12 @@ describe('Transferencias enviadas e historial', () => {
       ]),
     });
     renderAt(`/app/instituciones/${ID}/transferencias`);
-    const history = within(await screen.findByRole('list', { name: 'Historial de transferencias' }));
+    const history = within(await screen.findByRole('list', { name: 'Todas las transferencias' }));
     expect(history.getByText(/Operador de origen: Ana Paz → Operador destinatario: Bruno Ríos/)).toBeInTheDocument();
     expect(history.getByText(/Solicitada: 08\/10\/2026 09:00 · Efectiva: 08\/10\/2026 10:30/)).toBeInTheDocument();
     expect(history.getByText('Aceptada')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Aceptar|Rechazar|Cancelar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Recibidas' })).not.toBeInTheDocument(); // solo el historial
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Historial de transferencias' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Todas las transferencias' })).toBeInTheDocument());
   });
 });

@@ -115,11 +115,10 @@ describe('Listado de pacientes', () => {
     expect(screen.queryByText('Activo, Ana')).not.toBeInTheDocument();
   });
 
-  it('propietario y moderador ven cuántos días les quedan a los datos de cada baja, filtran por plazo y listan a los anonimizados', async () => {
+  it('propietario y moderador ven cuántos días les quedan a los datos de cada baja y filtran por plazo', async () => {
     const discharged = patient({ idPerfilMedicion: 'p-baja', apellido: 'Gómez', nombre: 'Beto', estado: 'BAJA', fechaExpiracionDatosPersonales: '2026-11-05T10:00:00', diasRestantesDatos: 5, esMio: false, medicionesAutorizadas: false, puedeModificar: false });
-    const anonymized = patient({ idPerfilMedicion: 'p-anon', identificadorPseudonimo: 'ANON-9F3A', nombre: null, apellido: null, dni: null, fechaNacimiento: null, edad: null, sexoModelo: null, estado: 'BAJA', anonimizado: true, fechaExpiracionDatosPersonales: '2027-10-08T10:00:00', diasRestantesDatos: null, esMio: false, medicionesAutorizadas: false, puedeModificar: false });
     const { calls } = routes('MODERADOR', {
-      [`GET ${PATIENTS_URL}`]: (options, url) => (new URL(url).searchParams.get('estado') === 'ANONIMIZADO' ? jsonResponse(200, page([anonymized])) : jsonResponse(200, page(new URL(url).searchParams.get('estado') === 'BAJA' ? [discharged] : []))),
+      [`GET ${PATIENTS_URL}`]: (options, url) => jsonResponse(200, page(new URL(url).searchParams.get('estado') === 'BAJA' ? [discharged] : [])),
     });
     const lastParams = () => new URL(calls.filter((call) => call.key === `GET ${PATIENTS_URL}`).at(-1).url).searchParams;
     const user = userEvent.setup();
@@ -130,11 +129,9 @@ describe('Listado de pacientes', () => {
     await user.selectOptions(screen.getByLabelText('Datos que vencen'), '30');
     await waitFor(() => expect(Object.fromEntries(lastParams())).toMatchObject({ estado: 'BAJA', venceEnDias: '30' }));
 
-    await user.selectOptions(screen.getByLabelText('Estado'), 'ANONIMIZADO');
-    expect(await screen.findByText('Datos anonimizados · sin identidad')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Datos que vencen')).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument(); // no tienen datos personales que exportar
-    expect(lastParams().has('venceEnDias')).toBe(false);
+    // Los anonimizados no se listan: no hay filtro para ellos.
+    expect(screen.queryByRole('option', { name: 'Anonimizados' })).not.toBeInTheDocument();
+    expect(lastParams().get('estado')).toBe('BAJA');
   });
 
   it('el operador ve solo la fecha de conservación, sin el filtro de plazo', async () => {
@@ -158,9 +155,7 @@ describe('Listado de pacientes', () => {
     expect(await screen.findByRole('heading', { name: 'Pacientes' })).toBeInTheDocument();
     const rows = within(await screen.findByRole('list', { name: 'Listado de pacientes' })).getAllByRole('listitem');
     expect(rows).toHaveLength(2);
-    expect(within(rows[0]).getByText('Paciente asignado a mi cargo')).toBeInTheDocument();
     expect(within(rows[0]).getByRole('link', { name: /Medir a Pérez, Juan/ })).toBeInTheDocument();
-    expect(within(rows[1]).getByText('Paciente registrado en la institución')).toBeInTheDocument();
     expect(within(rows[1]).getByText(/Operador responsable: Bruno Ríos/)).toBeInTheDocument();
     expect(within(rows[1]).queryByRole('link', { name: /Medir a/ })).not.toBeInTheDocument(); // sin mediciones ajenas
     // Entrar a un paciente: el suyo abre el dashboard; el ajeno (sin acceso a su salud) abre la ficha administrativa.
@@ -203,7 +198,7 @@ describe('Listado de pacientes', () => {
     expect(await screen.findByLabelText('Operador responsable')).toBeInTheDocument();
     expect(screen.queryByLabelText('Ver')).not.toBeInTheDocument(); // «mis pacientes» es del operador
     expect(screen.queryByRole('link', { name: /Medir a/ })).not.toBeInTheDocument();
-    expect(await screen.findByText('Paciente registrado en la institución')).toBeInTheDocument();
+    expect(await screen.findByText(/Datos personales vencen el/)).toBeInTheDocument();
   });
 });
 
@@ -365,6 +360,20 @@ describe('Detalle de paciente', () => {
     expect(screen.getByText('Dado de baja')).toBeInTheDocument();
     expect(screen.getByText('08/10/2027 10:00')).toBeInTheDocument(); // conservación de 12 meses
     expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
+  });
+
+  it('el moderador elimina los datos personales del paciente tras confirmar, y no puede deshacerse', async () => {
+    const { calls } = routes('MODERADOR', {
+      [`GET ${PATIENTS_URL}/p-1`]: jsonResponse(200, patient()),
+      [`POST ${PATIENTS_URL}/p-1/delete-data`]: () => ({ ok: true, status: 204, headers: new Headers(), json: async () => null }),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/pacientes/p-1`);
+    await user.click(await screen.findByRole('button', { name: 'Eliminar datos personales' }));
+    expect(calls.some((call) => call.key === `POST ${PATIENTS_URL}/p-1/delete-data`)).toBe(false);
+    expect(screen.getByText(/Esta acción es irreversible/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirmar eliminación' }));
+    await waitFor(() => expect(calls.some((call) => call.key === `POST ${PATIENTS_URL}/p-1/delete-data`)).toBe(true));
   });
 
   it('avisa que reasignar a un paciente con responsable activo es una propuesta y no cambia al responsable', async () => {
@@ -581,7 +590,8 @@ describe('Exportar pacientes', () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/pacientes`);
-    await user.selectOptions(await screen.findByLabelText('Formato'), 'pdf');
+    await user.click(await screen.findByRole('button', { name: 'Exportar pacientes' }));
+    await user.click(screen.getByRole('radio', { name: 'PDF (.pdf)' }));
     await user.click(screen.getByRole('button', { name: 'Exportar todos (1)' }));
     expect(await screen.findByText('Exportación lista: pacientes-institucion-prueba.pdf.')).toBeInTheDocument();
     expect(calls.filter((call) => call.key === `POST ${PATIENTS_URL}/export`).at(-1).url).toMatch(/\?formato=pdf$/);
@@ -594,13 +604,18 @@ describe('Exportar pacientes', () => {
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/pacientes`);
-    expect(await screen.findByRole('button', { name: 'Exportar seleccionados' })).toBeDisabled();
+    await user.click(await screen.findByRole('button', { name: 'Exportar pacientes' }));
+    expect(screen.getByRole('button', { name: 'Exportar seleccionados' })).toBeDisabled();
+    await user.keyboard('{Escape}');
     await user.click(screen.getByRole('checkbox', { name: 'Seleccionar a Pérez, Juan' }));
+    await user.click(screen.getByRole('button', { name: 'Exportar pacientes' }));
+    await user.click(screen.getByRole('radio', { name: 'CSV (.csv)' }));
     await user.click(screen.getByRole('button', { name: 'Exportar seleccionados (1)' }));
     expect(await screen.findByText('Exportación lista: pacientes-institucion-prueba.csv.')).toBeInTheDocument();
     expect(calls.filter((call) => call.key === `POST ${PATIENTS_URL}/export`).at(-1).body)
       .toEqual({ alcance: 'SELECCION', idsPerfilMedicion: ['p-1'] });
 
+    await user.click(screen.getByRole('button', { name: 'Exportar pacientes' }));
     await user.click(screen.getByRole('button', { name: 'Exportar todos (2)' }));
     await waitFor(() => expect(calls.filter((call) => call.key === `POST ${PATIENTS_URL}/export`)).toHaveLength(2));
     expect(calls.filter((call) => call.key === `POST ${PATIENTS_URL}/export`).at(-1).body)
@@ -615,6 +630,7 @@ describe('Exportar pacientes', () => {
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/pacientes`);
     await user.click(await screen.findByRole('button', { name: 'Exportar los datos de Gómez, Luis' }));
+    await user.click(screen.getByRole('button', { name: 'Descargar en el formato elegido' }));
     await screen.findByText(/Exportación lista/);
     expect(calls.find((call) => call.key === `POST ${PATIENTS_URL}/export`).body).toEqual({ alcance: 'SELECCION', idsPerfilMedicion: ['p-2'] });
   });
@@ -630,6 +646,7 @@ describe('Exportar pacientes', () => {
     expect(screen.getByRole('checkbox', { name: 'Seleccionar a Pérez, Juan' })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Seleccionar a Gómez, Luis' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Exportar los datos de Gómez, Luis' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Exportar pacientes' }));
     await user.click(screen.getByRole('button', { name: 'Exportar mis pacientes' }));
     await screen.findByText(/Exportación lista/);
     expect(calls.find((call) => call.key === `POST ${PATIENTS_URL}/export`).body).toEqual({ alcance: 'TODOS', busqueda: null, estado: 'ACTIVO', idResponsable: null });
@@ -643,6 +660,7 @@ describe('Exportar pacientes', () => {
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/pacientes`);
     await user.click(await screen.findByRole('button', { name: 'Exportar los datos de Pérez, Juan' }));
+    await user.click(screen.getByRole('button', { name: 'Descargar en el formato elegido' }));
     expect(await screen.findByText('Alguno de los pacientes seleccionados no está disponible para tu usuario.')).toBeInTheDocument();
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });

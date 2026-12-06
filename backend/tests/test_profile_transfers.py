@@ -125,6 +125,18 @@ def test_la_solicitud_no_expone_datos_identificatorios(db, mails, scene):
     assert asRecipient.paciente.identificadorPseudonimo == item.paciente.identificadorPseudonimo
 
 
+def test_exportacion_del_historial_sin_nombre_ni_documento_y_auditada(db, mails, scene):
+    from app.services import profileTransfers
+    item = request(db, scene)
+    content, filename = profileTransfers.exportTransfers(db, scene.team.owner, scene.id, direccion="todas", formato="csv")
+    text = content.decode("utf-8-sig")
+    assert text.splitlines()[0].startswith("Paciente (identificador)")
+    assert item.paciente.identificadorPseudonimo in text and "Pendiente" in text
+    assert "Juan" not in text and "20111222" not in text  # sin nombre ni documento del paciente
+    assert filename.startswith("transferencias-institucion-") and filename.endswith(".csv")
+    assert audits(db, "EXPORTACION_COMPLETADA")  # queda auditada, con la cantidad de filas
+
+
 # --- 6-7. Rechazar y cancelar ----------------------------------------------------------------------------------
 
 
@@ -196,7 +208,7 @@ def test_no_hay_dos_solicitudes_pendientes_sobre_el_mismo_perfil(db, mails, scen
 
 def test_no_se_transfiere_un_paciente_dado_de_baja(db, mails, scene):
     patients.dischargePatient(db, scene.team.moderator, scene.id, scene.profile)
-    expectError("PACIENTE_NO_ENCONTRADO", request, db, scene)  # la baja lo anonimiza: ya no es un paciente de la institución
+    expectError("PACIENTE_DADO_DE_BAJA", request, db, scene)  # la baja conserva los datos hasta vencer, pero no se transfiere
 
 
 def test_no_se_transfieren_perfiles_individuales(db, mails, scene):
@@ -312,6 +324,26 @@ def test_listados_recibidas_enviadas_e_historial(db, mails, scene):
     # El propietario y el moderador ven el historial completo de la institución; no pueden responder.
     everything = transfers.listTransfers(db, scene.team.owner, scene.id)
     assert everything.total == 2 and not any(i.puedeAceptar or i.puedeCancelar for i in everything.items)
+
+
+def test_historial_se_ordena_y_separa_mis_transferencias_de_las_de_otros(db, mails, scene):
+    first = request(db, scene)
+    transfers.rejectTransfer(db, scene.bUser, scene.id, first.idTransferenciaPerfil)
+    second = request(db, scene)
+    transfers.acceptTransfer(db, scene.bUser, scene.id, second.idTransferenciaPerfil)
+
+    # Participación: el operador A (origen de ambas) participó; el propietario no, así que ve todo como «de otros».
+    assert transfers.listTransfers(db, scene.team.operator, scene.id, participacion="mias").total == 2
+    assert transfers.listTransfers(db, scene.team.operator, scene.id, participacion="otros").total == 0
+    assert transfers.listTransfers(db, scene.team.owner, scene.id, participacion="otros").total == 2
+    assert transfers.listTransfers(db, scene.team.owner, scene.id, participacion="mias").total == 0
+    with pytest.raises(AuthError):
+        transfers.listTransfers(db, scene.team.owner, scene.id, participacion="todas")
+    # Orden: recientes primero por defecto; antiguas al revés.
+    recent = transfers.listTransfers(db, scene.team.owner, scene.id).items
+    old = transfers.listTransfers(db, scene.team.owner, scene.id, orden="antiguas").items
+    assert [i.idTransferenciaPerfil for i in old] == [i.idTransferenciaPerfil for i in reversed(recent)]
+    assert recent[0].fechaPeticion >= recent[-1].fechaPeticion
 
 
 def test_la_propuesta_de_un_gestor_queda_pendiente_en_el_historial_con_su_origen(db, mails, scene):

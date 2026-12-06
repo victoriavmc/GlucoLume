@@ -115,6 +115,71 @@ def test_modificar_y_volver_a_consultar(db, mails, team):
 # --- Pacientes: caso C ----------------------------------------------------------------------
 
 
+def test_alta_guarda_el_vencimiento_de_los_datos_a_un_ano(db, mails, team):
+    created = patients.createPatient(db, team.operator, team.id, patientData())
+    profile = reload(db, MeasurementProfile, created.idPerfilMedicion)
+    assert profile.fechaVencimientoDatosPersonales is not None
+    # Un año después del alta, con el mismo día y hora (margen de un minuto por el tiempo de la prueba).
+    expected = profile.fechaCreacion.replace(year=profile.fechaCreacion.year + 1)
+    assert abs((profile.fechaVencimientoDatosPersonales - expected).total_seconds()) < 60
+    # Informativo: el paciente sigue activo y no figura como dado de baja.
+    assert profile.fechaExpiracionDatosPersonales is None and created.estado == "ACTIVO"
+    assert created.fechaVencimientoDatosPersonales == profile.fechaVencimientoDatosPersonales
+
+
+def test_cada_medicion_renueva_el_vencimiento_y_no_lo_acorta(db, mails, team):
+    from app.services.measurementProfile import renewPersonalDataExpiration
+    created = patients.createPatient(db, team.operator, team.id, patientData())
+    profile = reload(db, MeasurementProfile, created.idPerfilMedicion)
+    alta = profile.fechaCreacion
+    # Medición tres días después del alta: el vencimiento pasa a un año desde esa medición.
+    tresDias = alta + timedelta(days=3)
+    renewPersonalDataExpiration(db, profile.idPerfilMedicion, tresDias)
+    db.commit()
+    renewed = reload(db, MeasurementProfile, profile.idPerfilMedicion)
+    assert abs((renewed.fechaVencimientoDatosPersonales - tresDias.replace(year=tresDias.year + 1)).total_seconds()) < 1
+    # Una medición anterior a la ya registrada no acorta el plazo.
+    renewPersonalDataExpiration(db, profile.idPerfilMedicion, alta)
+    db.commit()
+    assert reload(db, MeasurementProfile, profile.idPerfilMedicion).fechaVencimientoDatosPersonales == renewed.fechaVencimientoDatosPersonales
+
+
+def test_vencimiento_de_datos_anonimiza_aunque_el_paciente_no_este_de_baja(db, mails, team):
+    from app.services import institutionalRetention
+    created = patients.createPatient(db, team.operator, team.id, patientData(apellido="Vence", dni="41000099"))
+    now = nowForDb()
+    db.execute(update(MeasurementProfile).where(MeasurementProfile.idPerfilMedicion == created.idPerfilMedicion)
+               .values(fechaVencimientoDatosPersonales=now - timedelta(days=1)))
+    db.commit()
+    assert institutionalRetention.purgeExpiredPatientData(db, now) >= 1
+    profile = reload(db, MeasurementProfile, created.idPerfilMedicion)
+    assert profile.fechaDepuracionDatosPersonales is not None and profile.apellido is None
+    assert profile.fechaExpiracionDatosPersonales is None  # no pasó por la baja
+
+
+def test_eliminacion_total_anonimiza_en_el_acto_solo_para_propietario_o_moderador(db, mails, team):
+    created = patients.createPatient(db, team.operator, team.id, patientData(apellido="Borrar", dni="41000077"))
+    addMeasurementTo(db, created.idPerfilMedicion, 3, 95)
+    expectError("PERMISO_INSUFICIENTE", patients.deleteAllPatientData, db, team.operator, team.id, created.idPerfilMedicion)
+    patients.deleteAllPatientData(db, team.moderator, team.id, created.idPerfilMedicion)
+    profile = reload(db, MeasurementProfile, created.idPerfilMedicion)
+    assert (profile.nombre, profile.apellido, profile.dni) == (None, None, None)
+    assert profile.fechaDepuracionDatosPersonales is not None
+    assert audits(db, "ELIMINAR_DATOS_PACIENTE") and audits(db, "ANONIMIZAR_PACIENTES")
+    # Las mediciones se conservan, sin persona.
+    assert db.scalar(select(func.count()).select_from(Measurement)) == 1
+    assert db.scalar(select(func.count()).select_from(Measurement).where(Measurement.idPerfilMedicion == created.idPerfilMedicion)) == 0
+    assert patients.listPatients(db, team.owner, team.id, estado="TODOS").total == 0
+    expectError("PACIENTE_NO_ENCONTRADO", patients.deleteAllPatientData, db, team.moderator, team.id, created.idPerfilMedicion)
+
+
+def test_addOneYear_ajusta_el_29_de_febrero():
+    from datetime import datetime
+    from app.services.measurementProfile import addOneYear
+    assert addOneYear(datetime(2028, 2, 29, 10, 0)) == datetime(2029, 2, 28, 10, 0)
+    assert addOneYear(datetime(2026, 12, 5, 16, 30)) == datetime(2027, 12, 5, 16, 30)
+
+
 def test_operador_registra_consulta_y_modifica_un_paciente(db, mails, team):
     created = patients.createPatient(db, team.operator, team.id, patientData())
     operatorRelation = relationOf(db, team, team.operator)
@@ -226,7 +291,7 @@ def test_listado_con_busqueda_filtros_y_paginacion(db, mails, team):
 
 
 def test_filtros_de_estado_vencimiento_y_anonimizados(db, mails, team):
-    """Dados de baja ordenados por vencimiento (los que antes pierden sus datos, primero), filtro por plazo, anonimizados y todos."""
+    """Dados de baja ordenados por vencimiento (los que antes pierden sus datos, primero), filtro por plazo, y que los anonimizados no se listan."""
     def create(apellido, dni):
         return patients.createPatient(db, team.operator, team.id, patientData(apellido=apellido, dni=dni))
 
@@ -244,7 +309,10 @@ def test_filtros_de_estado_vencimiento_y_anonimizados(db, mails, team):
     setExpiration(overdue, now - timedelta(days=1, hours=12))
     setExpiration(soon, now + timedelta(days=5, hours=12))
     setExpiration(later, now + timedelta(days=200, hours=12))
-    patients.dischargePatient(db, team.moderator, team.id, gone.idPerfilMedicion)  # anonimizado en el acto
+    patients.dischargePatient(db, team.moderator, team.id, gone.idPerfilMedicion)
+    from app.services import measurementRetention
+    measurementRetention.anonymizeProfile(db, gone.idPerfilMedicion, now)  # venció sus datos: ya anonimizado
+    db.commit()
 
     lastNames = lambda page: [p.apellido for p in page.items]  # noqa: E731
     assert lastNames(patients.listPatients(db, team.owner, team.id)) == ["Activa"]
@@ -254,35 +322,52 @@ def test_filtros_de_estado_vencimiento_y_anonimizados(db, mails, team):
     assert lastNames(patients.listPatients(db, team.owner, team.id, estado="BAJA", venceEnDias=30)) == ["Vencida", "Pronto"]
     assert lastNames(patients.listPatients(db, team.owner, team.id, estado="BAJA", venceEnDias=3)) == ["Vencida"]
 
-    anonymized = patients.listPatients(db, team.owner, team.id, estado="ANONIMIZADO")
-    assert [(p.estado, p.anonimizado, p.apellido, p.diasRestantesDatos) for p in anonymized.items] == [("BAJA", True, None, None)]
+    # Los anonimizados no figuran en ningún filtro del listado.
     everyone = patients.listPatients(db, team.owner, team.id, estado="TODOS")
-    assert everyone.total == 5 and sorted((p.estado, p.anonimizado) for p in everyone.items) == [
-        ("ACTIVO", False), ("BAJA", False), ("BAJA", False), ("BAJA", False), ("BAJA", True)]
+    assert everyone.total == 4 and sorted((p.estado, p.anonimizado) for p in everyone.items) == [
+        ("ACTIVO", False), ("BAJA", False), ("BAJA", False), ("BAJA", False)]
+    # Un paciente cuyo vencimiento de datos personales ya pasó deja de figurar aunque el job todavía no lo haya anonimizado.
+    db.execute(update(MeasurementProfile).where(MeasurementProfile.idPerfilMedicion == soon.idPerfilMedicion)
+               .values(fechaVencimientoDatosPersonales=now - timedelta(days=1)))
+    db.commit()
+    assert lastNames(patients.listPatients(db, team.owner, team.id, estado="BAJA")) == ["Vencida", "Despues"]
+    assert patients.listPatients(db, team.owner, team.id, estado="TODOS").total == 3
 
     content, _ = patients.exportPatients(db, team.owner, team.id, alcance="TODOS", estado="BAJA", venceEnDias=30)
-    assert b"Pronto" in content and b"Despues" not in content and b"Borrado" not in content
+    # «Pronto» ya venció sus datos personales: no sale. «Despues» vence fuera del plazo y «Borrado» está anonimizado.
+    assert b"Vencida" in content and b"Pronto" not in content and b"Despues" not in content and b"Borrado" not in content
 
 
 # --- Baja de pacientes ----------------------------------------------------------------------
 
 
-def test_baja_de_paciente_lo_anonimiza_en_el_acto(db, mails, team):
+def test_baja_conserva_los_datos_hasta_vencer(db, mails, team):
+    from app.services import institutionalRetention
     created = patients.createPatient(db, team.operator, team.id, patientData())
     addMeasurementTo(db, created.idPerfilMedicion, 3, 95)
     expectError("PERMISO_INSUFICIENTE", patients.dischargePatient, db, team.operator, team.id, created.idPerfilMedicion)
     discharged = patients.dischargePatient(db, team.moderator, team.id, created.idPerfilMedicion)
-    assert discharged.estado == "BAJA"
-    # Con la migración 031 la baja anonimiza: no queda ningún dato personal ni el seudónimo que conocía el operador.
-    assert (discharged.nombre, discharged.apellido, discharged.dni, discharged.fechaNacimiento, discharged.sexoModelo) == (None,) * 5
-    assert discharged.identificadorPseudonimo != created.identificadorPseudonimo
+    assert discharged.estado == "BAJA" and not discharged.anonimizado
+    # Hasta vencer, los datos personales y el seudónimo se conservan.
+    assert (discharged.nombre, discharged.apellido, discharged.dni) == ("Juan", "Pérez", "20111222")
+    assert discharged.identificadorPseudonimo == created.identificadorPseudonimo
     [audit] = audits(db, "BAJA_PACIENTE")
     assert audit.idUsuario == team.moderator.idUsuario  # fecha exacta y responsable de la baja
+    assert not audits(db, "ANONIMIZAR_PACIENTES")
+    assert [p.apellido for p in patients.listPatients(db, team.owner, team.id, estado="BAJA").items] == ["Pérez"]
+    assert patients.listPatients(db, team.owner, team.id).total == 0
+    # Al vencer los datos personales, el job los anonimiza: deja de listarse y no se puede modificar.
+    now = nowForDb()
+    db.execute(update(MeasurementProfile).where(MeasurementProfile.idPerfilMedicion == created.idPerfilMedicion)
+               .values(fechaVencimientoDatosPersonales=now - timedelta(days=1)))
+    db.commit()
+    assert institutionalRetention.purgeExpiredPatientData(db, now) >= 1
+    anonymized = reload(db, MeasurementProfile, created.idPerfilMedicion)
+    assert (anonymized.nombre, anonymized.apellido, anonymized.dni) == (None, None, None)
     assert audits(db, "ANONIMIZAR_PACIENTES")
-    # Ya no es un paciente: no figura en ningún listado ni se puede modificar. Sus mediciones siguen, sin persona, en la cohorte anónima.
     expectError("PACIENTE_NO_ENCONTRADO", patients.updatePatient, db, team.moderator, team.id, created.idPerfilMedicion,
                 PatientUpdateRequest(nombre="Otro"))
-    assert patients.listPatients(db, team.owner, team.id).total == 0
+    assert patients.listPatients(db, team.owner, team.id, estado="TODOS").total == 0
     assert patients.listPatients(db, team.owner, team.id, estado="BAJA").total == 0
     assert db.scalar(select(func.count()).select_from(Measurement)) == 1
     assert db.scalar(select(func.count()).select_from(Measurement).where(Measurement.idPerfilMedicion == created.idPerfilMedicion)) == 0
@@ -438,7 +523,15 @@ def test_mediciones_del_perfil_se_conservan_al_reasignar_y_dar_de_baja(db, mails
     second = addOperator(db, team)
     managerReassign(db, team, team.moderator, created.idPerfilMedicion, second)
     patients.dischargePatient(db, team.moderator, team.id, created.idPerfilMedicion)
-    # Tras la baja el paciente queda anonimizado: sus mediciones se conservan SIN persona (cohorte anónima) y nadie las consulta por paciente.
+    # Con la baja las mediciones siguen de su perfil hasta que venzan los datos personales.
+    assert db.scalar(select(func.count()).select_from(Measurement).where(Measurement.idPerfilMedicion == created.idPerfilMedicion)) == 2
+    # Al vencer, el paciente se anonimiza: sus mediciones se conservan SIN persona (cohorte anónima) y nadie las consulta por paciente.
+    from app.services import institutionalRetention
+    now = nowForDb()
+    db.execute(update(MeasurementProfile).where(MeasurementProfile.idPerfilMedicion == created.idPerfilMedicion)
+               .values(fechaVencimientoDatosPersonales=now - timedelta(days=1)))
+    db.commit()
+    institutionalRetention.purgeExpiredPatientData(db, now)
     secondUser = db.get(User, second.idUsuarioInvitado)
     for actor in (secondUser, team.owner, team.moderator, team.operator):
         expectError("PACIENTE_NO_ENCONTRADO", measurementService.listPatientHistory, db, actor, team.id, created.idPerfilMedicion)

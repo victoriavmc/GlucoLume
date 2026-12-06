@@ -12,9 +12,9 @@ import { EmptyState } from '../../../../components/EmptyState.jsx';
 import { Alert, SelectField, TextField } from '../../../../components/FormControls.jsx';
 import { SkeletonList } from '../../../../components/Skeleton.jsx';
 import { saveBlob } from '../../../../utils/downloadFile.js';
-import { EXPORT_FORMATS } from '../../../../utils/exportFormats.js';
 import { useLatestRequest } from '../../../../utils/useLatestRequest.js';
-import { can, formatDateTime } from '../institutionFormat.js';
+import { ExportFormatMenu } from '../../measurements/ExportFormatMenu.jsx';
+import { can, formatDate, formatDateTime } from '../institutionFormat.js';
 import '../exportControls.css';
 
 const PAGE_SIZE = 20;
@@ -56,7 +56,6 @@ export function PatientsPage() {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState('');
   const [exportNotice, setExportNotice] = useState('');
-  const [exportFormat, setExportFormat] = useState('csv');
 
   const beginRequest = useLatestRequest(); // una respuesta lenta de un filtro anterior no pisa a la del filtro actual
 
@@ -114,12 +113,12 @@ export function PatientsPage() {
     });
   }
 
-  async function handleExport(body) {
+  async function handleExport(body, format) {
     setExporting(true);
     setExportError('');
     setExportNotice('');
     try {
-      const { blob, filename } = await institutionsApi.exportPatients(institution.idInstitucion, body, exportFormat);
+      const { blob, filename } = await institutionsApi.exportPatients(institution.idInstitucion, body, format);
       saveBlob(blob, filename);
       setExportNotice(`Exportación lista: ${filename}.`);
     } catch (failure) {
@@ -177,8 +176,6 @@ export function PatientsPage() {
           options={[
             { value: 'ACTIVO', label: 'Activos' },
             { value: 'BAJA', label: 'Dados de baja' },
-            { value: 'ANONIMIZADO', label: 'Anonimizados' },
-            { value: 'TODOS', label: 'Todos, sin importar su estado' },
           ]} />
         {canSeeRetention && filters.estado === 'BAJA' && (
           <SelectField label="Datos que vencen" value={filters.venceEnDias} onChange={(event) => setFilter('venceEnDias', event.target.value)}>
@@ -212,59 +209,57 @@ export function PatientsPage() {
           title={filters.busqueda || filters.idResponsable || filters.venceEnDias
             ? 'No hay pacientes que coincidan con la búsqueda.'
             : filters.estado === 'BAJA' ? 'No hay pacientes dados de baja.'
-              : filters.estado === 'ANONIMIZADO' ? 'No hay pacientes anonimizados.'
                 : filters.soloMios ? 'Todavía no tenés pacientes asignados. Podés agregar uno nuevo con «Agregar paciente».' : 'Todavía no hay pacientes registrados.'} />
       ) : (
         <>
           <div className="export-toolbar">
-            <SelectField label="Formato" value={exportFormat} onChange={(event) => setExportFormat(event.target.value)} options={EXPORT_FORMATS} />
-            <button type="button" className="btn btn-outline" disabled={selected.size === 0 || exporting}
-              onClick={() => handleExport({ alcance: 'SELECCION', idsPerfilMedicion: [...selected] })}>
-              <Download size={18} aria-hidden="true" /> Exportar seleccionados{selected.size > 0 ? ` (${selected.size})` : ''}
-            </button>
-            <button type="button" className="btn btn-outline" disabled={exporting} onClick={() => handleExport(exportAllBody)}>
-              <Download size={18} aria-hidden="true" />{' '}
-              {isOperator ? 'Exportar mis pacientes' : `Exportar todos${filters.busqueda || filters.idResponsable || filters.venceEnDias || filters.estado !== 'ACTIVO' ? ' los filtrados' : ''} (${page.total})`}
-            </button>
+            <ExportFormatMenu label="Exportar" ariaLabel="Exportar pacientes" busy={exporting} scopes={[
+              {
+                label: `Exportar seleccionados${selected.size > 0 ? ` (${selected.size})` : ''}`, disabled: selected.size === 0,
+                onPick: (format) => handleExport({ alcance: 'SELECCION', idsPerfilMedicion: [...selected] }, format),
+              },
+              {
+                label: isOperator ? 'Exportar mis pacientes' : `Exportar todos${filters.busqueda || filters.idResponsable || filters.venceEnDias || filters.estado !== 'ACTIVO' ? ' los filtrados' : ''} (${page.total})`,
+                onPick: (format) => handleExport(exportAllBody, format),
+              },
+            ]} />
             {exportNotice && <p className="field-hint" role="status">{exportNotice}</p>}
           </div>
           <ul className="member-list-items" aria-label="Listado de pacientes">
             {page.items.map((patient) => (
               <li key={patient.idPerfilMedicion} className="member-row">
-                {canExportPatient(patient) && (
-                  <input type="checkbox" className="export-check" checked={selected.has(patient.idPerfilMedicion)}
-                    onChange={() => toggle(patient.idPerfilMedicion)} aria-label={`Seleccionar a ${patientName(patient)}`} />
-                )}
-                <span>
+                <span className="export-check-slot">
+                  {canExportPatient(patient) && (
+                    <input type="checkbox" className="export-check" checked={selected.has(patient.idPerfilMedicion)}
+                      onChange={() => toggle(patient.idPerfilMedicion)} aria-label={`Seleccionar a ${patientName(patient)}`} />
+                  )}
+                </span>
+                <span className="patient-summary">
                   <Link to={entryTo(patient)} className="patient-link">
                     <b>{patientName(patient)}</b>
                   </Link>
-                  <small>
-                    {' '}
-                    {patient.dni ? `· DNI ${patient.dni} ` : ''}{patient.edad !== null ? `· ${patient.edad} años ` : ''}· {patient.identificadorPseudonimo}
-                  </small>
-                  <br />
-                  <Badge tone={patient.esMio ? 'success' : 'neutral'}>{patient.esMio ? 'Paciente asignado a mi cargo' : 'Paciente registrado en la institución'}</Badge>{' '}
-                  <Badge tone={patient.responsable.activo ? 'success' : 'neutral'}>
+                  {patient.dni && <small> · DNI {patient.dni}</small>}
+                  <small className="patient-summary-line">
                     Operador responsable: {[patient.responsable.nombre, patient.responsable.apellido].filter(Boolean).join(' ')}
                     {!patient.responsable.activo && ' (desvinculado)'}
-                  </Badge>
-                  {patient.registradoPor && (
-                    <small className="field-hint"> Registrado por {[patient.registradoPor.nombre, patient.registradoPor.apellido].filter(Boolean).join(' ') || 'un usuario'}</small>
-                  )}
-                  {patient.anonimizado && <Badge tone="neutral">Datos anonimizados · sin identidad</Badge>}
-                  {!patient.anonimizado && patient.estado === 'BAJA' && dischargeBadge(patient, canSeeRetention)}
+                  </small>
+                  <small className="patient-summary-line">
+                    Datos personales vencen el {formatDate(patient.fechaVencimientoDatosPersonales)}
+                  </small>
+                  <span className="patient-summary-line">
+                    {patient.estado === 'BAJA' ? dischargeBadge(patient, canSeeRetention) : <Badge tone="success">Activo</Badge>}
+                  </span>
                 </span>
                 <span className="member-actions">
                   {patient.medicionesAutorizadas && patient.estado === 'ACTIVO' && (
                     <Link to={`${patient.idPerfilMedicion}/medir`} className="btn btn-outline" aria-label={`Medir a ${patientName(patient)}`}>Medir</Link>
                   )}
                   {canExportPatient(patient) && (
-                    <button type="button" className="btn btn-ghost" disabled={exporting}
-                      onClick={() => handleExport({ alcance: 'SELECCION', idsPerfilMedicion: [patient.idPerfilMedicion] })}
-                      aria-label={`Exportar los datos de ${patientName(patient)}`}>
-                      <Download size={16} aria-hidden="true" /> Exportar
-                    </button>
+                    <ExportFormatMenu label="Exportar" ariaLabel={`Exportar los datos de ${patientName(patient)}`} busy={exporting}
+                      className="btn btn-ghost" scopes={[{
+                        label: 'Descargar en el formato elegido',
+                        onPick: (format) => handleExport({ alcance: 'SELECCION', idsPerfilMedicion: [patient.idPerfilMedicion] }, format),
+                      }]} />
                   )}
                   <Link to={entryTo(patient)} className="btn btn-ghost" aria-label={`Ver ${patientName(patient)}`}>
                     Ver detalle

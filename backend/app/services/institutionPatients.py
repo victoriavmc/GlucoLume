@@ -65,8 +65,7 @@ from app.utils.timeZone import nowForDb
 TIPO_INSTITUCIONAL = "INSTITUCIONAL"
 PACIENTE_ACTIVO = "ACTIVO"
 PACIENTE_BAJA = "BAJA"
-# Filtros del listado (no son estados de un paciente): ANONIMIZADO = ya depurado (sin identidad ni acceso); TODOS = cualquiera.
-PACIENTE_ANONIMIZADO = "ANONIMIZADO"
+# Filtro del listado (no es un estado): TODOS = activos y dados de baja. Los anonimizados no figuran en el listado.
 PACIENTE_TODOS = "TODOS"
 
 
@@ -84,7 +83,6 @@ def _daysLeft(profile: MeasurementProfile, now: datetime) -> int | None:
 
 _IS_ACTIVE = MeasurementProfile.fechaExpiracionDatosPersonales.is_(None)
 _IS_DISCHARGED = MeasurementProfile.fechaExpiracionDatosPersonales.is_not(None)
-_IS_ANONYMIZED = MeasurementProfile.fechaDepuracionDatosPersonales.is_not(None)
 TRANSFERENCIA_ACEPTADA = "ACEPTADA"
 TRANSFERENCIA_PENDIENTE = "PENDIENTE"
 TRANSFERENCIA_CANCELADA = "CANCELADA"
@@ -110,12 +108,11 @@ def _canModify(membership: institutions.Membership, profile: MeasurementProfile)
     return membership.role != institutions.ROL_OPERADOR or _ownsPatient(membership, profile)
 
 
-def _patientsOf(idInstitucion: uuid.UUID, *, anonimizados: bool = False):
+def _patientsOf(idInstitucion: uuid.UUID):
     """Pacientes del período operativo vigente de la institución, con su responsable.
 
-    Excluye los ya desidentificados por retención (salvo `anonimizados`, solo para el listado de anonimizados) y los archivados de
-    períodos anteriores a la última reapertura (su responsable dejó de estar vinculado antes de reabrirse): la reapertura no devuelve
-    el acceso a esos datos.
+    Excluye los ya desidentificados por retención y los archivados de períodos anteriores a la última reapertura (su responsable dejó
+    de estar vinculado antes de reabrirse): la reapertura no devuelve el acceso a esos datos.
     """
     query = (
         select(MeasurementProfile, InstitutionUser, User)
@@ -132,15 +129,15 @@ def _patientsOf(idInstitucion: uuid.UUID, *, anonimizados: bool = False):
             ),
         )
     )
-    if not anonimizados:
-        query = query.where(MeasurementProfile.fechaDepuracionDatosPersonales.is_(None))
-    return query
+    return query.where(MeasurementProfile.fechaDepuracionDatosPersonales.is_(None))
 
 
 def _patientsByState(idInstitucion: uuid.UUID, estado: str, now: datetime, venceEnDias: int | None = None):
     """Pacientes del listado o de la exportación según el filtro de estado. `venceEnDias` solo aplica a los dados de baja: los que
-    vencen dentro de ese plazo (también los ya vencidos, que se depuran en la próxima pasada)."""
-    query = _patientsOf(idInstitucion, anonimizados=estado in (PACIENTE_ANONIMIZADO, PACIENTE_TODOS))
+    vencen dentro de ese plazo (también los ya vencidos, que se depuran en la próxima pasada). Los datos personales cuyo vencimiento ya
+    pasó no figuran: el job los anonimiza y dejan de listarse, aunque el job todavía no haya corrido."""
+    query = _patientsOf(idInstitucion).where(or_(
+        MeasurementProfile.fechaVencimientoDatosPersonales.is_(None), MeasurementProfile.fechaVencimientoDatosPersonales > now))
     if estado == PACIENTE_ACTIVO:
         return query.where(_IS_ACTIVE)
     if estado == PACIENTE_BAJA:
@@ -148,8 +145,6 @@ def _patientsByState(idInstitucion: uuid.UUID, estado: str, now: datetime, vence
         if venceEnDias is not None:
             query = query.where(MeasurementProfile.fechaExpiracionDatosPersonales <= now + timedelta(days=venceEnDias))
         return query
-    if estado == PACIENTE_ANONIMIZADO:
-        return query.where(_IS_ANONYMIZED)
     return query  # TODOS
 
 
@@ -197,6 +192,7 @@ def _read(membership, profile: MeasurementProfile, relation: InstitutionUser, op
         estado=patientState(profile),
         anonimizado=profile.fechaDepuracionDatosPersonales is not None,
         fechaCreacion=profile.fechaCreacion,
+        fechaVencimientoDatosPersonales=profile.fechaVencimientoDatosPersonales,
         fechaUltimaMedicion=profile.fechaUltimaMedicion if authorized else None,
         esMio=_ownsPatient(membership, profile),
         medicionesAutorizadas=authorized,
@@ -555,22 +551,20 @@ def assignResponsible(
 
 
 def dischargePatient(db: Session, actor: User, idInstitucion: uuid.UUID, idPerfilMedicion: uuid.UUID) -> PatientRead:
-    """Baja administrativa. Con la migración 031 la baja ANONIMIZA al paciente en el acto (measurementRetention.anonymizeProfile): se borran sus
-    datos personales y sus mediciones quedan sin persona, en la cohorte anónima de la institución, hasta 12 meses después de su última
-    medición. Sin la 031 se conserva lo de siempre: período de 12 meses (fechaExpiracionDatosPersonales) y desidentificación por el job."""
+    """Baja administrativa. El paciente deja de tener acceso operativo, pero sus datos personales se conservan hasta vencer: lo que
+    venza primero entre el fin de la conservación de la baja (12 meses, fechaExpiracionDatosPersonales) y el vencimiento de los datos
+    (fechaVencimientoDatosPersonales). Recién ahí el job los anonimiza. Las mediciones no se tocan."""
     membership = institutions.requireMembership(db, actor, idInstitucion, institutions.P_BAJA_PACIENTES)
     profile, _, _ = _load(db, idInstitucion, idPerfilMedicion)
     if patientState(profile) != PACIENTE_ACTIVO:
         raise AuthError("PACIENTE_DADO_DE_BAJA", "El paciente ya está dado de baja.")
     now = nowForDb()
-    anonymize = measurementRetention.ready(db)
-    if anonymize and db.scalar(
+    if db.scalar(
             select(func.count()).select_from(Measurement).where(
                 Measurement.idPerfilMedicion == idPerfilMedicion, Measurement.estadoMedicion.in_(ACTIVE_STATES),
                 Measurement.fechaHoraInicio >= now - timedelta(minutes=VISIBLE_MINUTES))):
-        # Anonimizar separa las mediciones del paciente: una adquisición en curso quedaría sin dueño al guardarse.
         raise AuthError("MEDICION_EN_CURSO", "El paciente tiene una medición en curso: esperá a que termine para darlo de baja.")
-    pseudonym = profile.identificadorPseudonimo  # el aviso al operador usa el que él conoce; el perfil recibe uno nuevo al anonimizar
+    pseudonym = profile.identificadorPseudonimo
     retentionEnd = institutions.addMonths(now, institutions.RETENTION_MONTHS)
     profile.fechaExpiracionDatosPersonales = retentionEnd
     resultEmailStore.clear(db, idPerfilMedicion)  # sin acceso operativo, el paciente deja de recibir resultados
@@ -578,27 +572,41 @@ def dischargePatient(db: Session, actor: User, idInstitucion: uuid.UUID, idPerfi
     # Un paciente dado de baja ya no necesita responsable: si estaba pendiente de reasignación, la tarea se cancela y queda en el historial.
     reassignments.cancelForProfile(db, idPerfilMedicion, reassignments.RESULTADO_PACIENTE_BAJA, now, actor.idUsuario)
     registerEvent(db, "CRUD", "BAJA_PACIENTE", True, actor.idUsuario, "PerfilMedicion", idPerfilMedicion,
-                  datosNuevos={"estado": PACIENTE_BAJA, "finConservacionDatos": retentionEnd.isoformat(), "anonimizado": anonymize})
-    if anonymize:
-        db.flush()
-        measurementRetention.anonymizeProfile(db, idPerfilMedicion, now)
-        registerEvent(db, "CRUD", measurementRetention.ACCION_ANONIMIZAR, True, actor.idUsuario, "PerfilMedicion", idPerfilMedicion,
-                      datosNuevos={"perfilesAnonimizados": 1, "origen": "BAJA_PACIENTE"})
+                  datosNuevos={"estado": PACIENTE_BAJA, "finConservacionDatos": retentionEnd.isoformat()})
     db.commit()
     responsibleRelation = db.get(InstitutionUser, profile.idInstitucionUsuarioResponsable)
     if (responsibleRelation is not None and responsibleRelation.estadoRelacion == institutions.RELACION_ACTIVO
             and responsibleRelation.idUsuarioInvitado != actor.idUsuario):
         notified = SimpleNamespace(idPerfilMedicion=idPerfilMedicion, identificadorPseudonimo=pseudonym)
         _notifyPatient(EmailEventType.PACIENTE_BAJA, db.get(User, responsibleRelation.idUsuarioInvitado),
-                       membership.institution, notified, _fullName(actor), now, toList=anonymize)  # type: ignore[arg-type]
-    if anonymize:  # el paciente ya no figura en los listados: la respuesta sale del perfil ya anonimizado
-        db.refresh(profile)
-        row = db.execute(select(MeasurementProfile, InstitutionUser, User)
-                         .join(InstitutionUser, InstitutionUser.idInstitucionUsuario == MeasurementProfile.idInstitucionUsuarioResponsable)
-                         .join(User, User.idUsuario == InstitutionUser.idUsuarioInvitado)
-                         .where(MeasurementProfile.idPerfilMedicion == idPerfilMedicion)).one()
-        return _read(membership, *row, now)
+                       membership.institution, notified, _fullName(actor), now)  # type: ignore[arg-type]
     return _read(membership, *_load(db, idInstitucion, idPerfilMedicion), now)
+
+
+def deleteAllPatientData(db: Session, actor: User, idInstitucion: uuid.UUID, idPerfilMedicion: uuid.UUID) -> None:
+    """Eliminación total (propietario o moderador): anonimiza al paciente en el acto, sin esperar el vencimiento. Es irreversible: se
+    borran nombre, apellido, documento, fecha de nacimiento y sexo, y las mediciones quedan sin persona, en la cohorte anónima de la
+    institución. Vale para pacientes activos y dados de baja. Queda auditada (sin datos personales)."""
+    membership = institutions.requireMembership(db, actor, idInstitucion, institutions.P_BAJA_PACIENTES)
+    profile, _, _ = _load(db, idInstitucion, idPerfilMedicion)
+    if not measurementRetention.ready(db):
+        raise AuthError("ANONIMIZACION_NO_DISPONIBLE", "Esta instalación todavía no tiene la anonimización: no se puede eliminar al paciente.")
+    now = nowForDb()
+    if db.scalar(
+            select(func.count()).select_from(Measurement).where(
+                Measurement.idPerfilMedicion == idPerfilMedicion, Measurement.estadoMedicion.in_(ACTIVE_STATES),
+                Measurement.fechaHoraInicio >= now - timedelta(minutes=VISIBLE_MINUTES))):
+        raise AuthError("MEDICION_EN_CURSO", "El paciente tiene una medición en curso: esperá a que termine para eliminar sus datos.")
+    resultEmailStore.clear(db, idPerfilMedicion)
+    cancelPendingTransfers(db, idPerfilMedicion)
+    reassignments.cancelForProfile(db, idPerfilMedicion, reassignments.RESULTADO_PACIENTE_BAJA, now, actor.idUsuario)
+    registerEvent(db, "CRUD", "ELIMINAR_DATOS_PACIENTE", True, actor.idUsuario, "PerfilMedicion", idPerfilMedicion,
+                  datosNuevos={"estadoPrevio": patientState(profile), "origen": "ELIMINACION_TOTAL"})
+    db.flush()
+    measurementRetention.anonymizeProfile(db, idPerfilMedicion, now)
+    registerEvent(db, "CRUD", measurementRetention.ACCION_ANONIMIZAR, True, actor.idUsuario, "PerfilMedicion", idPerfilMedicion,
+                  datosNuevos={"perfilesAnonimizados": 1, "origen": "ELIMINACION_TOTAL"})
+    db.commit()
 
 
 # --- Exportación de pacientes (CSV) ----------------------------------------------------------------------------------------------
@@ -611,7 +619,7 @@ def dischargePatient(db: Session, actor: User, idInstitucion: uuid.UUID, idPerfi
 EXPORT_TIPO_DATOS = "PACIENTES_INSTITUCION"
 PATIENT_EXPORT_COLUMNS = (
     "Identificador", "Nombre", "Apellido", "Documento", "Fecha de nacimiento", "Edad", "Sexo", "Estado", "Operador responsable",
-    "Registrado por", "Fecha de alta", "Fecha de vencimiento de datos personales",
+    "Registrado por", "Fecha de alta", "Datos personales vencen el", "Fin de conservación (baja)",
 )
 _ESTADO_LABELS = {PACIENTE_ACTIVO: "Activo", PACIENTE_BAJA: "Baja"}
 
@@ -649,7 +657,10 @@ def _csvPatient(patient: PatientRead) -> list[str]:
         csvDate(patient.fechaNacimiento), csvText(patient.edad), csvText(patient.sexoModelo),
         csvText("Anonimizado" if patient.anonimizado else _ESTADO_LABELS.get(patient.estado, patient.estado)),
         csvText(responsable), csvText(registrado),
-        csvDate(patient.fechaCreacion), csvDate(patient.fechaExpiracionDatosPersonales),
+        csvDate(patient.fechaCreacion),
+        # Como en el listado: un paciente anonimizado ya no tiene datos personales que vencer.
+        csvDate(None if patient.anonimizado else patient.fechaVencimientoDatosPersonales),
+        csvDate(patient.fechaExpiracionDatosPersonales),
     ]
 
 

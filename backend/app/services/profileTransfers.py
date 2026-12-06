@@ -184,17 +184,16 @@ def _item(row, membership: institutions.Membership, now: datetime, kind: str = "
     )
 
 
-def listTransfers(
-    db: Session, actor: User, idInstitucion: uuid.UUID, *, direccion: str = "todas", estado: str | None = None,
-    pagina: int = 1, tamanioPagina: int = 20,
-) -> TransferPage:
-    """Un operador ve las transferencias en las que participa (recibidas, enviadas o ambas); propietario y moderador,
-    el historial de la institución. Nunca incluye nombre ni documento del paciente."""
-    membership = institutions.requireMembership(db, actor, idInstitucion, institutions.P_PACIENTES)
+def _scopedQuery(idInstitucion: uuid.UUID, membership: institutions.Membership, direccion: str, estado: str | None,
+                 participacion: str | None = None):
+    """Transferencias que puede ver quien consulta, filtradas por dirección, estado y participación (la misma regla para el listado
+    y la exportación). `participacion`: «mias» (participó como origen o destinatario) u «otros» (entre otros operadores)."""
     if direccion not in ("recibidas", "enviadas", "todas"):
         raise _error("DATOS_INVALIDOS", "La dirección debe ser recibidas, enviadas o todas.")
     if estado is not None and estado not in (PENDIENTE, ACEPTADA, RECHAZADA, CANCELADA):
         raise _error("DATOS_INVALIDOS", "El estado indicado no es válido.")
+    if participacion not in (None, "mias", "otros"):
+        raise _error("DATOS_INVALIDOS", "La participación debe ser mias u otros.")
     query, destRel, originRel = _baseQuery(idInstitucion)
     me = membership.relation.idInstitucionUsuario
     if direccion == "recibidas":
@@ -205,11 +204,68 @@ def listTransfers(
         query = query.where(or_(destRel.idInstitucionUsuario == me, originRel.idInstitucionUsuario == me))
     if estado is not None:
         query = query.where(ProfileTransfer.estado == estado)
+    if participacion == "mias":
+        query = query.where(or_(destRel.idInstitucionUsuario == me, originRel.idInstitucionUsuario == me))
+    elif participacion == "otros":
+        query = query.where(destRel.idInstitucionUsuario != me, originRel.idInstitucionUsuario != me)
+    return query
+
+
+EXPORT_TIPO_TRANSFERENCIAS = "TRANSFERENCIAS_INSTITUCION"
+TRANSFER_EXPORT_COLUMNS = (
+    "Paciente (identificador)", "Edad", "Sexo", "Estado", "Tipo", "Operador de origen", "Operador destinatario",
+    "Fecha de solicitud", "Fecha de transferencia", "Observación",
+)
+_ESTADO_TRANSFER_LABELS = {PENDIENTE: "Pendiente", ACEPTADA: "Aceptada", RECHAZADA: "Rechazada", CANCELADA: "Cancelada"}
+_TIPO_LABELS = {"TRANSFERENCIA": "Solicitud entre operadores", "REASIGNACION": "Reasignación directa"}
+
+
+def _partyName(party) -> str:
+    return " ".join(part for part in (party.nombre, party.apellido) if part) if party else ""
+
+
+def exportTransfers(db: Session, actor: User, idInstitucion: uuid.UUID, *, direccion: str = "todas", formato: str = "csv") -> tuple[bytes, str]:
+    """Historial de transferencias en CSV, Excel o PDF, con lo que muestra la pestaña. Sin nombre ni documento del paciente.
+    Queda auditada como cualquier exportación; la auditoría guarda cuántas filas salieron."""
+    from app.services.csvExport import csvDate, csvText
+    from app.services.exportAudit import auditedExport
+    from app.services.tableExport import tableFile
+
+    with auditedExport(db, actor, EXPORT_TIPO_TRANSFERENCIAS, ambito="INSTITUCION", idInstitucion=idInstitucion,
+                       formato=formato.upper()) as export:
+        membership = institutions.requireMembership(db, actor, idInstitucion, institutions.P_PACIENTES)
+        now = nowForDb()
+        rows = db.execute(_scopedQuery(idInstitucion, membership, direccion, None)
+                          .order_by(ProfileTransfer.fechaPeticion.desc(), ProfileTransfer.idTransferenciaPerfil)).all()
+        kinds = _kinds(db, [row[0].idTransferenciaPerfil for row in rows])
+        items = [_item(row, membership, now, kinds.get(row[0].idTransferenciaPerfil, "TRANSFERENCIA")) for row in rows]
+        export.registros = len(items)
+        body = [[
+            csvText(item.paciente.identificadorPseudonimo), csvText(item.paciente.edad), csvText(item.paciente.sexoModelo),
+            csvText(_ESTADO_TRANSFER_LABELS.get(item.estado, item.estado)), csvText(_TIPO_LABELS.get(item.tipo, item.tipo)),
+            csvText(_partyName(item.origen)), csvText(_partyName(item.destino)),
+            csvDate(item.fechaPeticion), csvDate(item.fechaTransferencia), csvText(item.observacion),
+        ] for item in items]
+        return tableFile(formato, f"transferencias-institucion-{now:%Y%m%d-%H%M}", "Transferencias de pacientes", TRANSFER_EXPORT_COLUMNS,
+                         body, now)
+
+
+def listTransfers(
+    db: Session, actor: User, idInstitucion: uuid.UUID, *, direccion: str = "todas", estado: str | None = None,
+    participacion: str | None = None, orden: str = "recientes", pagina: int = 1, tamanioPagina: int = 20,
+) -> TransferPage:
+    """Un operador ve las transferencias en las que participa (recibidas, enviadas o ambas); propietario y moderador,
+    el historial de la institución. Nunca incluye nombre ni documento del paciente. `orden`: recientes (por defecto) o antiguas."""
+    membership = institutions.requireMembership(db, actor, idInstitucion, institutions.P_PACIENTES)
+    if orden not in ("recientes", "antiguas"):
+        raise _error("DATOS_INVALIDOS", "El orden debe ser recientes o antiguas.")
+    query = _scopedQuery(idInstitucion, membership, direccion, estado, participacion)
     tamanioPagina = max(1, min(tamanioPagina, MAX_PAGE_SIZE))
     pagina = max(1, pagina)
     total = db.scalar(select(func.count()).select_from(query.subquery()))
+    fecha = ProfileTransfer.fechaPeticion.asc() if orden == "antiguas" else ProfileTransfer.fechaPeticion.desc()
     rows = db.execute(
-        query.order_by(ProfileTransfer.fechaPeticion.desc(), ProfileTransfer.idTransferenciaPerfil)
+        query.order_by(fecha, ProfileTransfer.idTransferenciaPerfil)
         .offset((pagina - 1) * tamanioPagina).limit(tamanioPagina)
     ).all()
     now = nowForDb()

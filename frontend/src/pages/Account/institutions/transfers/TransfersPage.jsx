@@ -8,21 +8,30 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom';
 
 import * as institutionsApi from '../../../../api/institutionsApi.js';
-import { Alert } from '../../../../components/FormControls.jsx';
+import { Alert, SelectField } from '../../../../components/FormControls.jsx';
 import { Badge } from '../../../../components/Badge.jsx';
 import { EmptyState } from '../../../../components/EmptyState.jsx';
 import { TabPanel, Tabs } from '../../../../components/Tabs.jsx';
 import { PatientIdentity, fullName as personName } from '../../../../components/PatientIdentity.jsx';
 import { useLatestRequest } from '../../../../utils/useLatestRequest.js';
 import { SEXO_LABELS, formatDateTime } from '../institutionFormat.js';
+import '../exportControls.css';
 
 const PAGE_SIZE = 10;
 const STATES = { PENDIENTE: 'Pendiente', ACEPTADA: 'Aceptada', RECHAZADA: 'Rechazada', CANCELADA: 'Cancelada' };
+// Pestañas en orden: Todas, Recibidas, Enviadas e Historial. «Historial» pide todas (con orden y participación).
 const TABS = {
+  todas: { label: 'Todas', title: 'Todas las transferencias', operatorOnly: false },
   recibidas: { label: 'Recibidas', title: 'Transferencias recibidas', operatorOnly: true },
   enviadas: { label: 'Enviadas', title: 'Transferencias enviadas', operatorOnly: true },
-  todas: { label: 'Historial', title: 'Historial de transferencias', operatorOnly: false },
+  historial: { label: 'Historial', title: 'Historial de transferencias', operatorOnly: false },
 };
+const ORDER_OPTIONS = [{ value: 'recientes', label: 'Más recientes' }, { value: 'antiguas', label: 'Más antiguas' }];
+const PARTICIPATION_OPTIONS = [
+  { value: '', label: 'Todas' },
+  { value: 'mias', label: 'En las que participé' },
+  { value: 'otros', label: 'Entre otros operadores' },
+];
 
 const fullName = (party) => (party ? [party.nombre, party.apellido].filter(Boolean).join(' ') || 'Operador' : 'No registrado');
 
@@ -103,6 +112,8 @@ export function TransfersPage() {
     tabs.some(([key]) => key === requested) ? requested : isOperator ? 'recibidas' : 'todas',
   );
   const [pagina, setPagina] = useState(1);
+  const [orden, setOrden] = useState('recientes');
+  const [participacion, setParticipacion] = useState('');
   const [page, setPage] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -114,14 +125,17 @@ export function TransfersPage() {
   const load = useCallback(async () => {
     const isCurrent = beginRequest();
     try {
-      const result = await institutionsApi.listTransfers(institution.idInstitucion, { direccion, pagina, tamanioPagina: PAGE_SIZE });
+      const historial = direccion === 'historial';
+      const filters = { direccion: historial ? 'todas' : direccion, pagina, tamanioPagina: PAGE_SIZE };
+      if (historial) Object.assign(filters, { orden, participacion: isOperator ? participacion : '' });
+      const result = await institutionsApi.listTransfers(institution.idInstitucion, filters);
       if (isCurrent()) setPage(result);
     } catch (loadError) {
       if (!isCurrent()) return;
       setError(handleOperationError(loadError));
       setPage({ items: [], total: 0, pagina: 1, tamanioPagina: PAGE_SIZE });
     }
-  }, [institution.idInstitucion, direccion, pagina, handleOperationError, beginRequest]);
+  }, [institution.idInstitucion, direccion, pagina, orden, participacion, isOperator, handleOperationError, beginRequest]);
 
   useEffect(() => {
     load();
@@ -175,14 +189,27 @@ export function TransfersPage() {
       {notice && <Alert kind="success">{notice}</Alert>}
       {error && <Alert>{error}</Alert>}
       <TabPanel idBase="transfers" value={direccion} className="ui-stack">
+      {direccion === 'historial' && (
+        <div className="export-toolbar">
+          <SelectField label="Orden" value={orden} options={ORDER_OPTIONS}
+            onChange={(event) => { setOrden(event.target.value); setPagina(1); }} />
+          {isOperator && (
+            <SelectField label="Participación" value={participacion} options={PARTICIPATION_OPTIONS}
+              onChange={(event) => { setParticipacion(event.target.value); setPagina(1); }} />
+          )}
+        </div>
+      )}
       {page === null ? (
         <p className="field-hint" role="status">Cargando transferencias…</p>
       ) : page.items.length === 0 ? (
-        <EmptyState variant="framed" headingLevel={0} title="No hay transferencias en esta sección." />
-      ) : direccion === 'todas' ? (
-        <ul className="member-list-items" aria-label="Historial de transferencias">
-          {page.items.map((item) => <TransferRow key={item.idTransferenciaPerfil} transfer={item} {...rowProps} />)}
-        </ul>
+        <EmptyState variant="framed" headingLevel={0}
+          title={direccion === 'historial' && (orden !== 'recientes' || participacion) ? 'No hay transferencias con estos filtros.' : 'No hay transferencias en esta sección.'} />
+      ) : direccion === 'todas' || direccion === 'historial' ? (
+        <>
+          <ul className="member-list-items" aria-label={TABS[direccion].title}>
+            {page.items.map((item) => <TransferRow key={item.idTransferenciaPerfil} transfer={item} {...rowProps} />)}
+          </ul>
+        </>
       ) : (
         <>
           {pending.length > 0 && (

@@ -10,13 +10,16 @@
 # la persona (cohorte anónima de la institución, con su fin de conservación sellado), el seudónimo se reemplaza y el perfil queda vacío.
 # Sin la 031 se hace lo descrito arriba, que es seudonimización.
 #
+# Anonimiza también el paciente cuyo vencimiento de datos personales (fechaVencimientoDatosPersonales: un año desde su última medición)
+# ya pasó, esté o no dado de baja. Lo que venza primero dispara la anonimización.
+#
 # Lo ejecuta app/jobs/purgeInstitutionalRetention.py. Auditoría: un evento por ejecución con la cantidad, sin datos.
 # Idempotente: un perfil ya depurado no se vuelve a tocar.
 
 import logging
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models.measurementProfile import MeasurementProfile
@@ -30,11 +33,16 @@ DEFAULT_BATCH_SIZE = 500
 ACCION_PARCIAL = "ANONIMIZAR_PACIENTES_PARCIAL"
 
 
+def _vencido(now: datetime):
+    """Fin de la conservación por baja (fechaExpiracionDatosPersonales) o vencimiento de los datos personales, lo que venza primero."""
+    return or_(MeasurementProfile.fechaExpiracionDatosPersonales <= now, MeasurementProfile.fechaVencimientoDatosPersonales <= now)
+
+
 def plan(db: Session, now: datetime | None = None) -> dict:
     """Simulación, SIN modificar nada: cuántos perfiles se anonimizarían y cuántas mediciones se eliminarían en una pasada del job."""
     now = now or nowForDb()
     profiles = db.scalar(select(func.count()).select_from(MeasurementProfile).where(
-        MeasurementProfile.tipoPerfil == "INSTITUCIONAL", MeasurementProfile.fechaExpiracionDatosPersonales <= now,
+        MeasurementProfile.tipoPerfil == "INSTITUCIONAL", _vencido(now),
         MeasurementProfile.fechaDepuracionDatosPersonales.is_(None))) or 0
     return {"perfilesAAnonimizar": profiles, **measurementRetention.plan(db, now)}
 
@@ -49,7 +57,7 @@ def purgeExpiredPatientData(db: Session, now: datetime | None = None, batchSize:
     while True:
         conditions = [
             MeasurementProfile.tipoPerfil == "INSTITUCIONAL",
-            MeasurementProfile.fechaExpiracionDatosPersonales <= now,
+            _vencido(now),
             MeasurementProfile.fechaDepuracionDatosPersonales.is_(None),
         ]
         if failed:

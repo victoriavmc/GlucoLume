@@ -167,8 +167,8 @@ class InstitutionalProfileCreate(BaseModel):
 # `estado` se deriva de esas columnas existentes.
 
 EstadoPaciente = Literal["ACTIVO", "BAJA"]
-# Filtro de estado del listado: ACTIVO, BAJA (dados de baja con identidad), ANONIMIZADO (depurados) o TODOS.
-EstadoFiltro = Literal["ACTIVO", "BAJA", "ANONIMIZADO", "TODOS"]
+# Filtro de estado del listado: ACTIVO, BAJA (dados de baja con identidad) o TODOS. Los anonimizados no se listan.
+EstadoFiltro = Literal["ACTIVO", "BAJA", "TODOS"]
 
 
 class PatientCreateRequest(InstitutionalProfileCreate):
@@ -272,6 +272,8 @@ class PatientRead(BaseModel):
     sexoModelo: SexoModelo | None
     estado: EstadoPaciente
     fechaCreacion: datetime
+    # Vencimiento de los datos personales cargados (alta + 1 año). No indica baja: ver fechaExpiracionDatosPersonales.
+    fechaVencimientoDatosPersonales: datetime | None = None
     # Días completos que le quedan a la conservación de datos de un paciente dado de baja (negativo: vencido, pendiente de depuración).
     diasRestantesDatos: int | None = None
     # Depurado: sin identidad ni acceso (sus mediciones quedan sin persona). Sigue siendo un paciente dado de baja.

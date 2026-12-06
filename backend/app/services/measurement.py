@@ -104,6 +104,7 @@ from app.services.measurementProfile import (
     getConsumerProfileForReading,
     measurementSnapshot,
     missingRecommendedFields,
+    renewPersonalDataExpiration,
 )
 from app.utils.timeZone import nowForDb
 
@@ -602,6 +603,7 @@ def finishMeasurement(db: Session, actor: User, idMedicion: uuid.UUID, data: Mea
                    or_(MeasurementProfile.fechaUltimaMedicion.is_(None), MeasurementProfile.fechaUltimaMedicion < end))
             .values(fechaUltimaMedicion=end).execution_options(synchronize_session=False)
         )
+        renewPersonalDataExpiration(db, measurement.idPerfilMedicion, end)
     registerEvent(db, "CRUD", "FINALIZAR_MEDICION", final == COMPLETADA, actor.idUsuario, "Medicion", idMedicion,
                   datosPrevios={"estadoMedicion": PROCESANDO},
                   datosNuevos={"estadoMedicion": final, **({} if final == COMPLETADA else {"motivo": "LECTURA_NO_VALIDA"})},

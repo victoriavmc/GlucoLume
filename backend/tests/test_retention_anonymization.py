@@ -131,7 +131,7 @@ def test_el_documento_se_libera_con_la_baja_y_con_la_anonimizacion(db, mails, te
     patients.dischargePatient(db, team.owner, team.id, first.idPerfilMedicion)
     again = newPatient(db, team, dni="20111222")  # el anterior ya no es un paciente activo
     assert again.idPerfilMedicion != first.idPerfilMedicion
-    assert reload(db, MeasurementProfile, first.idPerfilMedicion).dni is None  # la baja anonimiza: el documento se borra en el acto
+    assert reload(db, MeasurementProfile, first.idPerfilMedicion).dni == "20111222"  # la baja conserva el documento hasta vencer
 
 
 # --- Anonimización real ---------------------------------------------------------------------------
@@ -279,13 +279,14 @@ def test_el_job_completo_despues_del_cierre_de_la_institucion(db, mails, team):
 # --- Anonimización al dar de baja -------------------------------------------------------------------
 
 
-def test_la_baja_anonimiza_en_el_acto_y_las_mediciones_quedan_hasta_12_meses_de_la_ultima(db, mails, team):
+def test_la_baja_conserva_datos_y_la_eliminacion_total_deja_las_mediciones_hasta_12_meses_de_la_ultima(db, mails, team):
     created = newPatient(db, team, dni="20111222")
     first = measure(db, created.idPerfilMedicion, 200)
     last = measure(db, created.idPerfilMedicion, 40)
     result = patients.dischargePatient(db, team.owner, team.id, created.idPerfilMedicion)
-
-    assert result.estado == "BAJA" and (result.nombre, result.apellido, result.dni, result.fechaNacimiento) == (None,) * 4
+    assert result.estado == "BAJA" and result.dni == "20111222"  # la baja conserva los datos hasta vencer
+    assert reload(db, MeasurementProfile, created.idPerfilMedicion).fechaDepuracionDatosPersonales is None
+    patients.deleteAllPatientData(db, team.owner, team.id, created.idPerfilMedicion)  # eliminación total: anonimiza en el acto
     shell = reload(db, MeasurementProfile, created.idPerfilMedicion)
     assert shell.fechaDepuracionDatosPersonales is not None and shell.identificadorPseudonimo != created.identificadorPseudonimo
     cohort = cohortOf(db)
@@ -304,12 +305,12 @@ def test_la_baja_anonimiza_en_el_acto_y_las_mediciones_quedan_hasta_12_meses_de_
     assert purgeExpiredPatientData(db, now=nowForDb() + timedelta(days=800)) == 0
 
 
-def test_el_aviso_de_baja_al_operador_no_enlaza_a_un_paciente_que_ya_no_existe(db, mails, team):
+def test_el_aviso_de_baja_al_operador_enlaza_al_paciente_que_sigue_existiendo(db, mails, team):
     created = newPatient(db, team, dni="20111222")
     del mails[:]
     patients.dischargePatient(db, team.owner, team.id, created.idPerfilMedicion)
     [notice] = [mail for mail in mails if mail["to"] == "operadora@example.com"]
-    assert created.identificadorPseudonimo in notice["html"] and str(created.idPerfilMedicion) not in notice["html"]
+    assert created.identificadorPseudonimo in notice["html"] and str(created.idPerfilMedicion) in notice["html"]
 
 
 def test_no_se_da_de_baja_con_una_medicion_en_curso(db, mails, team):
