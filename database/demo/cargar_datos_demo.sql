@@ -405,7 +405,7 @@ BEGIN
     -- Conjuntos de datos demo, calculados ANTES de borrar nada
     CREATE TABLE #U (id uniqueidentifier NOT NULL PRIMARY KEY);
     INSERT INTO #U (id) SELECT idUsuario FROM dbo.Usuario
-        WHERE usuario IN (N'individuo1', N'individuo2', N'individuo3', N'individuo4', N'individuo5', N'individuo6', N'individuo7', N'individuo8', N'individuo9', N'institucion1', N'institucion2', N'institucion3', N'institucion4', N'institucion5', N'institucion6', N'institucion7', N'institucion8', N'institucion9', N'institucion10', N'institucion11', N'institucion12', N'demo-prop-1', N'demo-prop-2', N'demo-mod-a1', N'demo-mod-b1', N'demo-mod-c1', N'demo-mod-c2', N'demo-op-1', N'demo-op-2', N'demo-op-3', N'demo-op-4', N'demo-op-5') OR correoElectronico LIKE N'demo.%@example.com';
+        WHERE usuario IN (N'glucolume', N'individuo1', N'individuo2', N'individuo3', N'individuo4', N'individuo5', N'individuo6', N'individuo7', N'individuo8', N'individuo9', N'institucion1', N'institucion2', N'institucion3', N'institucion4', N'institucion5', N'institucion6', N'institucion7', N'institucion8', N'institucion9', N'institucion10', N'institucion11', N'institucion12', N'demo-prop-1', N'demo-prop-2', N'demo-mod-a1', N'demo-mod-b1', N'demo-mod-c1', N'demo-mod-c2', N'demo-op-1', N'demo-op-2', N'demo-op-3', N'demo-op-4', N'demo-op-5') OR correoElectronico LIKE N'demo.%@example.com';
 
     CREATE TABLE #I (id uniqueidentifier NOT NULL PRIMARY KEY);
     INSERT INTO #I (id) SELECT idInstitucion FROM dbo.Institucion
