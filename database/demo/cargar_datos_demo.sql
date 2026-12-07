@@ -16098,6 +16098,18 @@ INSERT INTO dbo.Auditoria (idAuditoria, idUsuario, tipoEvento, accion, tablaAfec
 INSERT INTO dbo.Auditoria (idAuditoria, idUsuario, tipoEvento, accion, tablaAfectada, idRegistro, tablaRelacionada, idRelacionado, datosPrevios, datosNuevos, resultado, fechaHora, observacion, detalle, idInstitucion, modulo, tipoCuentaActor) VALUES (N'5bf18def-667e-53ae-ae74-b61feb27b78a', N'0b2c634c-ec74-57f7-be31-15ff0ca8e2b8', N'CRUD', N'INICIAR_MEDICION', N'Medicion', N'5511b41f-4447-5fc1-b8eb-9523aa3722a7', N'InstitucionUsuario', N'56cbca72-314e-557e-b748-0fbae613fd26', NULL, N'{"modoMedicion": "GLUCOSA_EXPERIMENTAL", "tipoPerfil": "INSTITUCIONAL", "idPerfilMedicion": "48376df4-3e76-5a10-b81b-1c0ca5cc53f4", "edadInformadaEnLaMedicion": false, "sexoInformadoEnLaMedicion": false}', N'EXITO', CAST(N'2026-07-15T09:00:00' AS DateTime2(3)), NULL, NULL, N'bc265284-10c1-5844-abb2-1c565a5c89d7', N'MEDICIONES', N'USUARIO_INSTITUCIONAL');
 INSERT INTO dbo.Auditoria (idAuditoria, idUsuario, tipoEvento, accion, tablaAfectada, idRegistro, tablaRelacionada, idRelacionado, datosPrevios, datosNuevos, resultado, fechaHora, observacion, detalle, idInstitucion, modulo, tipoCuentaActor) VALUES (N'26908915-75fd-5014-8f6a-1af305d08df4', N'0b2c634c-ec74-57f7-be31-15ff0ca8e2b8', N'CRUD', N'INICIAR_MEDICION', N'Medicion', N'cc4dd67e-8917-573f-aba3-bcff13cfd260', N'InstitucionUsuario', N'56cbca72-314e-557e-b748-0fbae613fd26', NULL, N'{"modoMedicion": "GLUCOSA_EXPERIMENTAL", "tipoPerfil": "INSTITUCIONAL", "idPerfilMedicion": "48376df4-3e76-5a10-b81b-1c0ca5cc53f4", "edadInformadaEnLaMedicion": false, "sexoInformadoEnLaMedicion": false}', N'EXITO', CAST(N'2026-09-23T13:45:00' AS DateTime2(3)), NULL, NULL, N'bc265284-10c1-5844-abb2-1c565a5c89d7', N'MEDICIONES', N'USUARIO_INSTITUCIONAL');
 
+-- Autoría de TODAS las mediciones institucionales. La app registra quién inició cada medición (INICIAR_MEDICION + vínculo del operador);
+-- sin esa fila la medición cuenta para la institución pero no aparece en «Actividad por operador». En la carga demo el operador que
+-- la inició es el responsable del paciente. Las filas ya existentes no se duplican.
+INSERT INTO dbo.Auditoria (idAuditoria, idUsuario, tipoEvento, accion, tablaAfectada, idRegistro, tablaRelacionada, idRelacionado, datosPrevios, datosNuevos, resultado, fechaHora, observacion, detalle, idInstitucion, modulo, tipoCuentaActor)
+SELECT NEWID(), ir.idUsuarioInvitado, N'CRUD', N'INICIAR_MEDICION', N'Medicion', m.idMedicion, N'InstitucionUsuario', ir.idInstitucionUsuario, NULL,
+       N'{"modoMedicion": "' + m.modoMedicion + N'", "tipoPerfil": "INSTITUCIONAL"}', N'EXITO', m.fechaHoraInicio, NULL, NULL, pm.idInstitucion, N'MEDICIONES', N'USUARIO_INSTITUCIONAL'
+FROM dbo.Medicion m
+JOIN dbo.PerfilMedicion pm ON pm.idPerfilMedicion = m.idPerfilMedicion
+JOIN dbo.InstitucionUsuario ir ON ir.idInstitucionUsuario = pm.idInstitucionUsuarioResponsable
+WHERE pm.tipoPerfil = N'INSTITUCIONAL'
+  AND NOT EXISTS (SELECT 1 FROM dbo.Auditoria a WHERE a.accion = N'INICIAR_MEDICION' AND a.tablaAfectada = N'Medicion' AND a.idRegistro = m.idMedicion);
+
 COMMIT TRANSACTION;
 GO
 PRINT N'Carga de datos demo completada.';
