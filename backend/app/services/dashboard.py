@@ -88,13 +88,14 @@ MAX_LISTED = 50
 # --- Auxiliares ------------------------------------------------------------------------------------------------
 
 
-def _range(dias: int, desde: date | None, hasta: date | None) -> tuple[datetime, datetime | None, Period]:
+def _range(dias: int, desde: date | None, hasta: date | None) -> tuple[datetime, datetime, Period]:
+    """Inicio (inclusive) y fin (exclusivo) del período. El fin nunca es posterior a la hora actual: no hay días futuros."""
     measurements._checkPeriod(dias, desde, hasta)
     if desde or hasta:
         start = datetime.combine(desde, datetime.min.time()) if desde else datetime.min
-        end = datetime.combine(hasta + timedelta(days=1), datetime.min.time()) if hasta else None
-        return start, end, Period(dias=None, desde=desde, hasta=hasta)
-    return nowForDb() - timedelta(days=dias), None, Period(dias=dias, desde=None, hasta=None)
+        return start, measurements.periodEnd(hasta), Period(dias=None, desde=desde, hasta=hasta)
+    now = nowForDb()
+    return now - timedelta(days=dias), now, Period(dias=dias, desde=None, hasta=None)
 
 
 def _inPeriod(column, start: datetime, end: datetime | None):
@@ -113,7 +114,7 @@ def _last(db: Session, scope, field) -> LastValue | None:
 
 def _summary(db: Session, profileIds, start: datetime, end: datetime | None, hideExpired: bool = False) -> MeasurementSummary:
     """`profileIds`: lista o subconsulta de idPerfilMedicion."""
-    scope = and_(Measurement.idPerfilMedicion.in_(profileIds), NOT_DEMO)
+    scope = and_(Measurement.idPerfilMedicion.in_(profileIds), NOT_DEMO, Measurement.fechaHoraInicio < nowForDb())  # sin futuras
     if hideExpired:
         scope = and_(scope, not_(hiddenCondition(nowForDb())))
     completed = [scope, Measurement.estadoMedicion == COMPLETADA]
@@ -465,8 +466,8 @@ def institutionDashboard(db: Session, actor: User, idInstitucion: uuid.UUID, dia
     institutions.requireMembership(db, actor, idInstitucion, institutions.P_EQUIPO)
     # Pacientes del período vigente MÁS la cohorte anónima (pacientes ya anonimizados): solo en estos agregados, nunca en un acceso individual.
     profileIds = measurementRetention.withCohort(db, idInstitucion, _institutionProfileIds(idInstitucion))
-    scope = and_(Measurement.idPerfilMedicion.in_(profileIds), NOT_DEMO)
     now = nowForDb()
+    scope = and_(Measurement.idPerfilMedicion.in_(profileIds), NOT_DEMO, Measurement.fechaHoraInicio < now)  # sin futuras
     count = lambda *conditions: db.scalar(select(func.count()).select_from(Measurement).where(scope, *conditions)) or 0  # noqa: E731
     states = dict(db.execute(select(Measurement.estadoMedicion, func.count()).where(scope).group_by(Measurement.estadoMedicion)).all())
     modes = dict(db.execute(select(Measurement.modoMedicion, func.count()).where(scope).group_by(Measurement.modoMedicion)).all())

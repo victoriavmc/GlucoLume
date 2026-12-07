@@ -890,12 +890,14 @@ def sharedStatistics(
     profile = _authorizedProfile(db, actor, idGrupo, idGrupoUsuario, "comparteHistorial")
     statistics = measurementService.buildStatistics(db, profile.idPerfilMedicion, dias)  # solo experimentales: sin DEMO
     # Las pruebas DEMO se informan APARTE (conteo y puntos identificados), nunca dentro de los promedios.
+    now = nowForDb()
     demo = db.scalars(_completed(profile).where(Measurement.origenGlucosa == ORIGEN_DEMO,
-                                                Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=dias))
+                                                Measurement.fechaHoraInicio >= now - timedelta(days=dias),
+                                                Measurement.fechaHoraInicio < now)
                       .order_by(Measurement.fechaHoraInicio.desc()).limit(MAX_DEMO_POINTS)).all()
     # Cada medición experimental del período con su fecha y hora completas: el mismo permiso (historial) que autoriza los agregados.
     recent = db.scalars(_completed(profile, experimentalOnly=True)
-                        .where(Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=dias))
+                        .where(Measurement.fechaHoraInicio >= now - timedelta(days=dias), Measurement.fechaHoraInicio < now)
                         .order_by(Measurement.fechaHoraInicio.desc()).limit(MAX_SHARED_POINTS)).all()
     statistics.puntos = [SharedEvolutionPoint(
         idMedicion=row.idMedicion, fecha=row.fechaHoraInicio, modoMedicion=row.modoMedicion, origen=row.origenGlucosa,

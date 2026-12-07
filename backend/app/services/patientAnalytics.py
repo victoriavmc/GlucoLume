@@ -82,7 +82,8 @@ ANALYSIS_DAYS = (180, 365)  # además de 7, 30 y 90: la pantalla de análisis of
 def _period(dias: int, desde: date | None, hasta: date | None):
     """Mismo período que el resto de los dashboards (7, 30, 90 días o un rango), más 180 y 365 días que ofrece el análisis."""
     if not (desde or hasta) and dias in ANALYSIS_DAYS:
-        return nowForDb() - timedelta(days=dias), None, Period(dias=dias, desde=None, hasta=None)
+        now = nowForDb()
+        return now - timedelta(days=dias), now, Period(dias=dias, desde=None, hasta=None)  # hasta ahora: sin días futuros
     return _range(dias, desde, hasta)
 
 

@@ -760,8 +760,7 @@ def historyQuery(idPerfilMedicion: uuid.UUID, *, desde: date | None, hasta: date
         query = query.where(not_(hiddenCondition(nowForDb())))
     if desde:
         query = query.where(Measurement.fechaHoraInicio >= datetime.combine(desde, datetime.min.time()))
-    if hasta:
-        query = query.where(Measurement.fechaHoraInicio < datetime.combine(hasta + timedelta(days=1), datetime.min.time()))
+    query = query.where(Measurement.fechaHoraInicio < periodEnd(hasta))  # nunca mediciones futuras
     if modo:
         query = query.where(Measurement.modoMedicion == modo)
     if estado:
@@ -919,10 +918,10 @@ def buildStatistics(db: Session, idPerfilMedicion: uuid.UUID | None, dias: int, 
     if desde or hasta:
         if desde:
             query = query.where(Measurement.fechaHoraInicio >= datetime.combine(desde, datetime.min.time()))
-        if hasta:
-            query = query.where(Measurement.fechaHoraInicio < datetime.combine(hasta + timedelta(days=1), datetime.min.time()))
+        query = query.where(Measurement.fechaHoraInicio < periodEnd(hasta))
     else:
-        query = query.where(Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=dias))
+        query = query.where(Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=dias),
+                            Measurement.fechaHoraInicio < periodEnd(None))
     rows = db.execute(query).all()
     byDay: dict = {}
     for r in rows:
@@ -1002,11 +1001,10 @@ def _evolution(db: Session, idPerfilMedicion: uuid.UUID | None, dias: int, desde
     summary = EvolutionSummary(total=0, experimentales=0, demo=0, porModo={"OXIMETRIA": 0, "GLUCOSA_EXPERIMENTAL": 0},
                                porCondicion={"AYUNO": 0, "POSTPRANDIAL": 0, "NO_INFORMADA": 0}, ultima=None)
     if idPerfilMedicion is not None:
-        base = [Measurement.idPerfilMedicion == idPerfilMedicion, Measurement.estadoMedicion == COMPLETADA]
+        base = [Measurement.idPerfilMedicion == idPerfilMedicion, Measurement.estadoMedicion == COMPLETADA,
+                Measurement.fechaHoraInicio < periodEnd(hasta)]  # nunca mediciones futuras
         if start is not None:
             base.append(Measurement.fechaHoraInicio >= start)
-        if end is not None:
-            base.append(Measurement.fechaHoraInicio < end)
         if modo is not None:
             base.append(Measurement.modoMedicion == modo)
         query = select(Measurement).where(*base)
@@ -1071,6 +1069,15 @@ def patientEvolution(db: Session, actor: User, idInstitucion: uuid.UUID, idPerfi
     siempre identificadas y con estadísticas aparte de las experimentales."""
     requireClinicalAccess(db, actor, idInstitucion, idPerfilMedicion, "EVOLUCION")
     return _evolution(db, idPerfilMedicion, dias, desde, hasta, origen, modo)
+
+
+def periodEnd(hasta: date | None) -> datetime:
+    """Fin exclusivo de un período: el día «hasta» completo, pero nunca posterior a la hora actual. Así no se cuentan ni se
+    muestran mediciones de días futuros, aunque el rango o los «últimos N días» lleguen hasta hoy."""
+    now = nowForDb()
+    if hasta is None:
+        return now
+    return min(datetime.combine(hasta + timedelta(days=1), datetime.min.time()), now)
 
 
 def _checkPeriod(dias: int, desde: date | None, hasta: date | None) -> None:

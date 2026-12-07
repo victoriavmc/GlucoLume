@@ -32,8 +32,9 @@ def bands(result):
     return {(b.desde, b.hasta): b.pacientes for b in result.pacientesPorCantidad}
 
 
-def today(hour):
-    return nowForDb().replace(hour=hour, minute=0, second=0, microsecond=0)
+def yesterday(hour):
+    # Ayer, no hoy: una hora de hoy todavía futura no se muestra (no hay días futuros en los dashboards).
+    return (nowForDb() - timedelta(days=1)).replace(hour=hour, minute=0, second=0, microsecond=0)
 
 
 def scene(db, team):
@@ -50,7 +51,7 @@ def test_cinco_pacientes_con_tres_mediciones_cada_uno_son_cinco_pacientes_y_quin
     for patient in people:
         for hour in (10, 14, 20):  # tres mediciones el MISMO día
             m = experimental(db, team, dev, patient, 95, 70)
-            tune(db, m, fechaHoraInicio=today(hour), fechaHoraFin=today(hour) + timedelta(minutes=1))
+            tune(db, m, fechaHoraInicio=yesterday(hour), fechaHoraFin=yesterday(hour) + timedelta(minutes=1))
     kpis = stats(db, team.moderator, team).kpis
     assert (kpis.total, kpis.completadas, kpis.pacientesActivos, kpis.pacientesConMediciones) == (15, 15, 5, 5)
     assert bands(stats(db, team.moderator, team))[(2, 3)] == 5  # cinco pacientes aportan 2 o 3 mediciones
@@ -65,7 +66,7 @@ def test_un_paciente_con_tres_mediciones_el_mismo_dia_conserva_las_tres(db, team
     for hour, mode in ((10, "OXIMETRIA"), (14, "GLUCOSA_EXPERIMENTAL"), (20, "OXIMETRIA")):
         m = experimental(db, team, dev, patient, 95, 70)
         extra = {"origenGlucosa": "EXPERIMENTAL", "glucosaDispositivo": 105, "unidadGlucosa": "mg/dL"} if mode == "GLUCOSA_EXPERIMENTAL" else {}
-        tune(db, m, fechaHoraInicio=today(hour), fechaHoraFin=today(hour) + timedelta(minutes=1), modoMedicion=mode, **extra)
+        tune(db, m, fechaHoraInicio=yesterday(hour), fechaHoraFin=yesterday(hour) + timedelta(minutes=1), modoMedicion=mode, **extra)
     result = stats(db, team.owner, team)
     assert (result.kpis.total, result.kpis.pacientesConMediciones) == (3, 1)
     assert [(d.completadas, d.experimentales) for d in result.serie] == [(3, 3)]
@@ -206,7 +207,7 @@ def _thirteen(db, team, dev):
     plan = [(0, 0, 9, 100, 96, 70), (0, 0, 13, 110, 97, 72), (0, 1, 10, 120, 95, 80), (1, 0, 11, 105, 98, 75), (1, 1, 12, 115, 94, 78),
             (1, 1, 18, 125, 96, 82), (2, 0, 14, 130, 97, 68), (2, 1, 9, 95, 99, 66), (2, 1, 15, 90, 98, 71), (3, 0, 16, 108, 95, 90),
             (3, 1, 17, 112, 96, 88), (4, 0, 19, 118, 97, 76), (4, 1, 20, 122, 93, 84)]
-    day0 = (nowForDb() - timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+    day0 = (nowForDb() - timedelta(days=2)).replace(minute=0, second=0, microsecond=0)
     for who, offset, hour, glucose, spo2, rate in plan:
         m = demo(db, team, dev, people[who], 97, 80, glucose=glucose)
         moment = (day0 + timedelta(days=offset)).replace(hour=hour)

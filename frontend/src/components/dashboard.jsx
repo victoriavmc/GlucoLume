@@ -11,12 +11,20 @@ import { formatDate, formatDateTime, formatNumber } from '../pages/Account/group
 
 export const NO_DATA = 'Sin datos disponibles';
 
+/** Fecha de hoy (AAAA-MM-DD, hora local): el tope de los campos de fecha. Nunca se eligen ni muestran días futuros. */
+export function todayIso() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
 /** Filtro de período: accesos rápidos (días) como segmentos y, en «Personalizado», un rango desde/hasta. */
 export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7, 30, 90] }) {
   const [customMode, setCustomMode] = useState(Boolean(value.desde || value.hasta));
   const custom = customMode || Boolean(value.desde || value.hasta);
   const [draft, setDraft] = useState({ desde: value.desde ?? '', hasta: value.hasta ?? '' });
   const labelId = `${idPrefix}-label`;
+  const today = todayIso();
 
   function pickDays(count) {
     setCustomMode(false);
@@ -31,7 +39,9 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
 
   function dates(field) {
     return (event) => {
-      const next = { ...draft, [field]: event.target.value };
+      // Ninguna fecha posterior a hoy: si llega una (teclado o pegado), se limita a hoy.
+      const raw = event.target.value;
+      const next = { ...draft, [field]: raw && raw > today ? today : raw };
       setDraft(next);
       onChange({ desde: next.desde || undefined, hasta: next.hasta || undefined, dias: 30 });
     };
@@ -65,12 +75,12 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
         <div className="pf-range">
           <label className="pf-date" htmlFor={`${idPrefix}-desde`}>
             <span>Desde</span>
-            <input id={`${idPrefix}-desde`} type="date" value={draft.desde} max={draft.hasta || undefined} onChange={dates('desde')} />
+            <input id={`${idPrefix}-desde`} type="date" value={draft.desde} max={draft.hasta || today} onChange={dates('desde')} />
           </label>
           <ArrowRight className="pf-sep" size={18} aria-hidden="true" />
           <label className="pf-date" htmlFor={`${idPrefix}-hasta`}>
             <span>Hasta</span>
-            <input id={`${idPrefix}-hasta`} type="date" value={draft.hasta} min={draft.desde || undefined} onChange={dates('hasta')} />
+            <input id={`${idPrefix}-hasta`} type="date" value={draft.hasta} min={draft.desde || undefined} max={today} onChange={dates('hasta')} />
           </label>
         </div>
       )}
