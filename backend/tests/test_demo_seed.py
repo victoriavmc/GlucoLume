@@ -112,11 +112,11 @@ def test_cada_cuenta_individual_tiene_su_propio_dispositivo_y_sus_mediciones(db,
         assert rows and all(row.idDispositivo == deviceId for row in rows), a.key
 
 
-def test_historial_desde_2022_hasta_el_lunes_30_a_las_13_con_la_cadencia_de_cada_cuenta():
-    """Desde el 1/1/2022 hasta el 30/11/2026 (inclusive). Cuentas con cadencia 0: todos los días con 2 o 3 mediciones. Cuentas con
+def test_historial_desde_2022_hasta_la_fecha_de_subida_a_las_13_con_la_cadencia_de_cada_cuenta():
+    """Desde el 1/1/2022 hasta el 16/12/2026 (inclusive). Cuentas con cadencia 0: todos los días con 2 o 3 mediciones. Cuentas con
     cadencia n: solo en los días de medición (cada n días, con el último día incluido), con 1 a 3 mediciones por día."""
     assert seeder.HISTORY_START == date(2022, 1, 1)
-    assert seeder.DATA_END_DATE == date(2026, 11, 30) and seeder.DATA_END_HOUR == 13
+    assert seeder.DATA_END_DATE == date(2026, 12, 16) and (seeder.DATA_END_HOUR, seeder.DATA_END_MINUTE) == (13, 40)
     for key, specs in seeder.individualMeasurements():
         cadencia = seeder.CADENCIA_POR_CUENTA[key]
         porDia = Counter(spec.dayOffset for spec in specs)
@@ -128,7 +128,7 @@ def test_historial_desde_2022_hasta_el_lunes_30_a_las_13_con_la_cadencia_de_cada
             assert all(1 <= n <= 3 for n in porDia.values()), (key, sorted(set(porDia.values())))
         # Cierre: la última medición de la cuenta es el último día a las 13:00 y no hay nada después.
         ultima = min(specs, key=lambda s: (s.dayOffset, -s.hour))  # dayOffset 0 = último día; la de mayor hora
-        assert ultima.dayOffset == 0 and (ultima.hour, ultima.minute) == (seeder.DATA_END_HOUR, 0), key
+        assert ultima.dayOffset == 0 and (ultima.hour, ultima.minute) == (seeder.DATA_END_HOUR, seeder.DATA_END_MINUTE), key
         assert all(s.hour < seeder.DATA_END_HOUR for s in specs if s.dayOffset == 0 and s is not ultima), key
 
 

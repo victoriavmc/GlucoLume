@@ -8,7 +8,7 @@ Carga en una sola ejecución:
 
 1. **Matriz de referencia ADA** (`dbo.Matriz` y `dbo.ReglaMatriz`).
 2. **Administrador del sistema**: `glucolume` (tipo `ADMINISTRADOR_PLATAFORMA`).
-3. **Cuentas individuales**: `individuo1` a `individuo9`, con un grupo familiar (`individuo2` propietario) y mediciones semanales (miércoles 09:00, 13:00 o 13:45) desde 2022 hasta 2026.
+3. **Cuentas individuales**: `individuo1` a `individuo9`, con un grupo familiar (`individuo2` propietario) y mediciones de 2 o 3 por día desde 2022 hasta el 16/12/2026 13:40 (cuentas individuales) o cada 2 o 3 días (instituciones).
 4. **Cuentas institucionales** (`institucion1` a `institucion12`):
    - Institución 1 (1,5 años): propietario `institucion1`, moderador `institucion4`, operadores `institucion3`, `6`, `7` y `8`.
    - Institución 2 (1 año): propietario `institucion2`, moderador `institucion5`, operadores `institucion9`, `10`, `11` y `12`.

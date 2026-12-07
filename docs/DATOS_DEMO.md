@@ -71,7 +71,7 @@ Antes de implementar se revisaron los modelos SQLAlchemy (`backend/app/models/`)
 | Perfiles de medición | 39 | 7 individuales + 32 pacientes |
 | Pacientes asignados | 32 | A: 16 (3/5/4/4 por operador) · B: 16 (4/3/5/4) |
 | Cómo llegó cada paciente | 32 | 12 dados de alta por el propio operador · 10 dados de alta por un moderador y asignados a un operador · 10 transferidos entre operadores (transferencia aceptada) |
-| Mediciones individuales | 30.742 | 9 cuentas desde el 1/1/2022 hasta el 30/11/2026 13:00. Cinco cuentas miden todos los días (2 o 3 por día); cuatro, cada 1, 2 o 3 días (1 a 3 por día de medición) según `CADENCIA_POR_CUENTA` |
+| Mediciones individuales | 30.848 | 9 cuentas desde el 1/1/2022 hasta el 16/12/2026 13:40. Cinco cuentas miden todos los días (2 o 3 por día); cuatro, cada 1, 2 o 3 días (1 a 3 por día de medición) según `CADENCIA_POR_CUENTA` |
 
 ---
 
@@ -134,7 +134,7 @@ Sin cambios: modelos, servicios de negocio, permisos existentes, matrices, regla
 
 - **Identificación.** Cada medición lleva en `observacion`: *«DEMO - medición sintética de demostración académica. No es un dato médico ni un resultado validado.»*
 - **Origen.** Las mediciones completadas, de ambos modos, llevan `glucosaDispositivo` sintética con `origenGlucosa = DEMO` (el valor permitido por la base). La glucosa estimada (`glucosaEstimada`) queda `NULL` siempre. Solo las de `GLUCOSA_EXPERIMENTAL` se clasifican con la matriz; la oximetría no lleva matriz.
-- **Variedad.** Modos `GLUCOSA_EXPERIMENTAL` y `OXIMETRIA`; estados `COMPLETADA`, `CANCELADA` e `INVALIDA`; condiciones `AYUNO`, `POSTPRANDIAL` y `NO_INFORMADA` (con `fechaHoraUltimaComida` cuando corresponde); fechas desde el 1/1/2022 hasta el 30/11/2026 a las 13:00, con cadencia por cuenta (diaria con 2 o 3 mediciones, o cada 1, 2 o 3 días con 1 a 3 mediciones).
+- **Variedad.** Modos `GLUCOSA_EXPERIMENTAL` y `OXIMETRIA`; estados `COMPLETADA`, `CANCELADA` e `INVALIDA`; condiciones `AYUNO`, `POSTPRANDIAL` y `NO_INFORMADA` (con `fechaHoraUltimaComida` cuando corresponde); fechas desde el 1/1/2022 hasta el 16/12/2026 a las 13:40, con cadencia por cuenta (diaria con 2 o 3 mediciones, o cada 1, 2 o 3 días con 1 a 3 mediciones).
 - **Rangos.** Frecuencia cardíaca 52–110 lpm con una base por perfil; SpO₂ 95,0–99,5 %; glucosa 78–104 mg/dL en ayunas, 118–172 en postprandial y 92–138 sin dato de comida (solo para la demostración de gráficos, no clínicos).
 - **Calidad de señal.** Calidad 0,72–0,98, índice óptico 1,8–2,9, 8–25 lecturas estabilizadas, sensor `MAX30100`.
 

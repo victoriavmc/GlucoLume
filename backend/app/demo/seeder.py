@@ -65,8 +65,9 @@ CORREOS_PERSONALIZADOS = {"grupo-integrante-2": "victoriavmcortitrabajos@gmail.c
 NOTA_MEDICION = "DEMO - medición sintética de demostración académica. No es un dato médico ni un resultado validado."
 NOTA_GRUPO = "Grupo familiar sintético de demostración académica."
 HISTORY_START = date(2022, 1, 1)  # primera medición del historial demo
-DATA_END_DATE = date(2026, 11, 30)  # último día del historial (lunes): la última medición de cada cuenta es ese día a las 13:00
+DATA_END_DATE = date(2026, 12, 16)  # último día del historial: la última medición de cada cuenta es ese día a las 13:40
 DATA_END_HOUR = 13
+DATA_END_MINUTE = 40
 HISTORY_DAYS = (DATA_END_DATE - HISTORY_START).days
 HISTORY_START_DATETIME = datetime.combine(HISTORY_START, time(0, 0))
 
@@ -286,7 +287,7 @@ def individualMeasurementsFor(profileKey: str, *, baseBpm: int) -> tuple[Measure
     - cadencia 0: todos los días, 2 o 3 mediciones por día;
     - cadencia n: solo en los días de medición (cada n días contando desde DATA_END_DATE), 1 a 3 mediciones por día.
     Como el último día siempre es de medición, toda cuenta tiene datos recientes. El último día termina con una medición a
-    las DATA_END_HOUR (13:00) y nunca hay mediciones posteriores."""
+    las DATA_END_HOUR:DATA_END_MINUTE (13:40) y nunca hay mediciones posteriores."""
     rng = random.Random(f"demo-mediciones:{profileKey}")
     cadencia = CADENCIA_POR_CUENTA[profileKey]
     diaria = cadencia == 0
@@ -302,7 +303,7 @@ def individualMeasurementsFor(profileKey: str, *, baseBpm: int) -> tuple[Measure
             hours = sorted(rng.sample(range(7, 23), k=rng.choice(pool)))
         for position, hour in enumerate(hours):
             last = dayOffset == 0 and position == len(hours) - 1
-            minute = 0 if last else rng.randint(0, 59)
+            minute = DATA_END_MINUTE if last else rng.randint(0, 59)
             estado = ESTADO_COMPLETADA if last else _estado(rng)
             out.append(_spec(profileKey, len(out), dayOffset, hour, minute, estado, rng, baseBpm))
     return tuple(out)
