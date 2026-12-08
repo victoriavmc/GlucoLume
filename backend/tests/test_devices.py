@@ -552,7 +552,7 @@ def test_el_seguimiento_muestra_a_los_integrantes_que_usan_el_equipo_aunque_este
     measurements.finishMeasurement(db, team.operator, started.idMedicion, MeasurementFinish())
     devices.assignInstitution(db, globalScope(db, admin), device.idDispositivo, DeviceAssignRequest(idInstitucion=north.id))
     rows = devices.userFollowUp(db, instScope(db, team.owner, team.id), device.idDispositivo)
-    assert len(rows) == 1 and rows[0].tipo == "INSTITUCIONAL" and rows[0].total == 1 and rows[0].correoElectronico is None
+    assert len(rows) == 1 and rows[0].tipo == "INSTITUCIONAL" and rows[0].total == 1 and rows[0].correoElectronico == team.operator.correoElectronico
     assert devices.userFollowUp(db, instScope(db, north.owner, north.id), device.idDispositivo) == []
 
 
@@ -954,7 +954,7 @@ def test_el_seguimiento_cuenta_estados_por_integrante_sin_valores(db, mails, tea
     measurements.cancelMeasurement(db, team.operator, cancelled.idMedicion)
     rows = devices.userFollowUp(db, instScope(db, team.owner, team.id), device.idDispositivo)
     # El propietario (responsable del dispositivo) aparece aunque no haya medido; el operador, con sus dos mediciones.
-    assert all(row.tipo == "INSTITUCIONAL" and row.correoElectronico is None for row in rows)
+    assert all(row.tipo == "INSTITUCIONAL" for row in rows)
     operator = next(row for row in rows if row.total == 2)
     finished = measurements.getMeasurement(db, team.operator, done.idMedicion).estadoMedicion  # el estado real, sin suponerlo
     expected = {"COMPLETADA": "completadas", "INVALIDA": "invalidas"}[finished]

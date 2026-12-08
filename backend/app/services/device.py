@@ -572,8 +572,10 @@ def userFollowUp(db: Session, scope: Scope, idDispositivo: uuid.UUID) -> list[De
 def followUpOf(db: Session, scope: Scope, device: Device) -> list[DeviceUserFollowUp]:
     """Lo mismo que `userFollowUp`, para un dispositivo ya cargado y sin volver a pedir permisos (lo usa la exportación)."""
     rows: list[DeviceUserFollowUp] = []
+    # Plataforma y propietario/moderador ven el correo de los integrantes (exportación incluida); un operador no.
+    withEmail = scope.idInstitucion is None or not scope.isOperator
     for idRelacion in _institutionalRelations(db, device, scope.idInstitucion):
-        person = _relationPerson(db, idRelacion, withEmail=scope.idInstitucion is None, idInstitucion=scope.idInstitucion)
+        person = _relationPerson(db, idRelacion, withEmail=withEmail, idInstitucion=scope.idInstitucion)
         counts = _statusCounts(db, device, MeasurementProfile.idInstitucionUsuarioResponsable == idRelacion)
         rows.append(DeviceUserFollowUp(tipo="INSTITUCIONAL", idInstitucionUsuario=person.idInstitucionUsuario, nombre=person.nombre,
                                        apellido=person.apellido, correoElectronico=person.correoElectronico, **counts))
