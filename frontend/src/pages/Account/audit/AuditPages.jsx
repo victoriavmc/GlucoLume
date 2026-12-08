@@ -34,11 +34,12 @@ export function InstitutionAuditPage() {
   const id = institution.idInstitucion;
   const loadPage = useCallback((filters) => auditApi.listInstitutionAudit(id, filters), [id]);
   const loadSummary = useCallback((filters) => auditApi.getInstitutionAuditSummary(id, filters), [id]);
+  const saveReview = useCallback((eventId, revisado) => auditApi.setInstitutionAuditReview(id, eventId, revisado), [id]);
   if (!can(institution, 'CONSULTAR_AUDITORIA')) {
     return <Alert>Solo el propietario de la institución puede consultar la auditoría.</Alert>;
   }
   return (
-    <AuditView embedded institutional institutionName={institution.nombre} title="Auditoría institucional"
+    <AuditView embedded institutional institutionName={institution.nombre} title="Auditoría institucional" saveReview={saveReview}
       lead="Operaciones de esta institución: personal, pacientes, dispositivos, matrices, mediciones con contexto institucional, exportaciones y operaciones de la administración que la afectan. No incluye la actividad individual de los usuarios ni de otras instituciones. Solo lectura."
       loadPage={loadPage} loadSummary={loadSummary} handleOperationError={handleOperationError} />
   );
@@ -49,12 +50,13 @@ export function InstitutionAuditDetailPage() {
   const { institution, handleOperationError } = useOutletContext();
   const id = institution.idInstitucion;
   const loadDetail = useCallback((eventId) => auditApi.getInstitutionAuditEvent(id, eventId), [id]);
+  const saveReview = useCallback((eventId, revisado) => auditApi.setInstitutionAuditReview(id, eventId, revisado), [id]);
   if (!can(institution, 'CONSULTAR_AUDITORIA')) {
     return <Alert>Solo el propietario de la institución puede consultar la auditoría.</Alert>;
   }
   return (
     <AuditEventPage loadDetail={loadDetail} backTo={`/app/instituciones/${id}/auditoria`}
-      handleOperationError={handleOperationError} />
+      handleOperationError={handleOperationError} saveReview={saveReview} />
   );
 }
 

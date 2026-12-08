@@ -185,3 +185,10 @@ def summaryInstitution(idInstitucion: uuid.UUID, auth: CurrentAuth, db: DbSessio
                        description="404 si el evento no pertenece a esta institución.")
 def detailInstitution(idInstitucion: uuid.UUID, idAuditoria: uuid.UUID, auth: CurrentAuth, db: DbSession):
     return auditQuery.detailInstitution(db, auth.user, idInstitucion, idAuditoria)
+
+
+@institutionRouter.put("/events/{idAuditoria}/review", response_model=AuditRevision, summary="Marcar un evento de la institución como analizado o no",
+                       description="Solo el PROPIETARIO, y solo sobre los eventos de su institución (404 para el resto). Guarda una marca aparte: "
+                       "el evento no cambia. Cada cambio queda en la auditoría (MARCAR_EVENTO_REVISADO).")
+def setReviewInstitution(idInstitucion: uuid.UUID, idAuditoria: uuid.UUID, body: ReviewBody, auth: CurrentAuth, db: DbSession):
+    return auditQuery.setInstitutionReview(db, auth.user, idInstitucion, idAuditoria, body.revisado)

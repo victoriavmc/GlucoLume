@@ -11,7 +11,7 @@ import { formatInstant } from '../../../utils/dateTime.js';
 export const AUDIT_CHANGED = 'glucolume:auditoria-cambio';
 
 /** `name`: nombre del evento para el lector de pantalla (la lista tiene una casilla por fila). */
-export function AuditReviewToggle({ idAuditoria, revision, name, onChange }) {
+export function AuditReviewToggle({ idAuditoria, revision, name, onChange, save = setGlobalAuditReview }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -19,7 +19,7 @@ export function AuditReviewToggle({ idAuditoria, revision, name, onChange }) {
     setBusy(true);
     setError('');
     try {
-      onChange(await setGlobalAuditReview(idAuditoria, event.target.checked));
+      onChange(await save(idAuditoria, event.target.checked));
       window.dispatchEvent(new Event(AUDIT_CHANGED)); // las vistas de auditoría se actualizan al momento
     } catch (requestError) {
       setError(friendlyError(requestError));

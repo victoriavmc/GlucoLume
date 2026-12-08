@@ -85,7 +85,7 @@ function TransferBlock({ transfer }) {
 }
 
 /** `titleAs`: «h1» cuando la pantalla no tiene otro título principal (auditoría general); «h2» bajo el h1 del layout de la institución. */
-export function AuditEventPage({ loadDetail, backTo, handleOperationError, titleAs = 'h2' }) {
+export function AuditEventPage({ loadDetail, backTo, handleOperationError, titleAs = 'h2', saveReview }) {
   const { idAuditoria } = useParams();
   const location = useLocation();
   const [event, setEvent] = useState(null);
@@ -138,7 +138,7 @@ export function AuditEventPage({ loadDetail, backTo, handleOperationError, title
         {event.resumen && <p className="transfer-summary">{event.resumen}</p>}
         {event.revision && (
           <AuditReviewToggle idAuditoria={event.idAuditoria} revision={event.revision} name={eventName(event)}
-            onChange={(revision) => setEvent((current) => ({ ...current, revision }))} />
+            onChange={(revision) => setEvent((current) => ({ ...current, revision }))} save={saveReview} />
         )}
         <dl className="data-list audit-summary-list">
           <Row label="Acción" value={eventName(event)} />

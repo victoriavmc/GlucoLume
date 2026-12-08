@@ -67,11 +67,59 @@ def test_cada_cambio_queda_en_la_auditoria_y_marcar_dos_veces_no_duplica(db, mai
     assert [a.datosNuevos for a in audits(db, "MARCAR_EVENTO_REVISADO")] == ['{"revisado": true}', '{"revisado": false}']
 
 
-def test_la_marca_no_aparece_en_la_auditoria_institucional(db, mails, team, admin, event):
-    auditQuery.setGlobalReview(db, admin, event.idAuditoria, True)
+def institutionEvents(db, team):
     page = auditQuery.listInstitution(db, team.owner, team.id, tamanioPagina=100)
-    assert page.items and all(item.revision is None for item in page.items)
-    assert auditQuery.detailInstitution(db, team.owner, team.id, event.idAuditoria) if event.idInstitucion == team.id else True
+    assert page.items
+    return page.items
+
+
+def test_el_propietario_ve_y_marca_los_eventos_de_su_institucion(db, mails, team, event):
+    target = institutionEvents(db, team)[0]
+    assert target.revision is not None and target.revision.revisado is False
+
+    marked = auditQuery.setInstitutionReview(db, team.owner, team.id, target.idAuditoria, True)
+    assert marked.revisado and marked.revisor
+    assert auditQuery.detailInstitution(db, team.owner, team.id, target.idAuditoria).revision.revisado is True
+    assert next(i for i in institutionEvents(db, team) if i.idAuditoria == target.idAuditoria).revision.revisado is True
+
+    cleared = auditQuery.setInstitutionReview(db, team.owner, team.id, target.idAuditoria, False)
+    assert cleared.revisado is False and db.get(AuditReview, target.idAuditoria) is None
+
+
+def test_la_marca_institucional_queda_en_la_auditoria_de_la_institucion(db, mails, team, event):
+    target = institutionEvents(db, team)[0]
+    auditQuery.setInstitutionReview(db, team.owner, team.id, target.idAuditoria, True)
+    marks = audits(db, "MARCAR_EVENTO_REVISADO")
+    assert marks and marks[-1].idInstitucion == team.id and marks[-1].idUsuario == team.owner.idUsuario
+
+
+def test_el_propietario_no_marca_eventos_de_la_administracion_ni_de_otra_institucion(db, mails, team, admin, event):
+    with pytest.raises(AuthError) as error:
+        auditQuery.setInstitutionReview(db, team.owner, team.id, event.idAuditoria, True)  # evento general: no es de su institución
+    assert error.value.code == "EVENTO_NO_ENCONTRADO"
+    db.expire_all()
+    assert db.get(AuditReview, event.idAuditoria) is None
+
+
+def test_moderador_y_operador_no_marcan_la_auditoria_institucional(db, mails, team):
+    target = institutionEvents(db, team)[0]
+    for account in (team.moderator, team.operator):
+        with pytest.raises(AuthError):
+            auditQuery.setInstitutionReview(db, account, team.id, target.idAuditoria, True)
+    db.expire_all()
+    assert db.get(AuditReview, target.idAuditoria) is None
+
+
+def test_codigos_http_de_la_marca_institucional(db, mails, team, api):
+    target = institutionEvents(db, team)[0]
+    path = f"/api/v1/institutions/{team.id}/audit/events/{target.idAuditoria}/review"
+    assert api(team.moderator).put(path, json={"revisado": True}).status_code == 403
+    marked = api(team.owner).put(path, json={"revisado": True})
+    assert marked.status_code == 200 and marked.json()["revisado"] is True
+    assert api(team.owner).get(f"/api/v1/institutions/{team.id}/audit/events/{target.idAuditoria}").json()["revision"]["revisado"] is True
+    assert api(team.owner).put(path, json={"revisado": "quizas"}).status_code == 422
+    assert api(team.owner).put(f"/api/v1/institutions/{team.id}/audit/events/{uuid.uuid4()}/review",
+                               json={"revisado": True}).status_code == 404
 
 
 def test_solo_el_administrador_puede_marcar(db, mails, team, admin, event):

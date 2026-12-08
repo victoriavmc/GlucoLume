@@ -27,6 +27,11 @@ export function setGlobalAuditReview(idAuditoria, revisado) {
   return request(`/audit/events/${idAuditoria}/review`, { method: 'PUT', body: { revisado }, auth: true });
 }
 
+/** Marca o desmarca un evento de una institución como analizado (su PROPIETARIO; solo eventos de esa institución). */
+export function setInstitutionAuditReview(idInstitucion, idAuditoria, revisado) {
+  return request(`/institutions/${idInstitucion}/audit/events/${idAuditoria}/review`, { method: 'PUT', body: { revisado }, auth: true });
+}
+
 /** Auditoría de una institución (su PROPIETARIO): el ámbito sale de la ruta, no hay filtro de institución. */
 export function listInstitutionAudit(idInstitucion, filters = {}) {
   return request(`/institutions/${idInstitucion}/audit${queryString(filters)}`, { auth: true });

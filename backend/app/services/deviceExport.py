@@ -208,7 +208,7 @@ def exportDevice(db: Session, scope: deviceService.Scope, idDispositivo: uuid.UU
     with auditedExport(db, scope.actor, EXPORT_TIPO_DATOS, ambito=_ambito(scope), idInstitucion=scope.idInstitucion,
                        formato=formato.upper()) as export:
         deviceService._require(db, scope, "ver", "CONSULTAR_DISPOSITIVO")
-        device = deviceService._load(db, scope, idDispositivo)
+        device = deviceService._loadVisible(db, scope, idDispositivo)  # igual que el detalle: también los equipos que usan sus operadores
         rows = _userRows(db, scope, device)
         export.registros = 1
         now = nowForDb()

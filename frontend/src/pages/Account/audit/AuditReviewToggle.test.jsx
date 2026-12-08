@@ -26,6 +26,18 @@ describe('AuditReviewToggle', () => {
     expect(onChange).toHaveBeenCalledWith(ANALIZADO);
   });
 
+  it('usa la función de guardado que le pasan (la auditoría de la institución)', async () => {
+    const save = vi.fn().mockResolvedValue(ANALIZADO);
+    const onChange = vi.fn();
+    render(<AuditReviewToggle idAuditoria="e-2" revision={SIN_ANALIZAR} name="Sesión reutilizada" onChange={onChange} save={save} />);
+
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Analizado: Sesión reutilizada' }));
+
+    expect(save).toHaveBeenCalledWith('e-2', true);
+    expect(setGlobalAuditReview).not.toHaveBeenCalled();
+    expect(onChange).toHaveBeenCalledWith(ANALIZADO);
+  });
+
   it('desmarca un evento ya analizado', async () => {
     setGlobalAuditReview.mockResolvedValue(SIN_ANALIZAR);
     const onChange = vi.fn();

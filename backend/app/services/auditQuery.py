@@ -872,8 +872,8 @@ NOT_REVIEWED = {"revisado": False, "fechaRevision": None, "revisor": None}
 
 
 def _reviews(db: Session, ids: list[uuid.UUID], *, network: bool) -> dict | None:
-    """Marca «analizado» de los eventos de la página. None si no corresponde (auditoría institucional) o si la base aún no tiene la
-    tabla; el dict solo trae los eventos marcados (el resto es NOT_REVIEWED)."""
+    """Marca «analizado» de los eventos de la página. None si no corresponde o si la base aún no tiene la tabla; el dict solo trae los
+    eventos marcados (el resto es NOT_REVIEWED). `network` vale True para la administración y para el propietario de su institución."""
     if not network or not ids or not schemaCompat.auditReviewReady(db):
         return None
     rows = db.execute(
@@ -943,7 +943,7 @@ def _institutionValue(value, resolver: Resolver, scope) -> AuditValue | None:
 
 
 def _list(db: Session, scope: uuid.UUID | None, *, showInstitution: bool, filters: dict, pagina: int,
-          tamanioPagina: int) -> AuditPage:
+          tamanioPagina: int, reviewable: bool = False) -> AuditPage:
     f = _validate(db, filters)
     tamanioPagina = max(1, min(tamanioPagina, MAX_PAGE_SIZE))
     pagina = max(1, pagina)
@@ -955,7 +955,7 @@ def _list(db: Session, scope: uuid.UUID | None, *, showInstitution: bool, filter
     resolver = Resolver(db, scope, identify=scope is not None, maskMeasurements=True)
     resolver.prepare([audit for audit, _ in rows])  # una sola resolución agrupada para toda la página
     contexts = _contexts(db, [audit.idAuditoria for audit, _ in rows])
-    reviews = _reviews(db, [audit.idAuditoria for audit, _ in rows], network=scope is None)
+    reviews = _reviews(db, [audit.idAuditoria for audit, _ in rows], network=scope is None or reviewable)
     return AuditPage(items=[AuditEventItem(**_item(a, resolver, i, showInstitution=showInstitution, context=contexts.get(a.idAuditoria),
                                                    network=scope is None, reviews=reviews)) for a, i in rows],
                      total=total, pagina=pagina, tamanioPagina=tamanioPagina)
@@ -1010,7 +1010,8 @@ def _summary(db: Session, scope: uuid.UUID | None, *, filters: dict, byInstituti
     )
 
 
-def _detail(db: Session, idAuditoria: uuid.UUID, scope: uuid.UUID | None, *, showInstitution: bool) -> AuditEventDetail:
+def _detail(db: Session, idAuditoria: uuid.UUID, scope: uuid.UUID | None, *, showInstitution: bool,
+            reviewable: bool = False) -> AuditEventDetail:
     query = _scoped(select(Audit).where(Audit.idAuditoria == idAuditoria), scope)  # un evento de otra institución (o interno) no existe para este ámbito
     row = db.execute(_rows(query)).first()
     if row is None:
@@ -1038,7 +1039,7 @@ def _detail(db: Session, idAuditoria: uuid.UUID, scope: uuid.UUID | None, *, sho
     entity = resolver.entity(audit, snapshot)
     return AuditEventDetail(
         **_item(audit, resolver, institution, showInstitution=showInstitution, context=_contexts(db, [audit.idAuditoria]).get(audit.idAuditoria),
-                network=scope is None, reviews=_reviews(db, [audit.idAuditoria], network=scope is None)), tipoEvento=audit.tipoEvento,
+                network=scope is None, reviews=_reviews(db, [audit.idAuditoria], network=scope is None or reviewable)), tipoEvento=audit.tipoEvento,
         tablaRelacionada=audit.tablaRelacionada, idRelacionado=audit.idRelacionado,
         valoresPrevios=parse(audit.datosPrevios), valoresNuevos=parse(audit.datosNuevos),
         cambios=_changes(sanitize(previous), sanitize(new), resolver, snapshot, scope,
@@ -1071,20 +1072,35 @@ ACCION_REVISION = "MARCAR_EVENTO_REVISADO"
 
 
 def setGlobalReview(db: Session, actor: User, idAuditoria: uuid.UUID, revisado: bool) -> AuditRevision:
-    """Marca («analizado») o desmarca un evento. Solo ADMINISTRADOR_PLATAFORMA. No cambia el evento: guarda la marca aparte. Marcar un evento
-    ya marcado conserva quién y cuándo lo marcó primero; cada cambio real queda en la auditoría (MARCAR_EVENTO_REVISADO)."""
+    """Marca («analizado») o desmarca un evento. Solo ADMINISTRADOR_PLATAFORMA. No cambia el evento: guarda la marca aparte."""
     requireAdministrator(db, actor)
     if db.get(Audit, idAuditoria) is None:
         raise _error("EVENTO_NO_ENCONTRADO", NOT_FOUND)
+    return _applyReview(db, actor, idAuditoria, revisado)
+
+
+def setInstitutionReview(db: Session, actor: User, idInstitucion: uuid.UUID, idAuditoria: uuid.UUID, revisado: bool) -> AuditRevision:
+    """Igual que la marca global, pero para el PROPIETARIO de la institución y solo sobre sus eventos (los de otra institución y los
+    internos de la administración no existen para este ámbito)."""
+    requireOwner(db, actor, idInstitucion)
+    if db.execute(_scoped(select(Audit.idAuditoria).where(Audit.idAuditoria == idAuditoria), idInstitucion)).first() is None:
+        raise _error("EVENTO_NO_ENCONTRADO", NOT_FOUND)
+    return _applyReview(db, actor, idAuditoria, revisado, idInstitucion=idInstitucion)
+
+
+def _applyReview(db: Session, actor: User, idAuditoria: uuid.UUID, revisado: bool, *, idInstitucion: uuid.UUID | None = None) -> AuditRevision:
+    """Marcar un evento ya marcado conserva quién y cuándo lo marcó primero; cada cambio real queda en la auditoría (MARCAR_EVENTO_REVISADO)."""
     if not schemaCompat.auditReviewReady(db):
         raise _error("ESQUEMA_DESACTUALIZADO", "Todavía no se puede marcar el análisis de los eventos: falta aplicar la migración de revisión de auditoría.")
     review = db.get(AuditReview, idAuditoria)
     if revisado and review is None:
         db.add(AuditReview(idAuditoria=idAuditoria, idUsuarioRevisor=actor.idUsuario))
-        registerEvent(db, "CRUD", ACCION_REVISION, True, actor.idUsuario, "Auditoria", idAuditoria, datosNuevos={"revisado": True})
+        registerEvent(db, "CRUD", ACCION_REVISION, True, actor.idUsuario, "Auditoria", idAuditoria, datosNuevos={"revisado": True},
+                      idInstitucion=idInstitucion)
     elif not revisado and review is not None:
         db.delete(review)
-        registerEvent(db, "CRUD", ACCION_REVISION, True, actor.idUsuario, "Auditoria", idAuditoria, datosNuevos={"revisado": False})
+        registerEvent(db, "CRUD", ACCION_REVISION, True, actor.idUsuario, "Auditoria", idAuditoria, datosNuevos={"revisado": False},
+                      idInstitucion=idInstitucion)
     db.commit()
     return AuditRevision(**_reviews(db, [idAuditoria], network=True).get(idAuditoria, NOT_REVIEWED))
 
@@ -1101,7 +1117,9 @@ def _institutionFilters(filters: dict) -> dict:
 
 def listInstitution(db: Session, actor: User, idInstitucion: uuid.UUID, *, pagina=1, tamanioPagina=25, **filters) -> AuditPage:
     requireOwner(db, actor, idInstitucion)
-    return _list(db, idInstitucion, showInstitution=False, filters=_institutionFilters(filters), pagina=pagina, tamanioPagina=tamanioPagina)
+    # El propietario ve la marca «analizado» de los eventos de su institución (la puede cambiar con setInstitutionReview).
+    return _list(db, idInstitucion, showInstitution=False, filters=_institutionFilters(filters), pagina=pagina, tamanioPagina=tamanioPagina,
+                 reviewable=True)
 
 
 def summaryInstitution(db: Session, actor: User, idInstitucion: uuid.UUID, **filters) -> AuditSummary:
@@ -1111,7 +1129,7 @@ def summaryInstitution(db: Session, actor: User, idInstitucion: uuid.UUID, **fil
 
 def detailInstitution(db: Session, actor: User, idInstitucion: uuid.UUID, idAuditoria: uuid.UUID) -> AuditEventDetail:
     requireOwner(db, actor, idInstitucion)
-    return _detail(db, idAuditoria, idInstitucion, showInstitution=True)  # es la institución consultada: no revela otra
+    return _detail(db, idAuditoria, idInstitucion, showInstitution=True, reviewable=True)  # es la institución consultada: no revela otra
 
 
 # --- Cuentas individuales y selector de instituciones (administración) ---------------------------------------------------

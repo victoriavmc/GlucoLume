@@ -25,7 +25,7 @@ class ReviewBody(BaseModel):
 
 
 class AuditRevision(BaseModel):
-    """Marca «analizado» de un evento (solo la administración de la plataforma la ve; ver models/auditReview.py)."""
+    """Marca «analizado» de un evento (la administración de la plataforma y el propietario de la institución del evento; ver models/auditReview.py)."""
     revisado: bool
     fechaRevision: datetime | None = None
     revisor: str | None = None

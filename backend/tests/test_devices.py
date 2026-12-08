@@ -545,6 +545,21 @@ def test_el_equipo_que_usan_sus_operadores_aparece_en_solo_lectura_aunque_este_a
     assert not own.asignadoAOtraInstitucion and own.idInstitucionAsignada == north.id
 
 
+def test_exportar_el_equipo_que_usan_sus_operadores_aunque_este_asignado_a_otra(db, mails, team, north, admin):
+    """La exportación individual sigue al detalle: el equipo visible en solo lectura también se puede exportar (antes daba 404)."""
+    from app.services import deviceExport
+
+    patient, device = institutionalSetup(db, team)
+    started = start(db, team, patient, device)
+    measurements.addSamples(db, team.operator, started.idMedicion, samples())
+    measurements.finishMeasurement(db, team.operator, started.idMedicion, MeasurementFinish())
+    devices.assignInstitution(db, globalScope(db, admin), device.idDispositivo, DeviceAssignRequest(idInstitucion=north.id))
+    content, filename = deviceExport.exportDevice(db, instScope(db, team.owner, team.id), device.idDispositivo, "csv")
+    assert content and filename.endswith(".csv")
+    with pytest.raises(AuthError):
+        deviceExport.exportDevice(db, instScope(db, team.operator, team.id), device.idDispositivo, "csv")
+
+
 def test_el_seguimiento_muestra_a_los_integrantes_que_usan_el_equipo_aunque_este_asignado_a_otra(db, mails, team, north, admin):
     patient, device = institutionalSetup(db, team)
     started = start(db, team, patient, device)

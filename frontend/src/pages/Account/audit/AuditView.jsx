@@ -142,6 +142,7 @@ function ActorCell({ item, admin }) {
 export function AuditView({
   title, lead, global, embedded = false, showSummary = true, loadPage, loadSummary, handleOperationError, institutionOptions,
   admin = global, hideInstitution = false, fixedParams, urlParams, headingLevel, preset, institutional = false, institutionName,
+  saveReview,
 }) {
   // Filtros y página viven en la URL: al volver desde un detalle se recupera el mismo listado. `urlParams` (ámbito elegido) se conserva en la
   // URL sin enviarse como filtro; `fixedParams` (la institución o la cuenta elegida) se envía siempre, en el listado y en el resumen.
@@ -404,7 +405,7 @@ export function AuditView({
                           {item.revision && (
                             <AuditReviewToggle idAuditoria={item.idAuditoria} revision={item.revision}
                               name={`${eventName(item)}, ${formatInstant(item.fechaHora)}`}
-                              onChange={(revision) => setItemRevision(item.idAuditoria, revision)} />
+                              onChange={(revision) => setItemRevision(item.idAuditoria, revision)} save={saveReview} />
                           )}
                           <Link to={item.idAuditoria} state={{ search: location.search }} className="btn btn-outline btn-sm"
                             aria-label={`Ver detalle: ${eventName(item)}, ${formatInstant(item.fechaHora)}`}>Ver detalle</Link>
