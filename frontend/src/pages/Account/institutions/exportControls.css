@@ -67,6 +67,18 @@
   box-shadow: 0 8px 20px rgba(220, 38, 38, 0.32);
 }
 
+/* El disparador es un ActionMenu: su regla base (.action-menu-button, fondo transparente) le quitaba el rojo al botón. */
+.device-export .action-menu-button.btn-primary {
+  background: var(--red-600);
+  border-color: var(--red-600);
+  color: #fff;
+}
+
+.device-export .action-menu-button.btn-primary:hover:not(:disabled) {
+  background: var(--red-700);
+  border-color: var(--red-700);
+}
+
 /* Detalle de una medición: exportar, enviar y eliminar en una misma línea, con los controles alineados por la base. */
 .measurement-detail .md-actions {
   flex-direction: row;
