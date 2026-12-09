@@ -225,7 +225,7 @@ def analyze(
         inScope[profileId] = profile
 
     # --- Mediciones del alcance con los filtros activos --------------------------------------------------------------------------
-    conditions = [Measurement.fechaHoraInicio >= start]
+    conditions = [Measurement.fechaHoraInicio >= start, Measurement.fechaHoraInicio < nowForDb()]
     if end is not None:
         conditions.append(Measurement.fechaHoraInicio < end)
     if estado != "TODOS":

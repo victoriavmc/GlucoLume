@@ -50,7 +50,7 @@ def purgeExpired(db: Session, now: datetime | None = None) -> int:
 
 
 def _filters(desde, hasta, estado, motivo):
-    conditions = []
+    conditions = [TechnicalAudit.fechaHora < nowForDb()]
     if desde:
         conditions.append(TechnicalAudit.fechaHora >= datetime.combine(desde, datetime.min.time()))
     if hasta:

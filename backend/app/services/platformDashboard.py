@@ -122,7 +122,7 @@ def _devices(db: Session) -> DeviceCounters:
     states = dict(db.execute(select(Device.estado, func.count()).group_by(Device.estado)).all())
     live = Device.estado != "BAJA"
     recentInvalid = db.scalar(select(func.count(func.distinct(Measurement.idDispositivo))).where(
-        Measurement.estadoMedicion == "INVALIDA", Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=INVALID_WINDOW_DAYS))) or 0
+        Measurement.estadoMedicion == "INVALIDA", Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=INVALID_WINDOW_DAYS), Measurement.fechaHoraInicio < nowForDb())) or 0
     return DeviceCounters(
         total=sum(states.values()), operativos=states.get("OPERATIVO", 0), enMantenimiento=states.get("EN_MANTENIMIENTO", 0),
         fueraDeServicio=states.get("FUERA_DE_SERVICIO", 0), descomisionados=states.get("BAJA", 0),
@@ -163,7 +163,8 @@ def _measurements(db: Session, start: datetime, end: datetime | None) -> Measure
 
 
 def _events(db: Session, *conditions) -> list[ActivityEvent]:
-    rows = db.scalars(select(Audit).where(*conditions).order_by(Audit.fechaHora.desc(), Audit.idAuditoria).limit(RECENT)).all()
+    rows = db.scalars(select(Audit).where(*conditions, Audit.fechaHora < nowForDb())
+                      .order_by(Audit.fechaHora.desc(), Audit.idAuditoria).limit(RECENT)).all()
     return [ActivityEvent(idAuditoria=r.idAuditoria, fechaHora=r.fechaHora, modulo=r.modulo, accion=r.accion, resultado=r.resultado)
             for r in rows]
 
@@ -333,7 +334,7 @@ def _rows(db: Session, institutionsList: list[Institution]) -> list[InstitutionR
     devices = dict(db.execute(select(Device.idInstitucionAsignada, func.count()).where(
         Device.idInstitucionAsignada.in_(ids), Device.estado != "BAJA").group_by(Device.idInstitucionAsignada)).all())
     closedAt = dict(db.execute(select(Audit.idInstitucion, func.max(Audit.fechaHora)).where(
-        Audit.idInstitucion.in_(ids), Audit.accion == "ELIMINAR_INSTITUCION", Audit.resultado == "EXITO").group_by(Audit.idInstitucion)).all())
+        Audit.idInstitucion.in_(ids), Audit.accion == "ELIMINAR_INSTITUCION", Audit.resultado == "EXITO", Audit.fechaHora < nowForDb()).group_by(Audit.idInstitucion)).all())
     table = Institution.__table__
     capacities = (dict(db.execute(select(table.c.idInstitucion, table.c.capacidadMaximaUsuarios).where(table.c.idInstitucion.in_(ids))).all())
                   if schemaCompat.hasColumn(db, "Institucion", "capacidadMaximaUsuarios") else {})
@@ -456,7 +457,7 @@ def institutionDetail(db: Session, actor, idInstitucion: uuid.UUID, dias: int = 
                           .order_by(Device.codigoDispositivo)).all()
     invalid = dict(db.execute(select(Measurement.idDispositivo, func.count()).where(
         Measurement.idDispositivo.in_([d.idDispositivo for d in assigned] or [uuid.UUID(int=0)]), Measurement.estadoMedicion == "INVALIDA",
-        Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=INVALID_WINDOW_DAYS)).group_by(Measurement.idDispositivo)).all())
+        Measurement.fechaHoraInicio >= nowForDb() - timedelta(days=INVALID_WINDOW_DAYS), Measurement.fechaHoraInicio < nowForDb()).group_by(Measurement.idDispositivo)).all())
     usage = quota.usage(db, idInstitucion)
     from app.services import platformInstitutions
 
@@ -477,5 +478,5 @@ def institutionDetail(db: Session, actor, idInstitucion: uuid.UUID, dias: int = 
         medicionesTotal=sum(states.values()), completadas=states.get(COMPLETADA, 0), canceladas=states.get("CANCELADA", 0),
         invalidas=states.get("INVALIDA", 0),
         medicionesPeriodo=db.scalar(select(func.count()).select_from(Measurement).where(scope, *dashboards._inPeriod(Measurement.fechaHoraInicio, start, end))) or 0,
-        ultimaActividad=db.scalar(select(func.max(Measurement.fechaHoraInicio)).where(scope)),
+        ultimaActividad=db.scalar(select(func.max(Measurement.fechaHoraInicio)).where(scope, Measurement.fechaHoraInicio < nowForDb())),
     )

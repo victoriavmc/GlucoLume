@@ -53,15 +53,15 @@ function TransferRow({ transfer, busyId, confirming, selected, onToggle, onAsk, 
   };
   return (
     <li className="member-row">
-      {selectable && (
-        <span>
-          <input type="checkbox" checked={selected} onChange={() => onToggle(transfer.idTransferenciaPerfil)}
+      <span className="export-check-slot">
+        {selectable && (
+          <input type="checkbox" className="export-check" checked={selected} onChange={() => onToggle(transfer.idTransferenciaPerfil)}
             aria-label={`Seleccionar transferencia de ${paciente.identificadorPseudonimo}`} />
-        </span>
-      )}
+        )}
+      </span>
       <span>
         <PatientIdentity name={personName(paciente)} code={paciente.identificadorPseudonimo} available={paciente.datosIdentificativos} />
-        <small> · {paciente.edad !== null ? `${paciente.edad} años` : 'Edad sin informar'} · {SEXO_LABELS?.[paciente.sexoModelo] ?? paciente.sexoModelo}</small>
+        <small>{paciente.edad !== null ? `${paciente.edad} años` : 'Edad sin informar'} · {SEXO_LABELS?.[paciente.sexoModelo] ?? paciente.sexoModelo}</small>
         <br />
         <small>Operador de origen: {fullName(transfer.origen)} → Operador destinatario: {fullName(transfer.destino)}</small>
         <br />
@@ -311,7 +311,7 @@ export function TransfersPage() {
       {notice && <Alert kind="success">{notice}</Alert>}
       {error && <Alert>{error}</Alert>}
 
-      <form className="export-toolbar" role="search" aria-label="Buscar y filtrar transferencias" onSubmit={applySearch} noValidate>
+      <form className="export-toolbar transfers-filters" role="search" aria-label="Buscar y filtrar transferencias" onSubmit={applySearch} noValidate>
         <TextField label="Buscar por identificador, nombre o apellido" icon={Search} maxLength={100} value={searchText}
           onChange={(event) => setSearchText(event.target.value)} />
         <button type="submit" className="btn btn-outline">Buscar</button>

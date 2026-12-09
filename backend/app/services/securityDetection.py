@@ -97,7 +97,7 @@ def _isAttempt(accion: str, motivo: str | None) -> bool:
 
 def analyze(db: Session, desde: date, hasta: date, umbrales: SecurityThresholds, *, idInstitucion: uuid.UUID | None = None) -> SecuritySignals:
     since = datetime.combine(desde, time.min)
-    until = datetime.combine(hasta + timedelta(days=1), time.min)
+    until = min(datetime.combine(hasta + timedelta(days=1), time.min), nowForDb())
     ready = schemaCompat.auditContextReady(db)
     reviewReady = schemaCompat.auditReviewReady(db)
     columns = [Audit.fechaHora, Audit.idUsuario, Audit.accion]

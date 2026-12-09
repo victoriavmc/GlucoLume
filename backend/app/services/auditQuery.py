@@ -223,7 +223,9 @@ def _filtered(query: Select, **given) -> Select:
 
 
 def _scoped(query: Select, scope: uuid.UUID | None) -> Select:
-    """Restricciones del ámbito. Institución: solo sus eventos y nunca los registros internos de la administración."""
+    """Restricciones del ámbito. Institución: solo sus eventos y nunca los registros internos de la administración.
+    Todos los ámbitos: nunca eventos con fecha futura (quedan guardados, pero no se muestran hasta su fecha)."""
+    query = query.where(Audit.fechaHora < nowForDb())
     if scope is None:
         return query
     return query.where(Audit.idInstitucion == scope, or_(Audit.modulo.is_(None), Audit.modulo.not_in(ADMIN_ONLY_MODULES)))

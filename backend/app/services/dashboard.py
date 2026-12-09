@@ -99,7 +99,7 @@ def _range(dias: int, desde: date | None, hasta: date | None) -> tuple[datetime,
 
 
 def _inPeriod(column, start: datetime, end: datetime | None):
-    condition = [column >= start]
+    condition = [column >= start, column < nowForDb()]  # nunca datos con fecha futura
     if end is not None:
         condition.append(column < end)
     return condition

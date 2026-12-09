@@ -33,6 +33,20 @@
   flex: 1 1 auto;
 }
 
+/* Transferencias: filtros en una misma línea con los controles alineados por la base; la búsqueda ocupa el ancho disponible. */
+.transfers-filters {
+  align-items: flex-end;
+}
+
+.transfers-filters .field {
+  margin: 0;
+  min-width: 170px;
+}
+
+.transfers-filters .field:first-child {
+  flex: 1 1 280px;
+}
+
 /* Exportar dispositivos: la barra va entre los filtros y la tabla, o debajo de los datos del dispositivo. */
 .device-export {
   margin: 14px 0;

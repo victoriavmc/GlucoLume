@@ -28,6 +28,7 @@ from app.services.audit import ACCIONES_CRITICAS
 from app.models.measurementProfile import MeasurementProfile
 from app.models.profileTransfer import ProfileTransfer
 from app.services.auditQuery import ACTION_LABELS, ROLE_VALUES, STATE_VALUES, Resolver, _json
+from app.utils.timeZone import nowForDb
 
 MAX_LIMIT = 20
 BATCH = 40
@@ -187,7 +188,7 @@ def listActivity(db: Session, actor: User, idInstitucion: uuid.UUID, limit: int 
     shown = or_(and_(Audit.resultado == "EXITO", Audit.accion.in_(list(CATALOG))))
     if canAudit:  # las operaciones rechazadas son para quien audita
         shown = or_(shown, and_(Audit.resultado == "FALLO", Audit.tipoEvento.in_(("PERMISO", "ACCESO"))))
-    base = select(Audit).where(Audit.idInstitucion == idInstitucion, shown)
+    base = select(Audit).where(Audit.idInstitucion == idInstitucion, Audit.fechaHora < nowForDb(), shown)
     mine: set[uuid.UUID] = set()
     if ownOnly:
         base = base.where(_ownScope(actor, membership))

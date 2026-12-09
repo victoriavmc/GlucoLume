@@ -315,7 +315,7 @@ def auditPage(db: Session, actor: User, idInstitucion: uuid.UUID, *, categoria: 
         raise AuthError("DATOS_INVALIDOS", "El resultado no es válido.")
     tamanio = max(1, min(tamanio, MAX_AUDIT_PAGE))
     pagina = max(1, pagina)
-    conditions = [_scope(idInstitucion)]
+    conditions = [_scope(idInstitucion), Audit.fechaHora < nowForDb()]
     if categoria:
         conditions.append(_categoryFilter(categoria))
     if resultado:
