@@ -23,7 +23,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -184,10 +184,23 @@ def _item(row, membership: institutions.Membership, now: datetime, kind: str = "
     )
 
 
+def _searchCondition(busqueda: str | None, membership: institutions.Membership):
+    """Búsqueda por identificador seudónimo, nombre o apellido. Un operador ve nombre y apellido solo de los pacientes que tiene a cargo
+    (misma regla que canSeeIdentity): buscar un nombre ajeno no revela quién es el paciente."""
+    if not (busqueda and busqueda.strip()):
+        return None
+    term = f"%{patients._escapeLike(busqueda.strip())}%"
+    identity = or_(MeasurementProfile.nombre.ilike(term, escape="\\"), MeasurementProfile.apellido.ilike(term, escape="\\"))
+    if membership.role == institutions.ROL_OPERADOR:
+        identity = and_(identity, MeasurementProfile.idInstitucionUsuarioResponsable == membership.relation.idInstitucionUsuario)
+    return or_(MeasurementProfile.identificadorPseudonimo.ilike(term, escape="\\"), identity)
+
+
 def _scopedQuery(idInstitucion: uuid.UUID, membership: institutions.Membership, direccion: str, estado: str | None,
-                 participacion: str | None = None):
-    """Transferencias que puede ver quien consulta, filtradas por dirección, estado y participación (la misma regla para el listado
-    y la exportación). `participacion`: «mias» (participó como origen o destinatario) u «otros» (entre otros operadores)."""
+                 participacion: str | None = None, operador: uuid.UUID | None = None, busqueda: str | None = None):
+    """Transferencias que puede ver quien consulta, filtradas por dirección, estado, participación, operador y búsqueda (la misma regla
+    para el listado y la exportación). `participacion`: «mias» (participó como origen o destinatario) u «otros» (entre otros operadores).
+    `operador`: transferencias en las que ese operador participó como origen o destinatario."""
     if direccion not in ("recibidas", "enviadas", "todas"):
         raise _error("DATOS_INVALIDOS", "La dirección debe ser recibidas, enviadas o todas.")
     if estado is not None and estado not in (PENDIENTE, ACEPTADA, RECHAZADA, CANCELADA):
@@ -208,6 +221,11 @@ def _scopedQuery(idInstitucion: uuid.UUID, membership: institutions.Membership, 
         query = query.where(or_(destRel.idInstitucionUsuario == me, originRel.idInstitucionUsuario == me))
     elif participacion == "otros":
         query = query.where(destRel.idInstitucionUsuario != me, originRel.idInstitucionUsuario != me)
+    if operador is not None:
+        query = query.where(or_(destRel.idInstitucionUsuario == operador, originRel.idInstitucionUsuario == operador))
+    search = _searchCondition(busqueda, membership)
+    if search is not None:
+        query = query.where(search)
     return query
 
 
@@ -253,13 +271,15 @@ def exportTransfers(db: Session, actor: User, idInstitucion: uuid.UUID, *, direc
 def listTransfers(
     db: Session, actor: User, idInstitucion: uuid.UUID, *, direccion: str = "todas", estado: str | None = None,
     participacion: str | None = None, orden: str = "recientes", pagina: int = 1, tamanioPagina: int = 20,
+    operador: uuid.UUID | None = None, busqueda: str | None = None,
 ) -> TransferPage:
     """Un operador ve las transferencias en las que participa (recibidas, enviadas o ambas); propietario y moderador,
-    el historial de la institución. Nunca incluye nombre ni documento del paciente. `orden`: recientes (por defecto) o antiguas."""
+    el historial de la institución. Nunca incluye nombre ni documento del paciente. `orden`: recientes (por defecto) o antiguas.
+    `operador` y `busqueda` (identificador, nombre o apellido) filtran el listado."""
     membership = institutions.requireMembership(db, actor, idInstitucion, institutions.P_PACIENTES)
     if orden not in ("recientes", "antiguas"):
         raise _error("DATOS_INVALIDOS", "El orden debe ser recientes o antiguas.")
-    query = _scopedQuery(idInstitucion, membership, direccion, estado, participacion)
+    query = _scopedQuery(idInstitucion, membership, direccion, estado, participacion, operador, busqueda)
     tamanioPagina = max(1, min(tamanioPagina, MAX_PAGE_SIZE))
     pagina = max(1, pagina)
     total = db.scalar(select(func.count()).select_from(query.subquery()))

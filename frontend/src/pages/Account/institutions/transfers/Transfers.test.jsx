@@ -198,50 +198,50 @@ describe('Transferencias recibidas', () => {
   });
 });
 
-describe('Transferencias enviadas e historial', () => {
-  it('si el listado del historial falla, no queda cargando y los filtros siguen visibles', async () => {
+describe('Transferencias enviadas y el listado completo', () => {
+  it('si el listado falla al filtrar, no queda cargando y los filtros siguen visibles', async () => {
     routes('OPERADOR', {
-      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('participacion') === 'otros'
+      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('estado') === 'ACEPTADA'
         ? jsonResponse(500, { detail: 'Error interno' }) : list([])),
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/transferencias`);
-    await user.click(await screen.findByRole('tab', { name: 'Historial' }));
-    await user.selectOptions(await screen.findByLabelText('Participación'), 'otros');
+    await user.click(await screen.findByRole('tab', { name: 'Todas' }));
+    await user.selectOptions(await screen.findByLabelText('Estado'), 'ACEPTADA');
     await waitFor(() => expect(screen.queryByText(/Cargando transferencias/)).not.toBeInTheDocument());
-    expect(screen.getByLabelText('Participación')).toBeInTheDocument();
+    expect(screen.getByLabelText('Estado')).toBeInTheDocument();
   });
 
-  it('entre otros operadores sin resultados: los filtros siguen visibles y se informa que no hay coincidencias', async () => {
+  it('una búsqueda sin coincidencias informa que no hay resultados y conserva el texto buscado', async () => {
     routes('OPERADOR', {
-      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('participacion') === 'otros'
+      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('busqueda')
         ? list([]) : list([transfer({ estado: 'ACEPTADA', fechaTransferencia: '2026-10-08T10:30:00', esRecibida: false, puedeAceptar: false })])),
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/transferencias`);
-    await user.click(await screen.findByRole('tab', { name: 'Historial' }));
-    await user.selectOptions(await screen.findByLabelText('Participación'), 'otros');
+    await user.click(await screen.findByRole('tab', { name: 'Todas' }));
+    await user.type(screen.getByRole('textbox', { name: /Buscar por identificador/ }), 'PAC-ZZZ');
+    await user.click(screen.getByRole('button', { name: 'Buscar' }));
     expect(await screen.findByText('No hay transferencias con estos filtros.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Participación')).toHaveValue('otros');
-    expect(screen.getByLabelText('Orden')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Buscar por identificador/ })).toHaveValue('PAC-ZZZ');
   });
 
-  it('las pestañas van Todas, Recibidas, Enviadas e Historial; el historial ordena y separa mis transferencias de las de otros', async () => {
+  it('las pestañas van Todas, Recibidas y Enviadas; Todas ordena y envía los filtros al backend', async () => {
     const { calls } = routes('OPERADOR', {
       [`GET ${BASE}/transfers`]: list([transfer({ estado: 'ACEPTADA', fechaTransferencia: '2026-10-08T10:30:00', esRecibida: false, puedeAceptar: false })]),
     });
     const user = userEvent.setup();
     renderAt(`/app/instituciones/${ID}/transferencias`);
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Todas', 'Recibidas', 'Enviadas', 'Historial']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Todas', 'Recibidas', 'Enviadas']);
 
-    await user.click(screen.getByRole('tab', { name: 'Historial' }));
+    await user.click(screen.getByRole('tab', { name: 'Todas' }));
     await user.selectOptions(screen.getByLabelText('Orden'), 'antiguas');
-    await user.selectOptions(screen.getByLabelText('Participación'), 'otros');
+    await user.selectOptions(screen.getByLabelText('Estado'), 'PENDIENTE');
     await waitFor(() => {
       const last = calls.filter((call) => call.key === `GET ${BASE}/transfers`).at(-1);
       expect(new URL(`http://x${last.url}`).searchParams.get('orden')).toBe('antiguas');
-      expect(new URL(`http://x${last.url}`).searchParams.get('participacion')).toBe('otros');
+      expect(new URL(`http://x${last.url}`).searchParams.get('estado')).toBe('PENDIENTE');
     });
   });
 
@@ -280,5 +280,18 @@ describe('Transferencias enviadas e historial', () => {
     expect(screen.queryByRole('button', { name: /Aceptar|Rechazar|Cancelar/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Recibidas' })).not.toBeInTheDocument(); // solo el historial
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Todas las transferencias' })).toBeInTheDocument());
+  });
+
+  it('seleccionar todas las pendientes reúne las de todas las páginas que cumplen los filtros', async () => {
+    const pendientes = [transfer({ idTransferenciaPerfil: 't-1' }), transfer({ idTransferenciaPerfil: 't-2', paciente: { idPerfilMedicion: 'p-2', identificadorPseudonimo: 'PAC-DEF456', edad: 30, sexoModelo: 'FEMENINO' } })];
+    const { calls } = routes('PROPIETARIO', {
+      [`GET ${BASE}/transfers`]: (options, url) => (new URL(`http://x${url}`).searchParams.get('estado') === 'PENDIENTE'
+        ? jsonResponse(200, { items: pendientes, total: 2, pagina: 1, tamanioPagina: 50 }) : list([])),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/transferencias`);
+    await user.click(await screen.findByRole('button', { name: 'Seleccionar todas las pendientes' }));
+    expect(await screen.findByText('2 seleccionadas')).toBeInTheDocument();
+    expect(calls.some((call) => call.key === `GET ${BASE}/transfers` && new URL(`http://x${call.url}`).searchParams.get('estado') === 'PENDIENTE')).toBe(true);
   });
 });

@@ -850,11 +850,14 @@ def listTransfers(
     direccion: Literal["recibidas", "enviadas", "todas"] = "todas",
     estado: Literal["PENDIENTE", "ACEPTADA", "RECHAZADA", "CANCELADA"] | None = None,
     participacion: Literal["mias", "otros"] | None = None,
+    operador: uuid.UUID | None = None,
+    busqueda: Annotated[str | None, Query(max_length=100)] = None,
     orden: Literal["recientes", "antiguas"] = "recientes",
     pagina: Annotated[int, Query(ge=1)] = 1, tamanioPagina: Annotated[int, Query(ge=1, le=50)] = 20,
 ):
     return transferService.listTransfers(db, auth.user, idInstitucion, direccion=direccion, estado=estado,
-                                         participacion=participacion, orden=orden, pagina=pagina, tamanioPagina=tamanioPagina)
+                                         participacion=participacion, operador=operador, busqueda=busqueda, orden=orden,
+                                         pagina=pagina, tamanioPagina=tamanioPagina)
 
 
 @router.post("/{idInstitucion}/transfers/export", response_class=Response,

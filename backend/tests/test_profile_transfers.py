@@ -372,3 +372,32 @@ def test_el_perfil_permanece_en_la_institucion_si_el_operador_se_desvincula(db, 
     assert measurementCount(db, scene) == 2
     patients.assignResponsible(db, scene.team.moderator, scene.id, scene.profile, scene.b.idInstitucionUsuario)
     assert responsible(db, scene) == scene.b.idInstitucionUsuario
+
+
+def test_filtro_por_operador_busqueda_y_orden_en_el_listado(db, mails, scene):
+    first = request(db, scene)
+    transfers.rejectTransfer(db, scene.bUser, scene.id, first.idTransferenciaPerfil)
+    second = request(db, scene)
+    transfers.acceptTransfer(db, scene.bUser, scene.id, second.idTransferenciaPerfil)
+
+    owner = scene.team.owner
+    # Por operador: B participó (destino en ambas) y A también (origen en ambas).
+    assert transfers.listTransfers(db, owner, scene.id, operador=scene.b.idInstitucionUsuario).total == 2
+    assert transfers.listTransfers(db, owner, scene.id, operador=scene.a.idInstitucionUsuario).total == 2
+    # Orden por fecha de solicitud.
+    recientes = transfers.listTransfers(db, owner, scene.id, orden="recientes").items
+    antiguas = transfers.listTransfers(db, owner, scene.id, orden="antiguas").items
+    assert [i.idTransferenciaPerfil for i in recientes] == [i.idTransferenciaPerfil for i in reversed(antiguas)]
+    # Búsqueda por identificador seudónimo (y nombre o apellido para el propietario).
+    code = recientes[0].paciente.identificadorPseudonimo
+    assert transfers.listTransfers(db, owner, scene.id, busqueda=code[:6].lower()).total == 2
+    assert transfers.listTransfers(db, owner, scene.id, busqueda="Pérez").total == 2
+    assert transfers.listTransfers(db, owner, scene.id, busqueda="NoExiste").total == 0
+
+
+def test_busqueda_por_nombre_no_revela_pacientes_ajenos_a_un_operador(db, mails, scene):
+    request(db, scene)
+    # B (destinatario, sin el paciente a cargo) no puede averiguar el nombre buscándolo.
+    assert transfers.listTransfers(db, scene.bUser, scene.id, busqueda="Pérez").total == 0
+    # A (responsable actual) sí lo encuentra por nombre.
+    assert transfers.listTransfers(db, scene.team.operator, scene.id, busqueda="Pérez").total == 1
