@@ -1044,12 +1044,30 @@ def changeMemberRole(db: Session, actor: User, idInstitucion: uuid.UUID, idInsti
                 MeasurementProfile.fechaExpiracionDatosPersonales.is_(None)))
             if assigned:
                 raise AuthError("PACIENTES_ASIGNADOS", "Reasigná antes los pacientes a cargo de este operador.")
+        if nuevoRol == ROL_PROPIETARIO:
+            _demoteCurrentOwners(db, actor, idInstitucion, exceptRelation=idInstitucionUsuario)
         anterior = relation.rolInstitucion
         relation.rolInstitucion = nuevoRol
         registerEvent(db, "CRUD", "CAMBIAR_ROL_MIEMBRO_INSTITUCION", True, actor.idUsuario, "InstitucionUsuario",
                       idInstitucionUsuario, datosNuevos={"rolAnterior": anterior, "rolNuevo": nuevoRol})
         db.commit()
     return _memberRead(relation, db.get(User, relation.idUsuarioInvitado), nowForDb())
+
+
+def _demoteCurrentOwners(db: Session, actor: User, idInstitucion: uuid.UUID, exceptRelation: uuid.UUID) -> None:
+    """Solo puede haber un propietario a la vez: al transferir el rol, el o los propietarios activos pasan a moderador (auditado).
+    Se ejecuta en la misma transacción que la promoción, así nunca quedan dos propietarios ni ninguno."""
+    owners = db.scalars(select(InstitutionUser).where(
+        InstitutionUser.idInstitucion == idInstitucion,
+        InstitutionUser.rolInstitucion == ROL_PROPIETARIO,
+        InstitutionUser.estadoRelacion == RELACION_ACTIVO,
+        InstitutionUser.idInstitucionUsuario != exceptRelation,
+    )).all()
+    for owner in owners:
+        owner.rolInstitucion = ROL_MODERADOR
+        registerEvent(db, "CRUD", "CAMBIAR_ROL_MIEMBRO_INSTITUCION", True, actor.idUsuario, "InstitucionUsuario",
+                      owner.idInstitucionUsuario, datosNuevos={"rolAnterior": ROL_PROPIETARIO, "rolNuevo": ROL_MODERADOR,
+                                                               "motivo": "TRANSFERENCIA_PROPIETARIO"})
 
 
 # --- Invitaciones recibidas -----------------------------------------------------------------

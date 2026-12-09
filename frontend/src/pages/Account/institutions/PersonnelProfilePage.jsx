@@ -273,7 +273,15 @@ export function PersonnelProfilePage() {
           {editing ? (
             <EditMemberForm institution={institution} rol={rol} member={profile} handleOperationError={handleOperationError}
               onCancel={() => setEditing(false)}
-              onSaved={() => { setEditing(false); setNotice(`Guardamos la información profesional de ${profile.nombreCompleto}.`); load(); }} />
+              onSaved={({ ownershipTransferred } = {}) => {
+                setEditing(false);
+                setNotice(ownershipTransferred
+                  ? `${profile.nombreCompleto} es ahora el/la propietario/a de la institución. Vos pasaste a ser moderador/a.`
+                  : `Guardamos la información profesional de ${profile.nombreCompleto}.`);
+                load();
+                // Quien transfiere deja de ser propietario: se recarga la institución para que el menú y los permisos se actualicen.
+                if (ownershipTransferred) reload();
+              }} />
           ) : (
             <dl className="data-list">
               <Row label="Legajo institucional" value={profile.legajoInstitucional} />

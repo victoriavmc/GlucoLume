@@ -590,6 +590,32 @@ describe("Datos administrativos del vínculo", () => {
     expect(await screen.findByText("L-2")).toBeInTheDocument();
   });
 
+  it("el propietario transfiere la propiedad a un moderador solo después de confirmar en el modal", async () => {
+    const active = profile({
+      estadoRelacion: "ACTIVO", cuentaPendiente: false, fechaIncorporacion: "2026-10-09T10:00:00",
+      acciones: { puedeEditar: true, puedeCambiarRol: true, puedeDesvincular: true, puedeReenviar: false, puedeVerDashboard: false },
+    });
+    const { calls } = routes("PROPIETARIO", {
+      [`GET ${BASE}/personnel/r-1`]: [jsonResponse(200, active), jsonResponse(200, active)],
+      [`PATCH ${BASE}/members/r-1/rol`]: jsonResponse(200, { ...active, rolInstitucion: "PROPIETARIO" }),
+    });
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/personal/perfil/r-1`);
+    await user.click(await screen.findByRole("button", { name: "Editar información profesional de Lucía Sosa" }));
+    const form = screen.getByRole("form", { name: /Datos de Lucía Sosa/ });
+    await user.selectOptions(within(form).getByLabelText("Rol institucional"), "PROPIETARIO");
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+    const dialog = await screen.findByRole("dialog", { name: "¿Transferir la propiedad de la institución?" });
+    expect(calls.some((call) => call.key === `PATCH ${BASE}/members/r-1/rol`)).toBe(false);
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(calls.some((call) => call.key === `PATCH ${BASE}/members/r-1/rol`)).toBe(false);
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+    await user.click(await within(await screen.findByRole("dialog", { name: "¿Transferir la propiedad de la institución?" }))
+      .findByRole("button", { name: "Sí, transferir" }));
+    expect(await screen.findByText(/es ahora el\/la propietario\/a de la institución/)).toBeInTheDocument();
+    expect(calls.find((call) => call.key === `PATCH ${BASE}/members/r-1/rol`).body).toEqual({ rolInstitucion: "PROPIETARIO" });
+  });
+
   it("un moderador edita los datos de un operador", async () => {
     const operator = profile({ rolInstitucion: "OPERADOR", estadoRelacion: "ACTIVO", cuentaPendiente: false,
       fechaIncorporacion: "2026-10-09T10:00:00", nombre: "Ana", apellido: "Paz", acciones: { puedeEditar: true, puedeDesvincular: true, puedeReenviar: false, puedeVerDashboard: true } });

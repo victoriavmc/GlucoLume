@@ -13,6 +13,7 @@ import { IdCard, Mail, Pencil, UserPlus, UserRound, X } from 'lucide-react';
 import { useState } from 'react';
 
 import * as institutionsApi from '../../../api/institutionsApi.js';
+import { Modal } from '../../../components/Modal.jsx';
 import { Alert, SelectField, SubmitButton, TextField } from '../../../components/FormControls.jsx';
 import { EMAIL_PATTERN } from '../../../utils/validation.js';
 import { ROLE_LABELS, personName } from './institutionFormat.js';
@@ -221,12 +222,14 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
   const [form, setForm] = useState(initial);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [confirmingOwner, setConfirmingOwner] = useState(false);
   const adminChanges = Object.fromEntries(
     ['matriculaProfesional', 'legajoInstitucional', 'funcionProfesional']
       .filter((field) => form[field].trim() !== (initial[field] ?? '').trim())
       .map((field) => [field, form[field].trim() || null]),
   );
   const roleChanged = canChangeRole && form.rolInstitucion !== rol;
+  const transfersOwnership = roleChanged && form.rolInstitucion === 'PROPIETARIO';
   const dirty = Object.keys(adminChanges).length > 0 || roleChanged;
 
   function update(field) {
@@ -236,9 +239,7 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
     };
   }
 
-  async function handleSubmit(event) {
-    event.preventDefault();
-    if (saving || !dirty) return;
+  async function save() {
     setSaving(true);
     setError('');
     try {
@@ -248,11 +249,23 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
       if (roleChanged) {
         await institutionsApi.changeMemberRole(institution.idInstitucion, member.idInstitucionUsuario, form.rolInstitucion);
       }
-      onSaved();
+      onSaved({ ownershipTransferred: transfersOwnership });
     } catch (saveError) {
+      setConfirmingOwner(false);
       setError(handleOperationError(saveError));
       setSaving(false);
     }
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    if (saving || !dirty) return;
+    // Solo puede haber un propietario: pedir confirmación antes de transferir el rol.
+    if (transfersOwnership) {
+      setConfirmingOwner(true);
+      return;
+    }
+    save();
   }
 
   const idPrefix = `editar-${member.idInstitucionUsuario}`;
@@ -282,6 +295,25 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
           Guardar cambios
         </SubmitButton>
       </div>
+      {confirmingOwner && (
+        <Modal title="¿Transferir la propiedad de la institución?" role="dialog"
+          onClose={saving ? () => {} : () => setConfirmingOwner(false)}
+          actions={(
+            <>
+              <button type="button" className="btn btn-ghost" disabled={saving} onClick={() => setConfirmingOwner(false)}>Cancelar</button>
+              <button type="button" className="btn btn-primary" disabled={saving} aria-busy={saving || undefined} onClick={save}>
+                {saving && <span className="spinner" aria-hidden="true" />} Sí, transferir
+              </button>
+            </>
+          )}>
+          <p>
+            ¿Estás seguro de que querés que <b>{personName(member)}</b> sea el/la nuevo/a propietario/a de «{institution.nombre}»?
+          </p>
+          <p className="field-hint">
+            Solo puede haber un propietario a la vez: vos pasás a ser moderador/a y {personName(member)} queda como único/a propietario/a.
+          </p>
+        </Modal>
+      )}
     </form>
   );
 }
