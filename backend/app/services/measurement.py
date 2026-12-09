@@ -1041,7 +1041,8 @@ def _evolution(db: Session, idPerfilMedicion: uuid.UUID | None, dias: int, desde
             key = condition or "NO_INFORMADA"
             byCondition[key] = byCondition.get(key, 0) + amount
         latest = db.execute(select(Measurement.fechaHoraInicio, Measurement.modoMedicion, Measurement.origenGlucosa)
-                            .where(Measurement.idPerfilMedicion == idPerfilMedicion, Measurement.estadoMedicion == COMPLETADA)
+                            .where(Measurement.idPerfilMedicion == idPerfilMedicion, Measurement.estadoMedicion == COMPLETADA,
+                                   Measurement.fechaHoraInicio < nowForDb())
                             .order_by(Measurement.fechaHoraInicio.desc()).limit(1)).first()
         summary = EvolutionSummary(
             total=sum(amount for _, _, amount in counts), experimentales=sum(amount for flag, _, amount in counts if not flag),

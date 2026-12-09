@@ -77,6 +77,7 @@ from app.schemas.device import (
 from app.services import institution as institutions
 from app.services import schemaCompat
 from app.services.audit import registerEvent
+from app.utils.timeZone import nowForDb
 
 OPERATIVO, EN_MANTENIMIENTO, FUERA_DE_SERVICIO, BAJA = "OPERATIVO", "EN_MANTENIMIENTO", "FUERA_DE_SERVICIO", "BAJA"
 ESTADOS = (OPERATIVO, EN_MANTENIMIENTO, FUERA_DE_SERVICIO, BAJA)
@@ -462,7 +463,7 @@ def listMeasurements(db: Session, scope: Scope, idDispositivo: uuid.UUID, pagina
         .join(MeasurementProfile, MeasurementProfile.idPerfilMedicion == Measurement.idPerfilMedicion)
         .outerjoin(InstitutionUser, InstitutionUser.idInstitucionUsuario == MeasurementProfile.idInstitucionUsuarioResponsable)
         .outerjoin(Institution, Institution.idInstitucion == InstitutionUser.idInstitucion)
-        .where(Measurement.idDispositivo == device.idDispositivo)
+        .where(Measurement.idDispositivo == device.idDispositivo, Measurement.fechaHoraInicio < nowForDb())  # nunca futuras
     )
     if scope.idInstitucion is not None:
         query = query.where(InstitutionUser.idInstitucion == scope.idInstitucion)
@@ -486,7 +487,7 @@ def _statusCounts(db: Session, device: Device, *conditions) -> dict:
     """Conteos por estado de las mediciones del dispositivo que cumplen `conditions` (sobre el perfil). Sin valores clínicos."""
     query = (select(Measurement.estadoMedicion, func.count(), func.max(Measurement.fechaHoraInicio), func.min(Measurement.fechaHoraInicio))
              .join(MeasurementProfile, MeasurementProfile.idPerfilMedicion == Measurement.idPerfilMedicion)
-             .where(Measurement.idDispositivo == device.idDispositivo, *conditions)
+             .where(Measurement.idDispositivo == device.idDispositivo, Measurement.fechaHoraInicio < nowForDb(), *conditions)
              .group_by(Measurement.estadoMedicion))
     counts = {"total": 0, "completadas": 0, "canceladas": 0, "invalidas": 0, "enCurso": 0, "ultimaMedicion": None,
               "primeraMedicion": None}

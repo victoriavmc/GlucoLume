@@ -123,7 +123,7 @@ def _summary(db: Session, profileIds, start: datetime, end: datetime | None, hid
         completadas=db.scalar(select(func.count()).select_from(Measurement).where(*completed)) or 0,
         enPeriodo=db.scalar(select(func.count()).select_from(Measurement).where(
             *completed, *_inPeriod(Measurement.fechaHoraInicio, start, end))) or 0,
-        ultimaMedicion=db.scalar(select(func.max(Measurement.fechaHoraInicio)).where(*completed)),
+        ultimaMedicion=db.scalar(select(func.max(Measurement.fechaHoraInicio)).where(*completed)),  # sin futuras (vía `scope`)
         ultimaGlucosa=_last(db, scope, Measurement.glucosaEstimada),
         ultimaSpo2=_last(db, scope, Measurement.spo2),
         ultimaFrecuencia=_last(db, scope, Measurement.frecuenciaCardiaca),
@@ -630,7 +630,8 @@ def _performedAll(idInstitucion: uuid.UUID, relId: uuid.UUID):
     """Mediciones que el operador (vínculo relId) inició en la institución, sin importar el período ni el estado."""
     return (select(Measurement).join(Audit, Audit.idRegistro == Measurement.idMedicion).where(
         Audit.tablaAfectada == "Medicion", Audit.accion == "INICIAR_MEDICION", Audit.idRelacionado == relId,
-        Measurement.idPerfilMedicion.in_(_institutionProfileIds(idInstitucion))))
+        Measurement.idPerfilMedicion.in_(_institutionProfileIds(idInstitucion)),
+        Measurement.fechaHoraInicio < nowForDb()))  # nunca mediciones futuras
 
 
 def operatorCharts(db: Session, actor: User, idInstitucion: uuid.UUID, idOperador: str, dias: int = 30,
@@ -667,7 +668,8 @@ def operatorDashboard(db: Session, actor: User, idInstitucion: uuid.UUID, idOper
     # Última medición COMPLETADA de cada paciente listado, sea experimental o DEMO (una medición DEMO también es un registro del paciente).
     listedIds = [row[0].idPerfilMedicion for row in assignedRows[:MAX_LISTED]]
     latest = select(Measurement.idPerfilMedicion.label("perfil"), func.max(Measurement.fechaHoraInicio).label("momento")).where(
-        Measurement.idPerfilMedicion.in_(listedIds), Measurement.estadoMedicion == COMPLETADA).group_by(Measurement.idPerfilMedicion).subquery()
+        Measurement.idPerfilMedicion.in_(listedIds), Measurement.estadoMedicion == COMPLETADA,
+        Measurement.fechaHoraInicio < now).group_by(Measurement.idPerfilMedicion).subquery()
     lastByProfile = {row[0]: row for row in db.execute(
         select(Measurement.idPerfilMedicion, Measurement.fechaHoraInicio, Measurement.modoMedicion, Measurement.origenGlucosa)
         .join(latest, (Measurement.idPerfilMedicion == latest.c.perfil) & (Measurement.fechaHoraInicio == latest.c.momento))

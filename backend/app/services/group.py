@@ -834,7 +834,8 @@ def _completed(profile: MeasurementProfile, *, experimentalOnly: bool = False):
     """Mediciones COMPLETADAS del perfil del dueño, hayan sido antes o después de crear el grupo (pertenecen a su perfil, no al grupo).
     VISIBILIDAD: incluye las pruebas DEMO (identificadas por `esDemo`). ELEGIBILIDAD estadística: `experimentalOnly=True` las excluye."""
     query = select(Measurement).where(Measurement.idPerfilMedicion == profile.idPerfilMedicion,
-                                      Measurement.estadoMedicion == MEDICION_COMPLETADA)
+                                      Measurement.estadoMedicion == MEDICION_COMPLETADA,
+                                      Measurement.fechaHoraInicio < nowForDb())  # nunca mediciones futuras
     return query.where(NOT_DEMO) if experimentalOnly else query
 
 
@@ -873,7 +874,8 @@ def sharedNotices(
     profile = _authorizedProfile(db, actor, idGrupo, idGrupoUsuario, "notificaMedicion")
     limite = max(1, min(limite, MAX_PAGE_SIZE))
     pagina = max(1, pagina)
-    where = (Measurement.idPerfilMedicion == profile.idPerfilMedicion, Measurement.estadoMedicion == MEDICION_COMPLETADA)
+    where = (Measurement.idPerfilMedicion == profile.idPerfilMedicion, Measurement.estadoMedicion == MEDICION_COMPLETADA,
+             Measurement.fechaHoraInicio < nowForDb())  # nunca mediciones futuras
     total = db.scalar(select(func.count()).select_from(Measurement).where(*where)) or 0
     moments = db.scalars(select(Measurement.fechaHoraInicio).where(*where)
                          .order_by(Measurement.fechaHoraInicio.desc()).offset((pagina - 1) * limite).limit(limite)).all()
