@@ -5,6 +5,8 @@ import pytest
 from app.core.exceptions import AuthError
 from app.models.institutionUser import InstitutionUser
 from app.services import institution as institutions
+from tests.test_account_lifecycle import newPatient
+from tests.test_institution_patients import addOperator
 from tests.test_personnel_export import *  # noqa: F401,F403 - fixtures y helpers
 
 
@@ -41,6 +43,32 @@ def test_un_operador_sin_pacientes_cambia_de_rol(db, mails, team):
     link = relationOf(db, team, team.operator).idInstitucionUsuario
     member = institutions.changeMemberRole(db, team.owner, team.id, link, "MODERADOR")
     assert member.rolInstitucion == "MODERADOR"
+
+
+def test_un_operador_con_pacientes_no_cambia_de_rol_sin_reasignarlos(db, mails, team):
+    link = relationOf(db, team, team.operator)
+    newPatient(db, team, team.operator)
+    error = expectError("PACIENTES_ASIGNADOS", institutions.changeMemberRole, db, team.owner, team.id, link.idInstitucionUsuario, "MODERADOR")
+    assert "Reasigná antes" in error.message
+    db.expire_all()
+    assert db.get(InstitutionUser, link.idInstitucionUsuario).rolInstitucion == "OPERADOR"
+
+
+def test_reasignar_y_cambiar_el_rol_es_una_sola_operacion(db, mails, team):
+    from app.models.measurementProfile import MeasurementProfile
+    from app.schemas.institution import MemberRoleRequest
+    from app.schemas.offboarding import OffboardAssignment
+    from app.services import operatorOffboarding as offboarding
+
+    link = relationOf(db, team, team.operator)
+    patient = newPatient(db, team, team.operator)
+    target = addOperator(db, team)  # segundo operador activo: destino de la reasignación
+    data = MemberRoleRequest(rolInstitucion="MODERADOR", asignaciones=[
+        OffboardAssignment(idPerfilMedicion=patient.idPerfilMedicion, idOperadorNuevo=target.idInstitucionUsuario)])
+    member = offboarding.changeRole(db, team.owner, team.id, link.idInstitucionUsuario, "MODERADOR", data)
+    assert member.rolInstitucion == "MODERADOR"
+    db.expire_all()
+    assert db.get(MeasurementProfile, patient.idPerfilMedicion).idInstitucionUsuarioResponsable == target.idInstitucionUsuario
 
 
 def test_la_ruta_de_cambio_de_rol_se_documenta_sin_errores():

@@ -1023,9 +1023,13 @@ def _canEditMember(membership: Membership, target: InstitutionUser) -> bool:
 ROLE_CHANGE_TARGETS = {ROL_PROPIETARIO: (ROL_MODERADOR, ROL_OPERADOR, ROL_PROPIETARIO), ROL_MODERADOR: (ROL_MODERADOR, ROL_OPERADOR)}
 
 
-def changeMemberRole(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, nuevoRol: str) -> MemberRead:
+def changeMemberRole(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, nuevoRol: str,
+                     prepare: Callable[[Session, InstitutionUser, datetime], None] | None = None) -> MemberRead:
     """Cambia el rol institucional de un moderador u operador (propietario a moderadores y operadores; moderador, a otros moderadores y
-    operadores). No cambia la cuenta Usuario. Un operador con pacientes a cargo primero se reasigna. Auditado."""
+    operadores). No cambia la cuenta Usuario. Un operador con pacientes a cargo primero se reasigna. Auditado.
+
+    `prepare` (si se pasa) reasigna los pacientes del operador que deja el rol con el vínculo bloqueado, dentro de la MISMA transacción
+    del cambio: o cambia el rol y quedan reasignados, o no cambia nada (como en revokeMember)."""
     membership = requireMembership(db, actor, idInstitucion)
     relation = db.get(InstitutionUser, idInstitucionUsuario)
     if relation is None or relation.idInstitucion != idInstitucion or relation.estadoRelacion != RELACION_ACTIVO:
@@ -1039,11 +1043,22 @@ def changeMemberRole(db: Session, actor: User, idInstitucion: uuid.UUID, idInsti
         raise _forbidden()
     if nuevoRol != relation.rolInstitucion:
         if relation.rolInstitucion == ROL_OPERADOR and nuevoRol != ROL_OPERADOR:
-            assigned = db.scalar(select(func.count()).select_from(MeasurementProfile).where(
-                MeasurementProfile.idInstitucionUsuarioResponsable == relation.idInstitucionUsuario,
-                MeasurementProfile.fechaExpiracionDatosPersonales.is_(None)))
-            if assigned:
-                raise AuthError("PACIENTES_ASIGNADOS", "Reasigná antes los pacientes a cargo de este operador.")
+            if prepare is not None:
+                relation = lockRelation(db, idInstitucionUsuario) or relation
+                try:
+                    prepare(db, relation, nowForDb())
+                except BaseException:
+                    db.rollback()  # nada de la reasignación queda a medias
+                    raise
+                if reassignments.activeProfileCount(db, relation.idInstitucionUsuario):
+                    db.rollback()
+                    raise AuthError("PACIENTES_ASIGNADOS", "Reasigná antes los pacientes a cargo de este operador.")
+            else:
+                assigned = db.scalar(select(func.count()).select_from(MeasurementProfile).where(
+                    MeasurementProfile.idInstitucionUsuarioResponsable == relation.idInstitucionUsuario,
+                    MeasurementProfile.fechaExpiracionDatosPersonales.is_(None)))
+                if assigned:
+                    raise AuthError("PACIENTES_ASIGNADOS", "Reasigná antes los pacientes a cargo de este operador.")
         if nuevoRol == ROL_PROPIETARIO:
             _demoteCurrentOwners(db, actor, idInstitucion, exceptRelation=idInstitucionUsuario)
         anterior = relation.rolInstitucion
