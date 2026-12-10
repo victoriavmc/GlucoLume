@@ -61,17 +61,17 @@ Antes de implementar se revisaron los modelos SQLAlchemy (`backend/app/models/`)
 
 | Entidad | Cantidad | Detalle |
 |---|---:|---|
-| Usuarios | 21 | 7 individuales + 14 institucionales |
+| Usuarios | 21 | 9 individuales + 12 institucionales |
 | Credenciales locales | 21 | una por cuenta, con hash |
-| Consentimientos | 14 | política y datos experimentales de las 7 cuentas individuales |
-| Instituciones | 3 | A (consultorio), B (clínica), C (consultorio, del propietario A) |
-| Vínculos institucionales | 15 | 3 propietarios, 4 moderadores, 8 operadores (cada moderador incorpora a dos: el 1 a los operadores 1 y 2, el 2 a los 3 y 4) |
-| Grupo familiar | 1 | administrador + 5 integrantes (6 vínculos) |
-| Dispositivos | 6 | 2 individuales, 2 en A, 2 en B |
-| Perfiles de medición | 39 | 7 individuales + 32 pacientes |
-| Pacientes asignados | 32 | A: 16 (3/5/4/4 por operador) · B: 16 (4/3/5/4) |
-| Cómo llegó cada paciente | 32 | 12 dados de alta por el propio operador · 10 dados de alta por un moderador y asignados a un operador · 10 transferidos entre operadores (transferencia aceptada) |
-| Mediciones individuales | 30.848 | 9 cuentas desde el 1/1/2022 hasta el 16/12/2026 13:40. Cinco cuentas miden todos los días (2 o 3 por día); cuatro, cada 1, 2 o 3 días (1 a 3 por día de medición) según `CADENCIA_POR_CUENTA` |
+| Consentimientos | 18 | política y datos experimentales de las 9 cuentas individuales |
+| Instituciones | 2 | Institución Demo 1 (clínica, CUIT 30700000016) e Institución Demo 2 (consultorio, CUIT 30700000024) |
+| Vínculos institucionales | 12 | 2 propietarios, 2 moderadores, 8 operadores (`institucion1..12`) |
+| Grupo familiar | 1 | administrador + 7 integrantes (8 vínculos) |
+| Dispositivos | 13 | 9 individuales, 2 en la Institución 1, 2 en la Institución 2 |
+| Perfiles de medición | 63 | 9 individuales + 54 pacientes institucionales (25 en la Institución 1, 29 en la Institución 2) |
+| Pacientes asignados | 54 | solo a operadores, entre 5 y 8 por operador. Los propietarios y moderadores no tienen pacientes |
+| Mediciones individuales | 31.110 | 9 cuentas desde el 1/1/2022 hasta el 22/12/2026 14:00. Cinco cuentas miden todos los días (2 o 3 por día); cuatro, cada 1, 2 o 3 días (1 a 3 por día de medición) según `CADENCIA_POR_CUENTA` |
+| Mediciones institucionales | 286 | entre 1 y 9 por paciente, en días distintos desde su alta hasta el 22/12/2026. Cada paciente mide con uno de los dos dispositivos de su institución |
 
 ---
 
@@ -299,6 +299,8 @@ Resultados de esta implementación: [§10](#10-resultados-de-las-pruebas).
 ## 11. Inventario de cuentas (sin contraseñas)
 
 Versión para el anexo académico. Las contraseñas están solo en el archivo privado.
+
+> **Nota:** las tablas de esta sección son de un diseño anterior (3 instituciones, otras claves). El inventario vigente, generado por el seeder, está en [`DATOS_DEMO_INVENTARIO.md`](DATOS_DEMO_INVENTARIO.md).
 
 Generado por `app/demo/inventory.py` para la fecha de ancla 2026-11-04. Todas las cuentas son sintéticas: los correos usan el dominio reservado `example.com`, los documentos llevan el prefijo `DEMO` y los dispositivos son `DEMO-DISP-*`. Las contraseñas están solo en el archivo privado de credenciales (fuera del repositorio).
 
