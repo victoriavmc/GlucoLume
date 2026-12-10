@@ -480,15 +480,20 @@ PACIENTES_INSTITUCIONALES: tuple[DemoPatient, ...] = _pacientesInstitucionales()
 
 
 def patientMeasurementsFor(paciente: DemoPatient) -> tuple[MeasurementSpec, ...]:
-    """1 a 9 mediciones por paciente, en días distintos entre su alta y DATA_END_DATE, en orden cronológico."""
+    """1 a 9 mediciones por paciente, en días distintos entre su alta y DATA_END_DATE, en orden cronológico. Como en las cuentas
+    individuales, la última medición del paciente es el día de cierre a las DATA_END_HOUR:DATA_END_MINUTE (14:00)."""
     rng = random.Random(f"demo-mediciones-paciente:{paciente.key}")
     diasDisponibles = (DATA_END_DATE - paciente.alta).days
-    dias = sorted(rng.sample(range(diasDisponibles + 1), k=rng.randint(1, 9)), reverse=True)
+    cantidad = rng.randint(1, 9)
+    previos = sorted(rng.sample(range(1, diasDisponibles + 1), k=cantidad - 1), reverse=True)  # sin contar el día de cierre
     baseBpm = 62 + rng.randint(0, 14)
-    return tuple(
-        _spec(paciente.key, index, dayOffset, rng.randint(7, 21), rng.randint(0, 59), _estado(rng), rng, baseBpm)
-        for index, dayOffset in enumerate(dias)
-    )
+    out: list[MeasurementSpec] = []
+    for index, dayOffset in enumerate(previos + [0]):
+        if dayOffset == 0:
+            out.append(_spec(paciente.key, index, 0, DATA_END_HOUR, DATA_END_MINUTE, ESTADO_COMPLETADA, rng, baseBpm))
+        else:
+            out.append(_spec(paciente.key, index, dayOffset, rng.randint(7, 21), rng.randint(0, 59), _estado(rng), rng, baseBpm))
+    return tuple(out)
 
 
 def institutionalMeasurements() -> tuple[tuple[DemoPatient, tuple[MeasurementSpec, ...]], ...]:
