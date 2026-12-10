@@ -214,12 +214,11 @@ def test_el_instalador_sql_carga_los_mismos_objetivos_que_el_backend():
 
 def test_la_vigencia_del_instalador_cubre_todo_el_historial_demo():
     """Regresión: la matriz se cargaba con vigencia desde HOY; las mediciones demo (anteriores) quedaban sin matriz vigente y el
-    detalle mostraba «SIN_MATRIZ» aunque la matriz estuviera ACTIVA."""
-    from app.demo import seeder
-
+    detalle mostraba «SIN_MATRIZ» aunque la matriz estuviera ACTIVA. La carga demo (database/demo/cargar_datos_demo.sql) usa la referencia
+    general desde 2022 y termina el 22/12/2026."""
     sql = INSTALADOR.read_text(encoding="utf-16")  # SSMS lo guarda en UTF-16 con BOM
     match = re.search(r"N'GLOBAL', CAST\(N'([\d-]+)' AS DATE\),\s*CAST\(N'([\d-]+)' AS DATE\)", sql)
     assert match, "El instalador debe fijar fechaVigenciaDesde y fechaVigenciaHasta explícitas."
     desde, hasta = date.fromisoformat(match.group(1)), date.fromisoformat(match.group(2))
-    assert desde <= seeder.HISTORY_START
-    assert hasta >= seeder.DATA_END_DATE
+    assert desde <= date(2022, 1, 1)
+    assert hasta >= date(2026, 12, 22)

@@ -1,13 +1,14 @@
-# Flujo de conexión de cuentas individuales (CP-04, CP-05, CP-08, CP-14, CP-15, CP-16, CP-17). Ejecutar desde backend/:
+# Flujo de conexión de cuentas individuales (CP-04, CP-05, CP-08, CP-14, CP-15, CP-16). Ejecutar desde backend/:
 #     python -m pytest tests/test_individual_device_flujo.py -v
-# Las cuentas demo NO tienen reglas especiales: su única diferencia son los datos generados (dispositivo y vínculo ya existentes).
+# Las cuentas demo NO tienen reglas especiales: su única diferencia son los datos cargados (dispositivo y vínculo ya existentes, como los
+# deja database/demo/cargar_datos_demo.sql). Que cada cuenta individual demo tenga su dispositivo operativo vinculado (antes CP-17) lo
+# comprueban los autocontroles de ese script.
 
 import pytest
 from sqlalchemy import func, select
 
 from app.acquisition.telemetry import hub
 from app.core.exceptions import AuthError
-from app.demo import seeder
 from app.models.accountDeviceLink import AccountDeviceLink
 from app.models.device import Device
 from app.models.measurement import Measurement
@@ -15,7 +16,6 @@ from app.services import device as devices
 from app.services import individualDevice
 from app.services import telemetry as telemetryService
 from tests.test_account_deletion import db, engine, mails, makeUser  # noqa: F401 - fixtures
-from tests.test_demo_seed import actor, seeded  # noqa: F401 - fixtures y helpers del generador demo
 from tests.test_individual_device_reuse import _logicalDevices, cuentaA  # noqa: F401 - fixture
 from tests.test_telemetry import FakeBridge, clock, freshHub, measuring, startFor  # noqa: F401 - fixtures
 from tests.test_audit import admin  # noqa: F401 - fixture
@@ -31,8 +31,17 @@ def _deviceCount(db) -> int:
     return db.scalar(select(func.count()).select_from(Device)) or 0
 
 
-def _demoIndividuals():
-    return [a for a in seeder.ACCOUNTS if a.individual]
+@pytest.fixture
+def cuentaDemo(db, mails):  # noqa: F811
+    """Cuenta individual como la deja la carga demo: dispositivo DEMO-DISP-IND-01 operativo y ya vinculado a la cuenta."""
+    user = makeUser(db, email="individuo1@example.com", usuario="individuo1")
+    device = Device(codigoDispositivo="DEMO-DISP-IND-01", nombre="Dispositivo DEMO de individuo1 (sintético)", modelo="GlucoLume DEMO",
+                    modeloSensor="MAX30100", versionFirmware="demo-1.0", estado="OPERATIVO")
+    db.add(device)
+    db.flush()
+    db.add(AccountDeviceLink(idUsuario=user.idUsuario, idDispositivo=device.idDispositivo))
+    db.commit()
+    return user
 
 
 def _failingAudit(*args, **kwargs):
@@ -41,15 +50,8 @@ def _failingAudit(*args, **kwargs):
 
 # --- CP-04 / CP-05: cuenta demo reutiliza el dispositivo generado (también tras reconectar) ---------------------------------
 
-def test_cp04_el_generador_demo_vincula_un_dispositivo_operativo_a_cada_cuenta_individual(db, seeded):  # noqa: F811
-    for a in _demoIndividuals():
-        link = _linkOf(db, actor(db, a.key))
-        device = db.get(Device, link.idDispositivo)
-        assert device is not None and device.estado == "OPERATIVO", a.key
-
-
-def test_cp04_conectar_una_cuenta_demo_reutiliza_el_dispositivo_generado(db, seeded, bridgeFixture):  # noqa: F811
-    user = actor(db, _demoIndividuals()[0].key)
+def test_cp04_conectar_una_cuenta_demo_reutiliza_el_dispositivo_generado(db, cuentaDemo, bridgeFixture):  # noqa: F811
+    user = cuentaDemo
     before = _deviceCount(db)
     expected = _linkOf(db, user).idDispositivo
     bridgeFixture.seconds(1)
@@ -58,8 +60,8 @@ def test_cp04_conectar_una_cuenta_demo_reutiliza_el_dispositivo_generado(db, see
     assert _deviceCount(db) == before and _linkOf(db, user).idDispositivo == expected
 
 
-def test_cp05_reconectar_despues_de_cerrar_sesion_conserva_el_identificador(db, seeded, bridgeFixture):  # noqa: F811
-    user = actor(db, _demoIndividuals()[0].key)
+def test_cp05_reconectar_despues_de_cerrar_sesion_conserva_el_identificador(db, cuentaDemo, bridgeFixture):  # noqa: F811
+    user = cuentaDemo
     expected = _linkOf(db, user).idDispositivo
     for _ in range(2):  # cierre de sesión: la conexión se libera y se vuelve a establecer
         hub.reset()
@@ -69,8 +71,8 @@ def test_cp05_reconectar_despues_de_cerrar_sesion_conserva_el_identificador(db, 
 
 # --- CP-08: el administrador deja fuera de servicio el dispositivo demo ------------------------------------------------------
 
-def test_cp08_dispositivo_demo_fuera_de_servicio_se_sustituye_y_luego_se_reutiliza(db, seeded, bridgeFixture):  # noqa: F811
-    user = actor(db, _demoIndividuals()[0].key)
+def test_cp08_dispositivo_demo_fuera_de_servicio_se_sustituye_y_luego_se_reutiliza(db, cuentaDemo, bridgeFixture):  # noqa: F811
+    user = cuentaDemo
     old = db.get(Device, _linkOf(db, user).idDispositivo)
     old.estado = "FUERA_DE_SERVICIO"
     db.commit()
@@ -153,14 +155,6 @@ def test_cp16_tras_el_cambio_la_siguiente_conexion_sustituye_el_dispositivo(db, 
     replacement = individualDevice.connectTestDevice(db, user)
     assert replacement.idDispositivo != device.idDispositivo
     assert _linkOf(db, user).idDispositivo == replacement.idDispositivo
-
-
-# --- CP-17: integridad del generador demo (no una condición en producción) ---------------------------------------------------
-
-def test_cp17_el_generador_demo_no_deja_cuentas_individuales_sin_dispositivo(db, seeded):  # noqa: F811
-    linked = {row.idUsuario for row in db.scalars(select(AccountDeviceLink)).all()}
-    missing = [a.key for a in _demoIndividuals() if actor(db, a.key).idUsuario not in linked]
-    assert missing == [], f"cuentas demo sin dispositivo vinculado: {missing}"
 
 
 def test_cp16_la_comprobacion_avisa_que_el_dispositivo_ya_no_esta_operativo_y_no_registra_otro(db, cuentaA, bridgeFixture):  # noqa: F811

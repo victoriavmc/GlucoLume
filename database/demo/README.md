@@ -1,48 +1,100 @@
-# Demo: datos genéricos de GlucoLume
+# Demo: datos de demostración de GlucoLume
 
-Carpeta para cargar datos ficticios en una base de GlucoLume. Todo lo que aparece aquí es de prueba: nombres, correos y mediciones son inventados (salvo los correos que la persona responsable indicó para algunas cuentas).
+Todo lo que carga esta carpeta es ficticio: nombres, documentos y mediciones son inventados. Los correos son genéricos (`@example.com`), salvo los tres que la persona responsable pidió para `individuo2`, `institucion1` e `institucion3`.
 
-## Script único: `cargar_datos_demo.sql`
+## Seeder único: `cargar_datos_demo.sql`
 
-Carga en una sola ejecución:
+Es la única carga demo del proyecto (el seeder en Python `app/demo/seeder.py` y su CLI `demoSeed` se retiraron). En una sola ejecución carga:
 
-1. **Matriz de referencia ADA** (`dbo.Matriz` y `dbo.ReglaMatriz`).
-2. **Administrador del sistema**: `glucolume` (tipo `ADMINISTRADOR_PLATAFORMA`).
-3. **Cuentas individuales**: `individuo1` a `individuo9`, con un grupo familiar (`individuo2` propietario) y mediciones desde el alta escalonada de cada perfil (2022 a oct/2026) hasta el 16/12/2026 13:40, para los 59 perfiles con mediciones: antes de 2026, 1 o 2 por mes; del 1/1 al 31/10/2026, 1 a 3 por semana; del 1/11 al 16/12/2026, 2 o 3 por día, todos los días.
-4. **Cuentas institucionales** (`institucion1` a `institucion12`):
-   - Institución 1 (1,5 años): propietario `institucion1`, moderador `institucion4`, operadores `institucion3`, `6`, `7` y `8`.
-   - Institución 2 (1 año): propietario `institucion2`, moderador `institucion5`, operadores `institucion9`, `10`, `11` y `12`.
-   - Cada operador tiene de 5 a 8 pacientes, con 1 a 9 mediciones por paciente. Los moderadores no tienen pacientes.
+1. **Matriz de referencia ADA v1** (`dbo.Matriz`, `dbo.ReglaMatriz` y `dbo.usp_GlucoLume_CompararGlucosa`), vigente de 2020 a 2028.
+2. **Administrador del sistema** `glucolume`.
+3. **Cuentas individuales** `individuo1` a `individuo9` y **grupos familiares**:
 
-Todas las cuentas usan **una sola contraseña**, cargada en `@HashPassword` (ver abajo).
+   | Cuenta | Grupo y rol | Permisos habilitados |
+   |---|---|---|
+   | individuo1 | Sin grupo | No aplica |
+   | individuo2 | Grupo A, administrador | Ninguno |
+   | individuo3 | Grupo A, miembro | Solo datos básicos del perfil |
+   | individuo4 | Grupo A, miembro | Solo última medición |
+   | individuo5 | Grupo A, miembro | Solo historial de mediciones |
+   | individuo6 | Grupo A, miembro | Solo aviso de medición |
+   | individuo7 | Grupo A, miembro | Los cuatro permisos |
+   | individuo8 | Grupo B, administrador | Ninguno |
+   | individuo9 | Grupo B, miembro | Solo última medición |
 
-El listado de cuentas, instituciones y pacientes está en `cuentas_datos_demo.xlsx`.
+4. **Cuentas institucionales** `institucion1` a `institucion12` e **instituciones**:
 
-### Antes de ejecutar
+   | Institución | Alta | Propietario | Moderadores | Operadores (pacientes) |
+   |---|---|---|---|---|
+   | A · Centro de Salud Demo Norte | 09/06/2025 | institucion1 | institucion2, institucion8 | institucion3 (4), institucion4 (3), institucion5 (4) |
+   | B · Clínica Demo Central | 09/12/2025 | institucion1 | institucion9, institucion10 | institucion3 (3), institucion6 (5) |
+   | C · Consultorios Demo Sur | 09/09/2025 | institucion2 | institucion11, institucion12 | institucion4 (3), institucion7 (6) |
 
-1. Hacer un respaldo de la base.
-2. Generar el hash de la contraseña común con el backend (desde la carpeta del repo) y pegar la salida (empieza con `$argon2`) en `@HashPassword`, dentro de `cargar_datos_demo.sql`:
-   ```powershell
-   docker compose run --rm backend python -c "from app.core.security import hashPassword; print(hashPassword('TU_CONTRASEÑA'))"
-   ```
+   28 pacientes con 3 o 9 mediciones cada uno (168 en total), desde su alta y en fechas distintas.
 
-### Limpieza de cargas anteriores
+5. **Mediciones individuales** de cada cuenta, con horarios variados:
+   - del 20/01/2024 al 01/10/2026: 1 o 2 por día con registros, cada 2 o 3 días;
+   - del 02/10/2026 al 22/12/2026: 2 o 3 por día con registros, días seguidos o con un solo día sin mediciones entre medio.
+   - El miércoles 09/12/2026 hay mediciones a las 13:00 y a las 13:45 (hora de Formosa), repartidas entre cuentas individuales y un paciente de cada operador.
 
-Antes de cargar, el script borra los datos demo de cargas anteriores (variable `@LimpiarDemoAnterior = 1`, activa por defecto):
+Las altas de las 22 cuentas están en días distintos de enero de 2024, en el orden que piden las relaciones (cuentas → grupos → instituciones → roles → pacientes → mediciones).
 
-- Cuentas `individuo1..9`, `institucion1..12`, `demo-prop-*`, `demo-mod-*`, `demo-op-*` y cualquier cuenta con correo `demo.*@example.com`.
-- Instituciones demo (por CUIT o por nombre `Institución Demo`, `Consultorio DEMO`, `Clínica DEMO`, `Laboratorio DEMO`).
-- Dispositivos `DEMO-DISP-*` y el grupo `Grupo familiar DEMO`.
-- Todo lo que depende de esos datos: vínculos, perfiles, mediciones, suscripciones y **la auditoría asociada a esas cuentas e instituciones**.
+**Mediciones desde la matriz.** El plan de mediciones no trae valores de glucosa: para cada medición, el script elige la matriz activa y vigente (la de la institución o, si no tiene, la global) y la regla que corresponde por sexo, edad, comida y minutos desde la comida, igual que `app/services/matrix.py`. La glucosa sale del rango de esa regla (`glucosaMinReferencia`–`glucosaMaxReferencia`), y la medición queda con su `idMatriz` e `idReglaMatriz`. Son mediciones de origen `DEMO` (como el firmware de prueba): la app las muestra identificadas como prueba y no las suma a los indicadores experimentales.
 
-No borra el administrador `glucolume` ni cuentas reales. Si no hay datos anteriores, no borra nada. Todo corre en una sola transacción: si algo falla, no se borra ni se carga nada.
+**Fechas.** Se guardan en hora de Argentina (UTC−3), la convención de `app/utils/timeZone.py`; Formosa usa la misma hora. La auditoría se guarda en UTC, como hace la app. Las mediciones posteriores a la fecha actual no se muestran hasta que llega su fecha.
 
-Antes de ejecutar: respaldo completo de la base (la auditoría borrada no se recupera salvo desde el respaldo).
+**Desde 2022.** La matriz cubre la referencia general 2022–2026. Del historial anterior no se conserva ninguna medición de 2022 o 2023: las cuentas se crean en enero de 2024 y ninguna medición puede ser anterior a su cuenta, a su institución, al vínculo del operador o al alta del paciente.
 
-### Ejecución
+El listado de lo que efectivamente quedó cargado (cuentas, correos, altas, roles, permisos, pacientes y recuentos) está en `GlucoLume_Datos_Demo.xlsx`. La contraseña no figura en la planilla.
+
+## Contraseña común: un solo parámetro
+
+Todas las cuentas usan la misma contraseña. El script recibe su hash en la variable `HASH_CONTRASENA_DEMO`, generado con el mecanismo de GlucoLume (`hashPassword` de `app/core/security.py`, Argon2). Desde `backend/` (pide la contraseña sin mostrarla):
 
 ```powershell
-sqlcmd -S <servidor> -d GlucoLume -E -C -I -b -f 65001 -v CONFIRMAR="ACTUALIZAR_MATRIZ_REFERENCIA" -i cargar_datos_demo.sql
+python -c "import getpass; from app.core.security import hashPassword; print(hashPassword(getpass.getpass('Contraseña demo: ')))"
 ```
 
-La variable `CONFIRMAR` habilita la carga de la matriz. Si ya existen cuentas `glucolume`, `individuo1..9`, `institucion1..12`, instituciones o dispositivos de esta carga, el script se detiene sin cambiar nada (`THROW`).
+Con Docker, desde la carpeta del repo:
+
+```powershell
+docker compose run --rm backend python -c "import getpass; from app.core.security import hashPassword; print(hashPassword(getpass.getpass('Contraseña demo: ')))"
+```
+
+## Ejecución
+
+1. Hacer un respaldo de la base.
+2. Pasar el hash como variable de entorno (con comillas simples en PowerShell; `sqlcmd -v` no sirve porque corta el valor en los `=` del hash) y ejecutar en la base elegida con `-d`:
+
+```powershell
+$env:HASH_CONTRASENA_DEMO = '<hash $argon2...>'
+```
+
+```powershell
+sqlcmd -S <servidor> -d <base> -E -C -I -b -f 65001 -i cargar_datos_demo.sql
+```
+
+```powershell
+Remove-Item Env:HASH_CONTRASENA_DEMO
+```
+
+En SSMS: activar **Consulta > Modo SQLCMD** y agregar como primera línea `:setvar HASH_CONTRASENA_DEMO "<hash $argon2...>"` (sin guardar el archivo con el hash).
+
+## Repetir la carga
+
+El script se puede ejecutar varias veces. Antes de cargar borra los datos demo de cargas anteriores: las cuentas `glucolume`, `individuo1..9`, `institucion1..12` (y las de cargas viejas `demo-*` o `demo.*@example.com`), sus instituciones, grupos, dispositivos `DEMO-DISP-*`, perfiles, mediciones, suscripciones y la auditoría de esas cuentas e instituciones. Después vuelve a cargar con los mismos identificadores, así que los registros quedan únicos e iguales en cada ejecución.
+
+No borra cuentas reales. Si ya existe otro administrador del sistema, o una cuenta que no es demo usa alguno de los correos de la carga, se detiene sin cambiar nada. Todo corre en una transacción.
+
+## Autocontroles
+
+Antes de confirmar, el script comprueba y, si algo no coincide, revierte todo:
+
+- 22 cuentas (1 administrador, 9 individuales, 12 institucionales) con la contraseña común y altas en 22 días distintos de enero de 2024;
+- cada cuenta individual con su dispositivo operativo vinculado;
+- grupos y permisos de cada miembro con las columnas que lee `app/services/group.py`, e `individuo1` sin grupo;
+- 3 instituciones, 16 roles activos, 28 pacientes y de 4 a 7 pacientes por operador (5 operadores);
+- 168 mediciones institucionales, 3 o 9 por paciente, en fechas distintas y desde el alta;
+- mediciones individuales del 20/01/2024 al 22/12/2026 con la frecuencia de cada tramo;
+- mediciones del 09/12/2026 a las 13:00 y a las 13:45;
+- todas las mediciones con matriz, regla de esa matriz y glucosa igual al rango de la regla.
