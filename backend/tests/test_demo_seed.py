@@ -23,6 +23,8 @@ from app.cli import demoSeed as app_cli_demoSeed
 from app.demo import seeder
 from app.models.accountDeviceLink import AccountDeviceLink
 from app.models.audit import Audit
+from app.models.institution import Institution
+from app.models.institutionUser import InstitutionUser
 from app.models.localCredential import LocalCredential
 from app.models.measurement import Measurement
 from app.models.measurementProfile import MeasurementProfile
@@ -48,7 +50,7 @@ def actor(db, key: str) -> User:
 
 
 def allPasswords() -> dict[str, str]:
-    return {a.key: seeder.generatePassword(a) for a in seeder.ACCOUNTS}
+    return {a.key: seeder.generatePassword(a) for a in seeder.ALL_ACCOUNTS}
 
 
 @pytest.fixture
@@ -72,7 +74,7 @@ def startAudits(db) -> list[Audit]:
 def purgeStartAudits(db) -> None:
     """Simula la purga que haría el DBA (GL-03): la limpieza de datos demo no borra auditoría. Estas pruebas de limpieza quitan antes
     todas las filas que tienen como autor una cuenta demo (la carga las agrega), para probar la limpieza en sí."""
-    db.execute(delete(Audit).where(Audit.idUsuario.in_([a.id for a in seeder.ACCOUNTS])))
+    db.execute(delete(Audit).where(Audit.idUsuario.in_([a.id for a in seeder.ALL_ACCOUNTS])))
     db.commit()
 
 
@@ -82,8 +84,10 @@ def purgeStartAudits(db) -> None:
 def test_dry_run_no_escribe_nada_y_prevee_las_cantidades(db):
     plan = seeder.buildPlan(db, anchor=ANCHOR)
     assert not plan.bloqueado
-    assert plan.conteo()["Usuario"] == {"CREAR": len(seeder.ACCOUNTS)}
-    assert plan.conteo()["PerfilMedicion"] == {"CREAR": len(seeder.ACCOUNTS)}
+    assert plan.conteo()["Usuario"] == {"CREAR": len(seeder.ALL_ACCOUNTS)}
+    assert plan.conteo()["PerfilMedicion"] == {"CREAR": len(seeder.ACCOUNTS) + len(seeder.PACIENTES_INSTITUCIONALES)}
+    assert plan.conteo()["Institucion"] == {"CREAR": len(seeder.INSTITUCIONES)}
+    assert plan.conteo()["InstitucionUsuario"] == {"CREAR": len(seeder.MEMBERSHIPS)}
     assert all(not etapa for etapa in plan.etapas)  # ningún registro preparado para insertar
     assert countRows(db, User) == 0
     assert countRows(db, Measurement) == 0
@@ -95,13 +99,15 @@ def test_aplicar_crea_exactamente_lo_previsto(db, seeded):
     counts = seeder.countDemoRows(db)
     assert counts["Grupo"] == expected["grupos"]
     assert counts["Dispositivo"] == expected["dispositivos"]
-    assert counts["PerfilMedicion"] == expected["perfiles_individuales"]
-    assert counts["Medicion"] == expected["mediciones_individuales"]
+    assert counts["PerfilMedicion"] == expected["perfiles_individuales"] + expected["perfiles_institucionales"]
+    assert counts["Medicion"] == expected["mediciones_individuales"] + expected["mediciones_institucionales"]
+    assert counts["Institucion"] == expected["instituciones"]
+    assert counts["InstitucionUsuario"] == expected["vinculos_institucionales"]
     assert countRows(db, LocalCredential) == expected["credenciales"]
 
 
 def test_cada_cuenta_individual_tiene_su_propio_dispositivo_y_sus_mediciones(db, seeded):
-    individuals = [a for a in seeder.ACCOUNTS if a.individual]
+    individuals = [a for a in seeder.ALL_ACCOUNTS if a.individual]
     links = {row.idUsuario: row for row in db.scalars(select(AccountDeviceLink)).all()}
     assert set(links) == {a.id for a in individuals}
     assert len({row.idDispositivo for row in links.values()}) == len(individuals)  # ninguna cuenta comparte dispositivo
@@ -133,25 +139,25 @@ def test_historial_desde_2022_hasta_la_fecha_de_subida_a_las_13_con_la_cadencia_
 
 
 def test_cada_cuenta_demo_tiene_su_propio_nombre_de_usuario(db, seeded):
-    ids = [account.id for account in seeder.ACCOUNTS]  # no por el correo: algunas cuentas demo tienen correo personalizado
+    ids = [account.id for account in seeder.ALL_ACCOUNTS]  # no por el correo: algunas cuentas demo tienen correo personalizado
     names = [user.usuario for user in db.scalars(select(User).where(User.idUsuario.in_(ids))).all()]
-    assert len(names) == len(seeder.ACCOUNTS) and len(set(names)) == len(names)
+    assert len(names) == len(seeder.ALL_ACCOUNTS) and len(set(names)) == len(names)
     assert all(name and len(name) >= 4 and "@" not in name for name in names)
 
 
 def test_contrasena_comun_elegida_por_el_responsable_para_todas_las_cuentas(monkeypatch):
     monkeypatch.setenv(seeder.DEMO_PASSWORD_ENV, "Demo-Clave-2026!")
-    assert {seeder.generatePassword(a) for a in seeder.ACCOUNTS} == {"Demo-Clave-2026!"}
+    assert {seeder.generatePassword(a) for a in seeder.ALL_ACCOUNTS} == {"Demo-Clave-2026!"}
     monkeypatch.setenv(seeder.DEMO_PASSWORD_ENV, "corta")
     with pytest.raises(seeder.SeedError) as error:
-        seeder.generatePassword(seeder.ACCOUNTS[0])
+        seeder.generatePassword(seeder.ALL_ACCOUNTS[0])
     assert "corta" not in str(error.value)  # el mensaje de error nunca muestra la contraseña
 
 
 def test_pide_una_contrasena_comun_al_crear_cuentas_y_no_pregunta_si_ya_esta_definida(monkeypatch):
     import os
     from app.cli import demoSeed
-    cuentas = [seeder.ACCOUNTS[0], seeder.ACCOUNTS[1]]
+    cuentas = [seeder.ALL_ACCOUNTS[0], seeder.ALL_ACCOUNTS[1]]
     monkeypatch.setenv(seeder.DEMO_PASSWORD_ENV, "provisoria")  # pytest restaura el estado al terminar
     monkeypatch.delenv(seeder.DEMO_PASSWORD_ENV)
     respuestas = iter(["Demo-Clave-2026!", "otra", "Demo-Clave-2026!", "Demo-Clave-2026!"])  # la primera confirmación no coincide
@@ -232,7 +238,7 @@ def test_cuentas_demo_inician_sesion_con_el_flujo_real_sin_mfa_ni_correo(db, see
 
     monkeypatch.setattr(smtplib, "SMTP", recorder)
     monkeypatch.setattr(smtplib, "SMTP_SSL", recorder)
-    for demo in seeder.ACCOUNTS:
+    for demo in seeder.ALL_ACCOUNTS:
         response = auth.loginLocal(db, demo.correo, seeded[demo.key])
         assert response.estado == "AUTENTICADO", demo.key
         assert response.tokens is not None
@@ -347,7 +353,7 @@ def test_limpieza_elimina_solo_lo_demo_y_conserva_datos_reales(db, engine):
     assert not cleanup.bloqueada, cleanup.bloqueos
     assert set(cleanup.resumen()) >= {"Usuario", "Medicion", "PerfilMedicion", "Dispositivo", "Grupo"}
     borrados = seeder.ejecutarLimpieza(cleanup, sessionmaker(bind=engine, autoflush=False, expire_on_commit=False))
-    assert borrados["Usuario"] == len(seeder.ACCOUNTS)
+    assert borrados["Usuario"] == len(seeder.ALL_ACCOUNTS)
     assert seeder.countDemoRows(db) == {k: 0 for k in seeder.countDemoRows(db)}
     assert db.get(User, real_user.idUsuario) is not None  # el dato real sigue ahí
 
@@ -361,7 +367,7 @@ def test_limpieza_se_bloquea_si_hay_auditoria_de_cuentas_demo_y_no_borra_nada(db
     assert any("Auditoria" in motivo for motivo in cleanup.bloqueos)
     with pytest.raises(seeder.LimpiezaBloqueada):
         seeder.ejecutarLimpieza(cleanup, sessionmaker(bind=engine, autoflush=False, expire_on_commit=False))
-    assert countRows(db, User) == len(seeder.ACCOUNTS)  # nada se borró
+    assert countRows(db, User) == len(seeder.ALL_ACCOUNTS)  # nada se borró
 
 
 # --- Credenciales: archivo privado, regeneración e inventario público ---------------------------------------------------
@@ -404,7 +410,7 @@ def test_cli_dry_run_luego_aplicar_idempotente_y_sin_imprimir_contrasenas(db, en
 
     assert demoSeed.run(args + ["--aplicar"], out=lines.append) == 0
     passwords = seeder.readPasswords(private)
-    assert set(passwords) == {a.key for a in seeder.ACCOUNTS}
+    assert set(passwords) == {a.key for a in seeder.ALL_ACCOUNTS}
     output = "\n".join(lines)
     assert not any(password in output for password in passwords.values())  # la consola nunca muestra contraseñas
     assert not any(password in public.read_text(encoding="utf-8") for password in passwords.values())
@@ -412,11 +418,11 @@ def test_cli_dry_run_luego_aplicar_idempotente_y_sin_imprimir_contrasenas(db, en
     lines.clear()
     assert demoSeed.run(args + ["--aplicar"], out=lines.append) == 0  # segunda vez: no duplica ni cambia contraseñas
     assert seeder.readPasswords(private) == passwords
-    assert countRows(db, User) == len(seeder.ACCOUNTS)
+    assert countRows(db, User) == len(seeder.ALL_ACCOUNTS)
 
     lines.clear()
     assert demoSeed.run(args + ["--verificar"], out=lines.append) == 0
-    assert any(f"Cuentas verificadas: {len(seeder.ACCOUNTS)} de {len(seeder.ACCOUNTS)}" in line for line in lines)
+    assert any(f"Cuentas verificadas: {len(seeder.ALL_ACCOUNTS)} de {len(seeder.ALL_ACCOUNTS)}" in line for line in lines)
 
     old = passwords["individual-a"]
     monkeypatch.setenv(seeder.DEMO_PASSWORD_ENV, "")  # la regeneración vuelve a preguntar
@@ -435,7 +441,7 @@ def test_cli_limpieza_dry_run_no_borra(db, engine, tmp_path, monkeypatch):
     purgeStartAudits(db)  # ver purgeStartAudits: la limpieza no borra auditoría
     lines: list[str] = []
     assert demoSeed.run(["--limpiar"], out=lines.append) == 0
-    assert countRows(db, User) == len(seeder.ACCOUNTS)
+    assert countRows(db, User) == len(seeder.ALL_ACCOUNTS)
     assert any("Dry-run" in line for line in lines)
 
 
@@ -485,3 +491,47 @@ def test_individuo_ve_su_historial_propio_completadas_y_canceladas_se_ocultan(db
     page = measurements.listOwnHistory(db, actor(db, "individual-a"), tamanioPagina=50)
     assert page.total == completed
     assert all(item.estadoMedicion == "COMPLETADA" for item in page.items)
+
+
+# --- Cuentas institucionales, instituciones y pacientes -------------------------------------------------------------------
+
+
+def test_dos_instituciones_con_propietario_moderador_y_operadores_segun_el_catalogo(db, seeded):
+    assert len(seeder.INSTITUCIONES) == 2
+    assert len(seeder.INSTITUTIONAL_ACCOUNTS) == 12
+    assert Counter(rol for _, _, rol in seeder.MEMBERSHIPS) == {"PROPIETARIO": 2, "MODERADOR": 2, "OPERADOR": 8}
+    for institucion in seeder.INSTITUCIONES:
+        row = db.get(Institution, institucion.id)
+        assert row is not None and row.identificadorLegal == institucion.cuit and row.estado == "ACTIVA"
+    for cuenta, rol in seeder.ROL_POR_CUENTA.items():
+        link = db.get(InstitutionUser, seeder._membershipId(seeder.INSTITUCION_POR_CUENTA[cuenta], cuenta))
+        assert link is not None and link.rolInstitucion == rol and link.estadoRelacion == "ACTIVO", cuenta
+        assert link.fechaIncorporacion is not None
+
+
+def test_solo_los_operadores_tienen_pacientes_entre_5_y_8_y_cada_uno_1_a_9_mediciones_desde_su_alta():
+    operadores = {op for institucion in seeder.INSTITUCIONES for op in institucion.operadores}
+    assert all(paciente.operador in operadores for paciente in seeder.PACIENTES_INSTITUCIONALES)
+    for operador in operadores:
+        assert 5 <= sum(1 for p in seeder.PACIENTES_INSTITUCIONALES if p.operador == operador) <= 8, operador
+    historial = dict((p.key, specs) for p, specs in seeder.institutionalMeasurements())
+    for paciente in seeder.PACIENTES_INSTITUCIONALES:
+        specs = historial[paciente.key]
+        assert 1 <= len(specs) <= 9, paciente.key
+        # Ninguna medición antes del alta del paciente: dayOffset 0 = DATA_END_DATE, así que el máximo no puede pasar el alta.
+        assert all(s.dayOffset <= (seeder.DATA_END_DATE - paciente.alta).days for s in specs), paciente.key
+
+
+def test_pacientes_institucionales_quedan_con_su_operador_institucion_y_dispositivo(db, seeded):
+    perfiles = seeder._table("PerfilMedicion")  # idInstitucion no está mapeado en el ORM: se lee con Core
+    for paciente in seeder.PACIENTES_INSTITUCIONALES:
+        profile = db.get(MeasurementProfile, paciente.id)
+        assert profile.tipoPerfil == "INSTITUCIONAL" and profile.idUsuario is None
+        assert profile.idInstitucionUsuarioResponsable == seeder._membershipId(paciente.institucion, paciente.operador)
+        assert db.scalar(select(perfiles.c.idInstitucion).where(perfiles.c.idPerfilMedicion == paciente.id)) == \
+            seeder.INSTITUCION_POR_KEY[paciente.institucion].id
+        deviceId = seeder.deviceIdFor(paciente.dispositivo)
+        rows = db.scalars(select(Measurement).where(Measurement.idPerfilMedicion == paciente.id)).all()
+        assert rows and all(row.idDispositivo == deviceId for row in rows), paciente.key
+    dnis = Counter((p.institucion, p.dni) for p in seeder.PACIENTES_INSTITUCIONALES)
+    assert max(dnis.values()) == 1  # documento único dentro de cada institución

@@ -110,7 +110,7 @@ def runSeed(args, out) -> int:
     out(f"\nArchivo privado de credenciales: {credenciales}")
     for warning in warnings:
         out(f"ADVERTENCIA: {warning}")
-    missing = [a.key for a in seeder.ACCOUNTS if a.key not in known]
+    missing = [a.key for a in seeder.ALL_ACCOUNTS if a.key not in known]
     if missing:
         out(f"Sin contraseña conocida para {len(missing)} cuenta(s) existentes: ejecutá con --regenerar-contrasenas para emitirlas.")
     if args.inventario_publico:
