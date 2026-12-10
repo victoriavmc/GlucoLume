@@ -65,9 +65,9 @@ CORREOS_PERSONALIZADOS = {"grupo-integrante-2": "victoriavmcortitrabajos@gmail.c
 NOTA_MEDICION = "DEMO - medición sintética de demostración académica. No es un dato médico ni un resultado validado."
 NOTA_GRUPO = "Grupo familiar sintético de demostración académica."
 HISTORY_START = date(2022, 1, 1)  # primera medición del historial demo
-DATA_END_DATE = date(2026, 12, 16)  # último día del historial: la última medición de cada cuenta es ese día a las 13:40
-DATA_END_HOUR = 13
-DATA_END_MINUTE = 40
+DATA_END_DATE = date(2026, 12, 22)  # último día del historial: la última medición de cada cuenta es ese día a las 14:00
+DATA_END_HOUR = 14
+DATA_END_MINUTE = 0
 HISTORY_DAYS = (DATA_END_DATE - HISTORY_START).days
 HISTORY_START_DATETIME = datetime.combine(HISTORY_START, time(0, 0))
 
@@ -287,7 +287,7 @@ def individualMeasurementsFor(profileKey: str, *, baseBpm: int) -> tuple[Measure
     - cadencia 0: todos los días, 2 o 3 mediciones por día;
     - cadencia n: solo en los días de medición (cada n días contando desde DATA_END_DATE), 1 a 3 mediciones por día.
     Como el último día siempre es de medición, toda cuenta tiene datos recientes. El último día termina con una medición a
-    las DATA_END_HOUR:DATA_END_MINUTE (13:40) y nunca hay mediciones posteriores."""
+    las DATA_END_HOUR:DATA_END_MINUTE (14:00) y nunca hay mediciones posteriores."""
     rng = random.Random(f"demo-mediciones:{profileKey}")
     cadencia = CADENCIA_POR_CUENTA[profileKey]
     diaria = cadencia == 0
@@ -296,7 +296,7 @@ def individualMeasurementsFor(profileKey: str, *, baseBpm: int) -> tuple[Measure
         if not diaria and dayOffset % cadencia != 0:
             continue  # día sin medición para esta cuenta
         if dayOffset == 0:
-            pool = (1, 2) if diaria else (0, 1, 2)  # más la medición de cierre a las 13:00
+            pool = (1, 2) if diaria else (0, 1, 2)  # más la medición de cierre a las 14:00
             hours = sorted(rng.sample(range(7, DATA_END_HOUR), k=rng.choice(pool))) + [DATA_END_HOUR]
         else:
             pool = (2, 3) if diaria else (1, 2, 3)
@@ -694,7 +694,7 @@ def assertAllowed(*, autorizarProduccion: bool = False, confirmarBase: str | Non
 
 
 def defaultAnchor() -> datetime:
-    """Medianoche del último día del historial demo (DATA_END_DATE): los datos terminan ese día a las 13:00, siempre."""
+    """Medianoche del último día del historial demo (DATA_END_DATE): los datos terminan ese día a las 14:00, siempre."""
     return datetime.combine(DATA_END_DATE, time(0, 0))
 
 

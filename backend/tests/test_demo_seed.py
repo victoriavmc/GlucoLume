@@ -116,7 +116,7 @@ def test_historial_desde_2022_hasta_la_fecha_de_subida_a_las_13_con_la_cadencia_
     """Desde el 1/1/2022 hasta el 16/12/2026 (inclusive). Cuentas con cadencia 0: todos los días con 2 o 3 mediciones. Cuentas con
     cadencia n: solo en los días de medición (cada n días, con el último día incluido), con 1 a 3 mediciones por día."""
     assert seeder.HISTORY_START == date(2022, 1, 1)
-    assert seeder.DATA_END_DATE == date(2026, 12, 16) and (seeder.DATA_END_HOUR, seeder.DATA_END_MINUTE) == (13, 40)
+    assert seeder.DATA_END_DATE == date(2026, 12, 22) and (seeder.DATA_END_HOUR, seeder.DATA_END_MINUTE) == (14, 0)
     for key, specs in seeder.individualMeasurements():
         cadencia = seeder.CADENCIA_POR_CUENTA[key]
         porDia = Counter(spec.dayOffset for spec in specs)
