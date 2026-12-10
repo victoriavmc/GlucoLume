@@ -697,3 +697,60 @@ describe("Propietario: edita su función profesional desde su perfil", () => {
     expect(await screen.findByText("Médico/a")).toBeInTheDocument();
   });
 });
+
+describe("Cambiar el rol de un operador con pacientes: reasignar o cancelar", () => {
+  const CHANGEABLE_OPER = profile({ ...OPER, acciones: { puedeEditar: true, puedeCambiarRol: true, puedeDesvincular: true, puedeReenviar: false, puedeVerDashboard: false } });
+  const roleRoutes = (plan, extra = {}) => ({
+    [`GET ${BASE}/personnel/r-2`]: jsonResponse(200, CHANGEABLE_OPER),
+    [`GET ${BASE}/operators/r-2/offboarding`]: jsonResponse(200, plan),
+    ...extra,
+  });
+
+  it("en vez de un error, ofrece reasignar los pacientes antes del cambio de rol y lo aplica al confirmar", async () => {
+    const { calls } = routes("MODERADOR", roleRoutes(PLAN(), {
+      [`PATCH ${BASE}/members/r-2/rol`]: [
+        jsonResponse(409, { codigo: "PACIENTES_ASIGNADOS", detail: "Reasigná antes los pacientes a cargo de este operador." }),
+        jsonResponse(200, { ...CHANGEABLE_OPER, rolInstitucion: "MODERADOR" }),
+      ],
+    }));
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/personal/perfil/r-2`);
+    await user.click(await screen.findByRole("button", { name: "Editar información profesional de Pablo Ríos" }));
+    const form = screen.getByRole("form", { name: /Datos de Pablo Ríos/ });
+    await user.selectOptions(within(form).getByLabelText("Rol institucional"), "MODERADOR");
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+
+    const dialog = within(await screen.findByRole("dialog", { name: "Reasignación de pacientes" }));
+    expect(dialog.queryByText(/Algo salió mal/)).not.toBeInTheDocument();
+    expect(dialog.getByText(/Antes de cambiarle el rol, debés reasignarlos./)).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Cancelar" })).toBeInTheDocument();
+    await user.selectOptions(dialog.getByLabelText("Nuevo operador responsable"), "t-1");
+    await user.click(dialog.getByRole("button", { name: "Revisar resumen" }));
+    expect(dialog.getByText(/pasa a ser/)).toHaveTextContent("Moderador/a");
+    await user.click(dialog.getByRole("button", { name: "Confirmar reasignación y cambiar rol" }));
+
+    await waitFor(() => expect(calls.find((call) => call.key === `PATCH ${BASE}/members/r-2/rol` && call.body.asignaciones?.length)).toBeTruthy());
+    expect(calls.find((call) => call.key === `PATCH ${BASE}/members/r-2/rol` && call.body.asignaciones?.length).body).toEqual({
+      rolInstitucion: "MODERADOR",
+      asignaciones: [{ idPerfilMedicion: "p-1", idOperadorNuevo: "t-1" }, { idPerfilMedicion: "p-2", idOperadorNuevo: "t-1" }],
+    });
+    expect(calls.some((call) => call.key.endsWith("/offboard"))).toBe(false); // no se desvincula: solo cambia el rol
+  });
+
+  it("cancelar no cambia el rol ni reasigna nada", async () => {
+    const { calls } = routes("MODERADOR", roleRoutes(PLAN(), {
+      [`PATCH ${BASE}/members/r-2/rol`]: jsonResponse(409, { codigo: "PACIENTES_ASIGNADOS", detail: "Reasigná antes los pacientes a cargo de este operador." }),
+    }));
+    const user = userEvent.setup();
+    renderAt(`/app/instituciones/${ID}/personal/perfil/r-2`);
+    await user.click(await screen.findByRole("button", { name: "Editar información profesional de Pablo Ríos" }));
+    const form = screen.getByRole("form", { name: /Datos de Pablo Ríos/ });
+    await user.selectOptions(within(form).getByLabelText("Rol institucional"), "MODERADOR");
+    await user.click(within(form).getByRole("button", { name: "Guardar cambios" }));
+    const dialog = within(await screen.findByRole("dialog", { name: "Reasignación de pacientes" }));
+    await user.click(dialog.getByRole("button", { name: "Cancelar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Reasignación de pacientes" })).not.toBeInTheDocument());
+    expect(calls.some((call) => call.key.endsWith("/offboard") || call.body?.asignaciones)).toBe(false);
+    expect(within(screen.getByRole("form", { name: /Datos de Pablo Ríos/ })).getByLabelText("Rol institucional")).toHaveValue("OPERADOR");
+  });
+});

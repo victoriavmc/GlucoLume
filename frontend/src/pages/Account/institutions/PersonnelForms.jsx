@@ -17,6 +17,7 @@ import { Modal } from '../../../components/Modal.jsx';
 import { Alert, SelectField, SubmitButton, TextField } from '../../../components/FormControls.jsx';
 import { EMAIL_PATTERN } from '../../../utils/validation.js';
 import { ROLE_LABELS, personName } from './institutionFormat.js';
+import { OffboardOperator } from './OffboardOperator.jsx';
 
 export const CONFIG = {
   MODERADOR: {
@@ -223,6 +224,7 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmingOwner, setConfirmingOwner] = useState(false);
+  const [reassigningTo, setReassigningTo] = useState(null); // rol nuevo cuando el operador tiene pacientes que hay que reasignar antes
   const adminChanges = Object.fromEntries(
     ['matriculaProfesional', 'legajoInstitucional', 'funcionProfesional']
       .filter((field) => form[field].trim() !== (initial[field] ?? '').trim())
@@ -252,8 +254,13 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
       onSaved({ ownershipTransferred: transfersOwnership });
     } catch (saveError) {
       setConfirmingOwner(false);
-      setError(handleOperationError(saveError));
       setSaving(false);
+      // Operador con pacientes a cargo: antes de cambiarle el rol hay que reasignarlos. Se ofrece reasignar o cancelar (sin error).
+      if (roleChanged && saveError?.codigo === 'PACIENTES_ASIGNADOS') {
+        setReassigningTo(form.rolInstitucion);
+        return;
+      }
+      setError(handleOperationError(saveError));
     }
   }
 
@@ -313,6 +320,19 @@ export function EditMemberForm({ institution, rol, member, onSaved, onCancel, ha
             Solo puede haber un propietario a la vez: vos pasás a ser moderador/a y {personName(member)} queda como único/a propietario/a.
           </p>
         </Modal>
+      )}
+      {reassigningTo && (
+        <OffboardOperator institution={institution} operatorId={member.idInstitucionUsuario} operatorName={personName(member)}
+          nuevoRol={reassigningTo}
+          onClose={() => {
+            // Cancelar: el rol vuelve a ser el actual y no cambia nada.
+            setReassigningTo(null);
+            setForm((current) => ({ ...current, rolInstitucion: rol }));
+          }}
+          onDone={() => {
+            setReassigningTo(null);
+            onSaved({ ownershipTransferred: false });
+          }} />
       )}
     </form>
   );

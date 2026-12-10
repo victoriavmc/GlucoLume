@@ -21,7 +21,9 @@ from app.models.institutionUser import InstitutionUser
 from app.models.measurementProfile import MeasurementProfile
 from app.models.profileTransfer import ProfileTransfer
 from app.models.user import User
+from app.schemas.institution import MemberRead, MemberRoleRequest
 from app.schemas.offboarding import (
+    OffboardAssignment,
     OffboardDestination,
     OffboardPatient,
     OffboardPlan,
@@ -102,8 +104,9 @@ def plan(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuari
         destinos=targets, bloqueo=blocked)
 
 
-def offboard(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, data: OffboardRequest) -> OffboardResult:
-    """Reasigna los pacientes del operador y lo desvincula en una sola transacción (institution.revokeMember la confirma al final)."""
+def _reassignment(actor: User, idInstitucion: uuid.UUID, asignaciones: list[OffboardAssignment], observacion: str | None):
+    """Paso «reasignar todos los pacientes» para institutions.revokeMember / changeMemberRole (`prepare`). Devuelve el paso y la lista de
+    lo reasignado (para avisar después de confirmar)."""
     applied: list[tuple[MeasurementProfile, InstitutionUser, uuid.UUID, datetime]] = []
     names: dict[uuid.UUID, str | None] = {}
 
@@ -112,7 +115,7 @@ def offboard(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUs
         profiles = {p.idPerfilMedicion: p for p in session.execute(
             _patientsOf(source).with_hint(MeasurementProfile, "WITH (UPDLOCK, ROWLOCK)", "mssql").with_for_update()
             .execution_options(populate_existing=True)).scalars()}
-        requested = [a.idPerfilMedicion for a in data.asignaciones]
+        requested = [a.idPerfilMedicion for a in asignaciones]
         if len(set(requested)) != len(requested):
             raise AuthError("REASIGNACION_DESACTUALIZADA", "La reasignación repite pacientes. Actualizá la pantalla e intentá de nuevo.")
         if profiles and _pendingTransfers(session, profiles):
@@ -128,14 +131,14 @@ def offboard(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUs
         if set(profiles) - set(requested):
             raise AuthError("REASIGNACION_INCOMPLETA", "Faltan pacientes por reasignar: todos deben tener un nuevo responsable.")
         targets = {}
-        for targetId in sorted({a.idOperadorNuevo for a in data.asignaciones}, key=str):  # orden fijo: sin bloqueos cruzados
+        for targetId in sorted({a.idOperadorNuevo for a in asignaciones}, key=str):  # orden fijo: sin bloqueos cruzados
             if targetId == source.idInstitucionUsuario:
                 raise AuthError("OPERADOR_NO_DISPONIBLE", "El nuevo responsable no puede ser el operador que se desvincula.")
             targets[targetId] = patients._activeOperator(session, idInstitucion, targetId)
-        for assignment in data.asignaciones:
+        for assignment in asignaciones:
             target = targets[assignment.idOperadorNuevo]
             profile = profiles[assignment.idPerfilMedicion]
-            changed = patients.applyAssignment(session, actor, profile, target, data.observacion or DEFAULT_NOTE)
+            changed = patients.applyAssignment(session, actor, profile, target, observacion or DEFAULT_NOTE)
             if changed is not None:
                 applied.append((profile, target, *changed))
         for target in targets.values():
@@ -145,14 +148,32 @@ def offboard(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUs
                           source.idInstitucionUsuario,
                           datosNuevos={"pacientesReasignados": len(applied), "operadoresDestino": len(targets)})
 
-    institutions.revokeMember(db, actor, idInstitucion, institutions.ROL_OPERADOR, idInstitucionUsuario, prepare=reassign)
+    return reassign, applied, names
 
-    # Ya confirmado (reasignación + desvinculación): los avisos se envían después y un fallo de correo nunca los deshace.
+
+def _notifyApplied(db: Session, actor: User, idInstitucion: uuid.UUID, applied) -> None:
+    # Ya confirmado (reasignación + cambio/desvinculación): los avisos se envían después y un fallo de correo nunca los deshace.
     institution = db.get(Institution, idInstitucion)
     for profile, target, previous, moment in applied:
         patients.notifyAssignment(db, actor, institution, profile, target, previous, moment)
+
+
+def offboard(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, data: OffboardRequest) -> OffboardResult:
+    """Reasigna los pacientes del operador y lo desvincula en una sola transacción (institution.revokeMember la confirma al final)."""
+    reassign, applied, names = _reassignment(actor, idInstitucion, data.asignaciones, data.observacion)
+    institutions.revokeMember(db, actor, idInstitucion, institutions.ROL_OPERADOR, idInstitucionUsuario, prepare=reassign)
+    _notifyApplied(db, actor, idInstitucion, applied)
     counts: dict[uuid.UUID, int] = {}
     for _, target, _, _ in applied:
         counts[target.idInstitucionUsuario] = counts.get(target.idInstitucionUsuario, 0) + 1
     return OffboardResult(reasignados=len(applied), destinos=[
         OffboardDestination(idOperadorNuevo=targetId, operador=names.get(targetId), cantidad=count) for targetId, count in counts.items()])
+
+
+def changeRole(db: Session, actor: User, idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, nuevoRol: str,
+               data: MemberRoleRequest) -> MemberRead:
+    """Cambia el rol de un operador reasignando antes sus pacientes, todo en una transacción (institution.changeMemberRole)."""
+    reassign, applied, _ = _reassignment(actor, idInstitucion, data.asignaciones, data.observacion)
+    member = institutions.changeMemberRole(db, actor, idInstitucion, idInstitucionUsuario, nuevoRol, prepare=reassign)
+    _notifyApplied(db, actor, idInstitucion, applied)
+    return member

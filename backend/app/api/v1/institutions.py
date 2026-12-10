@@ -436,6 +436,8 @@ def updateOwnerProfessional(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid
               description="El propietario asigna moderador, operador o propietario a moderadores y operadores; un moderador, moderador "
               "u operador a otros moderadores y operadores. Nadie cambia su propio rol. Auditado.")
 def changeMemberRole(idInstitucion: uuid.UUID, idInstitucionUsuario: uuid.UUID, data: MemberRoleRequest, auth: CurrentAuth, db: DbSession):
+    if data.asignaciones:  # operador con pacientes: reasigna y cambia el rol en una transacción
+        return offboardingService.changeRole(db, auth.user, idInstitucion, idInstitucionUsuario, data.rolInstitucion, data)
     return institutionService.changeMemberRole(db, auth.user, idInstitucion, idInstitucionUsuario, data.rolInstitucion)
 
 

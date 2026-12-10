@@ -1,8 +1,9 @@
-// Reasignación obligatoria de pacientes antes de desvincular a un operador (propietario y moderador).
-// Un operador con pacientes a cargo no se desvincula directamente: acá se elige quién se hace cargo de cada paciente (todos con un operador o
-// repartidos entre varios), se revisa un resumen y recién al confirmar FastAPI reasigna y desvincula en una sola operación. Si se cancela, no
-// cambia nada. Nunca se asigna a nadie de forma automática; la validación real (todos los pacientes, destinos activos, transferencias
-// pendientes, concurrencia) la hace el backend en cada llamada.
+// Reasignación obligatoria de pacientes antes de desvincular a un operador (propietario y moderador), o antes de cambiarle el rol.
+// Un operador con pacientes a cargo no se desvincula (ni deja su rol) directamente: acá se elige quién se hace cargo de cada paciente (todos
+// con un operador o repartidos entre varios), se revisa un resumen y recién al confirmar el backend reasigna y aplica el cambio en una sola
+// operación. Si se cancela, no cambia nada. Nunca se asigna a nadie de forma automática; la validación real (todos los pacientes, destinos
+// activos, transferencias pendientes, concurrencia) la hace el backend en cada llamada.
+// Con `nuevoRol` el mismo diálogo reasigna y cambia el rol del operador (sigue vinculado); sin él, reasigna y lo desvincula.
 
 import { ArrowRightLeft, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -13,11 +14,12 @@ import { Badge } from '../../../components/Badge.jsx';
 import { Alert, RadioField, SelectField, TextAreaField } from '../../../components/FormControls.jsx';
 import { Modal } from '../../../components/Modal.jsx';
 import { PatientIdentity } from '../../../components/PatientIdentity.jsx';
+import { ROLE_LABELS } from './institutionFormat.js';
 
 const fullName = (item) => [item.nombre, item.apellido].filter(Boolean).join(' ') || null;
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`;
 
-export function OffboardOperator({ institution, operatorId, operatorName, initialPlan = null, onClose, onDone }) {
+export function OffboardOperator({ institution, operatorId, operatorName, initialPlan = null, nuevoRol = null, onClose, onDone }) {
   const [plan, setPlan] = useState(initialPlan);
   const [mode, setMode] = useState('all'); // all = todos con un mismo operador; split = uno por paciente
   const [target, setTarget] = useState('');
@@ -59,11 +61,14 @@ export function OffboardOperator({ institution, operatorId, operatorName, initia
   async function confirm() {
     setBusy(true);
     setError('');
+    const reassignment = {
+      asignaciones: patients.map((patient) => ({ idPerfilMedicion: patient.idPerfilMedicion, idOperadorNuevo: assignment[patient.idPerfilMedicion] })),
+      ...(note.trim() ? { observacion: note.trim() } : {}),
+    };
     try {
-      const result = await institutionsApi.offboardOperator(institution.idInstitucion, operatorId, {
-        asignaciones: patients.map((patient) => ({ idPerfilMedicion: patient.idPerfilMedicion, idOperadorNuevo: assignment[patient.idPerfilMedicion] })),
-        ...(note.trim() ? { observacion: note.trim() } : {}),
-      });
+      const result = nuevoRol
+        ? await institutionsApi.changeMemberRole(institution.idInstitucion, operatorId, nuevoRol, reassignment)
+        : await institutionsApi.offboardOperator(institution.idInstitucion, operatorId, reassignment);
       onDone(result);
     } catch (offboardError) {
       setError(friendlyError(offboardError));
@@ -87,8 +92,8 @@ export function OffboardOperator({ institution, operatorId, operatorName, initia
     actions = (
       <>
         <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => setStep('choose')}>Volver</button>
-        <button type="button" className="btn btn-primary risk-button" disabled={busy} aria-busy={busy || undefined} onClick={confirm}>
-          {busy && <span className="spinner" aria-hidden="true" />} Confirmar reasignación y desvincular
+        <button type="button" className={`btn btn-primary${nuevoRol ? '' : ' risk-button'}`} disabled={busy} aria-busy={busy || undefined} onClick={confirm}>
+          {busy && <span className="spinner" aria-hidden="true" />} {nuevoRol ? 'Confirmar reasignación y cambiar rol' : 'Confirmar reasignación y desvincular'}
         </button>
       </>
     );
@@ -106,7 +111,7 @@ export function OffboardOperator({ institution, operatorId, operatorName, initia
         {plan && (
           <>
             <Alert kind="info">
-              Este operador tiene pacientes asignados. Antes de desvincularlo, debés reasignarlos.
+              Este operador tiene pacientes asignados. Antes de {nuevoRol ? 'cambiarle el rol' : 'desvincularlo'}, debés reasignarlos.
               {' '}Pacientes pendientes de reasignación: <b>{plan.cantidadPacientes}</b>.
             </Alert>
 
@@ -177,10 +182,17 @@ export function OffboardOperator({ institution, operatorId, operatorName, initia
                     <li key={item.id}><b>{plural(item.count, 'paciente', 'pacientes')}</b> pasan a cargo de <b>{item.name}</b></li>
                   ))}
                 </ul>
-                <p className="field-hint">
-                  Al confirmar, <b>{plan.operador ?? operatorName}</b> deja de pertenecer a la institución. Las mediciones que ya realizó conservan su autoría.
-                  Si cancelás, nada cambia y el operador sigue vinculado.
-                </p>
+                {nuevoRol ? (
+                  <p className="field-hint">
+                    Al confirmar, <b>{plan.operador ?? operatorName}</b> pasa a ser <b>{ROLE_LABELS[nuevoRol]}</b> y sigue en la institución.
+                    Si cancelás, nada cambia y conserva su rol actual.
+                  </p>
+                ) : (
+                  <p className="field-hint">
+                    Al confirmar, <b>{plan.operador ?? operatorName}</b> deja de pertenecer a la institución. Las mediciones que ya realizó conservan su autoría.
+                    Si cancelás, nada cambia y el operador sigue vinculado.
+                  </p>
+                )}
               </section>
             )}
           </>

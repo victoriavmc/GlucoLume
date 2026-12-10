@@ -8,6 +8,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator, model_validator
 
 from app.schemas.institutionUser import RolInstitucion
+from app.schemas.offboarding import MAX_PATIENTS, OffboardAssignment
 from app.utils.normalizers import normalizeEmail, normalizeProperName, normalizeSentence, normalizeStatus, normalizeUpper
 
 TipoIdentificadorLegal = Literal["CUIT", "OTRO"]
@@ -353,6 +354,10 @@ class MemberRoleRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     rolInstitucion: Literal["PROPIETARIO", "MODERADOR", "OPERADOR"]
+    # Solo si el operador tiene pacientes a cargo y deja ese rol: la reasignación completa va en la misma transacción (ver
+    # operatorOffboarding.changeRole). Sin asignaciones, el cambio se rechaza con PACIENTES_ASIGNADOS.
+    asignaciones: Annotated[list[OffboardAssignment], Field(max_length=MAX_PATIENTS)] = []
+    observacion: Annotated[str, Field(max_length=500)] | None = None
 
 
 class MemberAdminUpdateRequest(MemberAdminFields):

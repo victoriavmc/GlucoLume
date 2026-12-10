@@ -127,10 +127,14 @@ export function updateMemberAdmin(idInstitucion, rol, idInstitucionUsuario, chan
   });
 }
 
-/** Cambia el rol institucional de un integrante (propietario, moderador u operador) según la regla de quién asigna. */
-export function changeMemberRole(idInstitucion, idInstitucionUsuario, rolInstitucion) {
+/**
+ * Cambia el rol institucional de un integrante (propietario, moderador u operador) según la regla de quién asigna.
+ * Un operador con pacientes a cargo responde 409 PACIENTES_ASIGNADOS; para cambiarlo de rol se envían también sus
+ * `asignaciones` ({ idPerfilMedicion, idOperadorNuevo }[]) y el cambio reasigna y cambia el rol en una sola transacción.
+ */
+export function changeMemberRole(idInstitucion, idInstitucionUsuario, rolInstitucion, reassignment = {}) {
   return request(`/institutions/${idInstitucion}/members/${idInstitucionUsuario}/rol`, {
-    method: 'PATCH', body: { rolInstitucion }, auth: true,
+    method: 'PATCH', body: { rolInstitucion, ...reassignment }, auth: true,
   });
 }
 
