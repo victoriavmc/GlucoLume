@@ -78,3 +78,7 @@ Detalle por hallazgo: [docs/SEGURIDAD.md](docs/SEGURIDAD.md) §2.0.1–§2.0.3; 
 
 **Cómo mantenerla:** cada funcionalidad nueva actualiza su documento; cada problema resuelto y verificado se registra en
 [HISTORIAL.md](docs/HISTORIAL.md) y sale de [PENDIENTES.md](docs/PENDIENTES.md). No se crean documentos nuevos por cada corrección.
+
+## Licencia
+
+MIT. Ver [LICENSE](LICENSE).
