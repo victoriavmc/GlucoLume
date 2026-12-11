@@ -161,8 +161,11 @@ export function OperatorKpiPanel({ institution, data, error, period, setPeriod }
           ) : (
             <KpiGrid label="Resumen del operador" compact>
             <Kpi icon={Users} label="Pacientes asignados ahora" value={data.pacientesAsignados} hint={own ? 'pacientes a tu cargo' : 'pacientes a su cargo'} />
-            <Kpi icon={FileText} label="Mediciones realizadas (histórico)" value={data.medicionesRealizadas} hint="en total" />
-            <Kpi icon={TrendingUp} label="Mediciones en el período" value={data.medicionesEnPeriodo} hint={periodLabel(data.periodo)} />
+            {/* Mismo total que ve el operador: experimentales + DEMO (+ sin resultado), con el desglose en la pista. Son conteos, sin valores de salud. */}
+            <Kpi icon={FileText} label="Mediciones realizadas (histórico)" value={data.medicionesRealizadas + (data.medicionesRealizadasDemo ?? 0)}
+              hint={splitHint(data.medicionesRealizadas - (data.medicionesSinResultado ?? 0), data.medicionesRealizadasDemo ?? 0, data.medicionesSinResultado ?? 0, 'en total')} />
+            <Kpi icon={TrendingUp} label="Mediciones en el período" value={data.medicionesEnPeriodo + (data.medicionesEnPeriodoDemo ?? 0)}
+              hint={splitHint(data.medicionesEnPeriodo - (data.medicionesEnPeriodoSinResultado ?? 0), data.medicionesEnPeriodoDemo ?? 0, data.medicionesEnPeriodoSinResultado ?? 0, periodLabel(data.periodo))} />
             <Kpi icon={CalendarDays} label="Última actividad" value={data.ultimaActividad ? formatDateTime(data.ultimaActividad) : null} hint={relativeTime(data.ultimaActividad)} />
             {/* Solo el propio operador puede abrir la lista: es quien responde las transferencias recibidas. */}
             <Kpi icon={Download} label="Transferencias recibidas" value={data.transferencias.recibidas} hint={pendings(data.transferencias.recibidasPendientes)}

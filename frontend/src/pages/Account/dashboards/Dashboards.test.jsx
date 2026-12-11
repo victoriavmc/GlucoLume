@@ -704,6 +704,17 @@ describe('Dashboard por operador', () => {
     expect(screen.queryByRole('link', { name: /Nueva medición/ })).not.toBeInTheDocument();
   });
 
+  it('el supervisor cuenta las mediciones DEMO del operador, igual que el operador en su propio panel', async () => {
+    instRoutes('PROPIETARIO', { [`GET ${IBASE}/operators/op-1/dashboard`]: jsonResponse(200, { ...OPERATOR_DASHBOARD, pacientes: [], realizadas: [],
+      ultimasDePacientes: [], medicionesRealizadas: 0, medicionesEnPeriodo: 0, medicionesPorEstado: {}, medicionesRealizadasDemo: 8,
+      medicionesEnPeriodoDemo: 3, medicionesSinResultado: 0, medicionesEnPeriodoSinResultado: 0 }) });
+    renderAt(`/app/instituciones/${IID}/personal/operadores/op-1`);
+    expect(await screen.findByRole('heading', { name: 'Operador: Victoria Corti' })).toBeInTheDocument();
+    const kpis = within(screen.getByRole('list', { name: 'Resumen del operador' }));
+    expect(kpis.getByText('Mediciones realizadas (histórico)').closest('li')).toHaveTextContent(/8.*0 experimentales · 8 DEMO/);
+    expect(kpis.getByText('Mediciones en el período').closest('li')).toHaveTextContent(/3.*0 experimentales · 3 DEMO/);
+  });
+
   it('el operador consulta el suyo: sus pacientes, con acceso a medir, y nada administrativo', async () => {
     instRoutes('OPERADOR', { [`GET ${IBASE}/operators/me/dashboard/graficos`]: jsonResponse(200, null), [`GET ${IBASE}/operators/me/dashboard`]: jsonResponse(200, { ...OPERATOR_DASHBOARD, esPropio: true }) });
     renderAt(`/app/instituciones/${IID}`);
