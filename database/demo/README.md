@@ -30,7 +30,10 @@ Es la única carga demo del proyecto (el seeder en Python `app/demo/seeder.py` y
    | B · Clínica Demo Central | 09/12/2025 | institucion1 | institucion9, institucion10 | institucion3 (3), institucion6 (5) |
    | C · Consultorios Demo Sur | 09/09/2025 | institucion2 | institucion11, institucion12 | institucion4 (3), institucion7 (6) |
 
-   28 pacientes con 3 o 9 mediciones cada uno (168 en total), desde su alta y en fechas distintas.
+   28 pacientes con 3 o 9 mediciones cada uno (168 en total: Norte 69, Central 48, Sur 51), desde su alta y en fechas distintas.
+   Con 3 mediciones, 1 es anterior al 02/10/2026 y 2 caen entre el 02/10 y el 22/12; con 9, son 3 y 6. Las fechas recientes se
+   escalonan entre los pacientes de cada operador e institución, así cada operador tiene actividad en varios días de los últimos
+   30 y en la última semana para cualquier corte entre el 09/12 y el 22/12.
 
 5. **Mediciones individuales** de cada cuenta, con horarios variados:
    - del 20/01/2024 al 01/10/2026: 1 o 2 por día con registros, cada 2 o 3 días;
@@ -94,7 +97,17 @@ Antes de confirmar, el script comprueba y, si algo no coincide, revierte todo:
 - cada cuenta individual con su dispositivo operativo vinculado;
 - grupos y permisos de cada miembro con las columnas que lee `app/services/group.py`, e `individuo1` sin grupo;
 - 3 instituciones, 16 roles activos, 28 pacientes y de 4 a 7 pacientes por operador (5 operadores);
-- 168 mediciones institucionales, 3 o 9 por paciente, en fechas distintas y desde el alta;
+- 168 mediciones institucionales, 3 o 9 por paciente, en fechas distintas y desde el alta; un tercio antes del 02/10/2026 y dos
+  tercios del 02/10 al 22/12; 69, 48 y 51 por institución; cada una iniciada por el operador responsable del paciente;
 - mediciones individuales del 20/01/2024 al 22/12/2026 con la frecuencia de cada tramo;
 - mediciones del 09/12/2026 a las 13:00 y a las 13:45;
 - todas las mediciones con matriz, regla de esa matriz y glucosa igual al rango de la regla.
+
+## Comprobar el tablero contra la base
+
+`validar_julia.py` cuenta las mediciones de Julia Acosta (`institucion3`) en Norte y en Central: el histórico y los últimos 7, 30 y 90 días,
+con una consulta SQL y con la misma función que arma el tablero del operador, fijando el mismo corte para las dos. No escribe nada.
+
+```bash
+docker compose exec -T backend python - < database/demo/validar_julia.py
+```
