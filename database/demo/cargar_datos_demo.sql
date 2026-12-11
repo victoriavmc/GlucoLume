@@ -528,9 +528,9 @@ CREATE TABLE #PlanMedicion (
     idDispositivo uniqueidentifier NOT NULL,
     inicio datetime2(3) NOT NULL,
     ultimaComida datetime2(3) NOT NULL,
-    condicion nvarchar(30) NOT NULL,
+    condicion nvarchar(30) COLLATE DATABASE_DEFAULT NOT NULL,
     edad smallint NOT NULL,
-    sexo nvarchar(30) NOT NULL,
+    sexo nvarchar(30) COLLATE DATABASE_DEFAULT NOT NULL,
     posicion decimal(6,4) NOT NULL,
     spo2 decimal(5,2) NOT NULL,
     fc smallint NOT NULL,
@@ -7586,7 +7586,7 @@ JOIN dbo.InstitucionUsuario AS iu ON iu.idInstitucionUsuario = pm.idInstitucionU
 WHERE p.idAuditoria IS NOT NULL;
 
 -- ===================== AUTOCONTROLES (cualquier diferencia revierte toda la carga) =====================
-DECLARE @Demo TABLE (idUsuario uniqueidentifier PRIMARY KEY, usuario nvarchar(150), tipoCuenta nvarchar(40));
+DECLARE @Demo TABLE (idUsuario uniqueidentifier PRIMARY KEY, usuario nvarchar(150) COLLATE DATABASE_DEFAULT, tipoCuenta nvarchar(40) COLLATE DATABASE_DEFAULT);
 INSERT INTO @Demo SELECT idUsuario, usuario, tipoCuenta FROM dbo.Usuario
     WHERE usuario = N'glucolume' OR usuario LIKE N'individuo[1-9]' OR usuario LIKE N'institucion[1-9]' OR usuario LIKE N'institucion1[0-2]';
 
@@ -7610,7 +7610,7 @@ IF (SELECT COUNT(*) FROM @Demo AS d
     THROW 50029, N'Autocontrol: alguna cuenta individual no tiene su dispositivo operativo vinculado.', 1;
 
 -- Grupos: permisos efectivos = las cuatro columnas que lee app/services/group.py (_authorize).
-DECLARE @Permisos TABLE (usuario nvarchar(150) PRIMARY KEY, grupo nvarchar(100), rol nvarchar(20), p bit, u bit, h bit, a bit);
+DECLARE @Permisos TABLE (usuario nvarchar(150) COLLATE DATABASE_DEFAULT PRIMARY KEY, grupo nvarchar(100) COLLATE DATABASE_DEFAULT, rol nvarchar(20) COLLATE DATABASE_DEFAULT, p bit, u bit, h bit, a bit);
 INSERT INTO @Permisos VALUES
     (N'individuo2', N'Grupo A', N'PROPIETARIO', 0, 0, 0, 0), (N'individuo3', N'Grupo A', N'MIEMBRO', 1, 0, 0, 0),
     (N'individuo4', N'Grupo A', N'MIEMBRO', 0, 1, 0, 0), (N'individuo5', N'Grupo A', N'MIEMBRO', 0, 0, 1, 0),
