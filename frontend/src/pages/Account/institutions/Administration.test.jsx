@@ -195,6 +195,20 @@ describe('Panel institucional: administración, accesos y resumen', () => {
     expect(screen.queryByText('Tu rol')).not.toBeInTheDocument(); // el rol y el estado ya están en el encabezado
   });
 
+  it('las mediciones iniciadas del resumen usan el mismo conteo que Supervisión, DEMO incluidas', async () => {
+    const kpis = { total: 19, completadas: 19, canceladas: 0, invalidas: 0, enCurso: 0, experimentales: 0, demo: 19 };
+    mockApi({
+      'GET /auth/me': jsonResponse(200, INSTITUTIONAL), [`GET /institutions/${ID}`]: jsonResponse(200, institution('PROPIETARIO')),
+      [`GET /institutions/${ID}/dashboard`]: jsonResponse(200, { ...dashboard, administrativo: { kpis } }),
+      [`GET /institutions/${ID}/activity`]: jsonResponse(200, { items: [] }),
+    });
+    renderAt(`/app/instituciones/${ID}`);
+    const indicators = within(await screen.findByRole('region', { name: 'Indicadores principales' }));
+    const card = indicators.getByText('Mediciones iniciadas').closest('.exec-kpi');
+    expect(await within(card).findByText('19')).toBeInTheDocument();
+    expect(card).toHaveTextContent('Últimos 30 días · 19 DEMO');
+  });
+
   it('el moderador ve la configuración y las secciones que le corresponden: sin auditoría', async () => {
     openPanel('MODERADOR');
     const nav = within(await screen.findByRole('navigation', { name: 'Navegación de la institución' }));

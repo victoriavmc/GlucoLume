@@ -31,7 +31,9 @@ function useExecutiveFigures(institution) {
       () => {},
     );
     dashboardApi.getInstitutionDashboard(id, { dias: 30 }).then(
-      (data) => active && setFigures((current) => ({ ...current, measurements30: data.medicionesUltimos30Dias })),
+      // Mismo criterio que «Mediciones iniciadas» de Supervisión (conteo administrativo de toda medición iniciada, DEMO incluidas):
+      // medicionesUltimos30Dias excluye las DEMO y, con datos de demostración, mostraba 0 mientras Supervisión mostraba el total.
+      (data) => active && setFigures((current) => ({ ...current, measurements30: data.administrativo?.kpis ?? { total: data.medicionesUltimos30Dias } })),
       () => {},
     );
     if (wantsDevices) {
@@ -64,8 +66,8 @@ export function ExecutiveIndicators({ institution }) {
         <Indicator icon={Cpu} label="Dispositivos registrados" value={figures.devices === null ? '—' : number(figures.devices)}
           to={`${base}/dispositivos`} />
       )}
-      <Indicator icon={Stethoscope} label="Mediciones iniciadas" value={figures.measurements30 === null ? '—' : number(figures.measurements30)}
-        note="Últimos 30 días" />
+      <Indicator icon={Stethoscope} label="Mediciones iniciadas" value={figures.measurements30 === null ? '—' : number(figures.measurements30.total)}
+        note={figures.measurements30?.demo ? `Últimos 30 días · ${plural(figures.measurements30.demo, 'DEMO', 'DEMO')}` : 'Últimos 30 días'} />
     </section>
   );
 }
