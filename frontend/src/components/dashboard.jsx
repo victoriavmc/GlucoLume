@@ -18,8 +18,11 @@ export function todayIso() {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** Filtro de período: accesos rápidos (días) como segmentos y, en «Personalizado», un rango desde/hasta. */
-export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7, 30, 90] }) {
+/**
+ * Filtro de período: accesos rápidos (días) como segmentos y, en «Personalizado», un rango desde/hasta.
+ * Con `applyCustom` las fechas personalizadas no cambian el período al escribirlas: se aplican con el botón «Aplicar».
+ */
+export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7, 30, 90], applyCustom = false }) {
   const [customMode, setCustomMode] = useState(Boolean(value.desde || value.hasta));
   const custom = customMode || Boolean(value.desde || value.hasta);
   const [draft, setDraft] = useState({ desde: value.desde ?? '', hasta: value.hasta ?? '' });
@@ -34,7 +37,7 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
   // Solo muestra los campos: el período no cambia hasta que se elige al menos una fecha.
   function pickCustom() {
     setCustomMode(true);
-    if (draft.desde || draft.hasta) onChange({ desde: draft.desde || undefined, hasta: draft.hasta || undefined, dias: 30 });
+    if (!applyCustom && (draft.desde || draft.hasta)) onChange({ desde: draft.desde || undefined, hasta: draft.hasta || undefined, dias: 30 });
   }
 
   function dates(field) {
@@ -43,14 +46,19 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
       const raw = event.target.value;
       const next = { ...draft, [field]: raw && raw > today ? today : raw };
       setDraft(next);
-      onChange({ desde: next.desde || undefined, hasta: next.hasta || undefined, dias: 30 });
+      if (!applyCustom) onChange({ desde: next.desde || undefined, hasta: next.hasta || undefined, dias: 30 });
     };
   }
 
   const invalid = custom && draft.desde && draft.hasta && draft.hasta < draft.desde;
+  const applied = (value.desde ?? '') === draft.desde && (value.hasta ?? '') === draft.hasta;
+  const canApply = !invalid && Boolean(draft.desde || draft.hasta) && !applied;
+  function apply() {
+    if (canApply) onChange({ desde: draft.desde || undefined, hasta: draft.hasta || undefined, dias: 30 });
+  }
   const dayLabel = (count) => (count === 1 ? '24 h' : `${count} días`);
   return (
-    <form className="pf-filter" aria-label="Filtro de período" onSubmit={(event) => event.preventDefault()}>
+    <form className="pf-filter" aria-label="Filtro de período" onSubmit={(event) => { event.preventDefault(); if (applyCustom) apply(); }}>
       <span className="pf-title" id={labelId}><CalendarDays size={16} aria-hidden="true" />Período</span>
       <div className="pf-segments" role="group" aria-labelledby={labelId}>
         {days.map((count) => {
@@ -82,11 +90,21 @@ export function PeriodFilter({ value, onChange, idPrefix = 'periodo', days = [7,
             <span>Hasta</span>
             <input id={`${idPrefix}-hasta`} type="date" value={draft.hasta} min={draft.desde || undefined} max={today} onChange={dates('hasta')} />
           </label>
+          {applyCustom && <button type="submit" className="btn btn-primary pf-apply" disabled={!canApply}>Aplicar</button>}
         </div>
       )}
       {invalid && <p className="field-error" role="alert">La fecha final no puede ser anterior a la inicial.</p>}
     </form>
   );
+}
+
+/** «de los últimos 7 días», «del 01/12/2026 al 05/12/2026»: el rango aplicado, para un subtítulo («Actividad de…»). */
+export function periodPhrase(period) {
+  if (!period) return '';
+  if (period.desde && period.hasta) return `del ${formatDate(period.desde)} al ${formatDate(period.hasta)}`;
+  if (period.desde) return `desde el ${formatDate(period.desde)}`;
+  if (period.hasta) return `hasta el ${formatDate(period.hasta)}`;
+  return period.dias === 1 ? 'de las últimas 24 horas' : `de los últimos ${period.dias} días`;
 }
 
 export function periodLabel(period) {

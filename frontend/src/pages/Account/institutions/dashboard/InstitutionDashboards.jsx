@@ -7,7 +7,7 @@ import {
   ArrowRight, CalendarDays, CalendarRange, ChartColumn, ChartNoAxesColumn, ChartPie, Clock, Cpu, Download, FileText, Play, Settings, ShieldCheck,
   Smartphone, TrendingUp, Upload, UserRound, Users, UsersRound,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext, useParams } from 'react-router-dom';
 
 import * as dashboardApi from '../../../../api/dashboardApi.js';
@@ -22,8 +22,11 @@ import {
 import { MODES, STATES, formatDateTime, formatNumber, stateBadge } from '../../measurements/measurementFormat.js';
 import { ManagementDashboard } from './ManagementPanel.jsx';
 
-function useDashboard(load, deps, handleOperationError) {
-  const [period, setPeriod] = useState({ dias: 30 });
+/** `shared`: período que maneja la vista (otra sección consulta el mismo); sin él, el dashboard tiene el suyo. */
+function useDashboard(load, deps, handleOperationError, shared = null) {
+  const [ownPeriod, setOwnPeriod] = useState({ dias: 30 });
+  const period = shared ?? ownPeriod;
+  const setPeriod = setOwnPeriod;
   const [state, setState] = useState({ data: null, error: '' });
   useEffect(() => {
     let active = true;
@@ -96,9 +99,24 @@ const initialsOf = (patient) => {
 };
 
 /** Carga del dashboard de un operador («me» = el propio): lo filtra FastAPI por el usuario autenticado. */
-export function useOperatorDashboard(institution, idOperador, handleOperationError) {
+export function useOperatorDashboard(institution, idOperador, handleOperationError, period = null) {
   const id = institution.idInstitucion;
-  return useDashboard((p) => dashboardApi.getOperatorDashboard(id, idOperador, p), [id, idOperador], handleOperationError);
+  return useDashboard((p) => dashboardApi.getOperatorDashboard(id, idOperador, p), [id, idOperador], handleOperationError, period);
+}
+
+/** Períodos de la vista de supervisión del operador: un solo selector para el resumen y la actividad. */
+export const SUPERVISION_DAYS = [7, 30, 90, 180, 365];
+
+/**
+ * Período compartido de la vista de supervisión. Se normaliza UNA vez ({ dias } o { desde, hasta }) y ese mismo objeto va a las dos
+ * consultas (resumen y actividad): FastAPI calcula el inicio y el fin con el mismo criterio (_range, corte en la hora actual).
+ */
+export function useSharedPeriod(initial = { dias: 30 }) {
+  const [period, setPeriod] = useState(initial);
+  const range = useMemo(() => (period.desde || period.hasta
+    ? { desde: period.desde || undefined, hasta: period.hasta || undefined }
+    : { dias: period.dias ?? 30 }), [period]);
+  return [range, setPeriod];
 }
 
 /** Gráficos del propio operador para un período. Llegan aparte de los indicadores; `loaded` distingue «cargando» de «sin gráficos». */
@@ -118,7 +136,7 @@ export function useOperatorCharts(institution, period, handleOperationError) {
   return state.key === key ? state : { key, loaded: false, charts: null, error: '' };
 }
 
-/** Encabezado con el período y las tarjetas de indicadores. */
+/** Encabezado, el selector de período (debajo del nombre, antes de las tarjetas) y las tarjetas de indicadores. */
 export function OperatorKpiPanel({ institution, data, error, period, setPeriod }) {
   const own = data?.esPropio;
   const transfersPath = `/app/instituciones/${institution.idInstitucion}/pacientes/transferencias`;
@@ -134,7 +152,10 @@ export function OperatorKpiPanel({ institution, data, error, period, setPeriod }
             {data && !data.operador.activo && <p><Badge tone="neutral">Ya no está vinculado/a</Badge></p>}
           </div>
         </div>
-        <PeriodFilter value={period} onChange={setPeriod} idPrefix="dash-op" />
+      </div>
+      {/* Único selector de la vista: también define el rango de «Actividad del operador». «Personalizado» se aplica con «Aplicar». */}
+      <div className="op-period">
+        <PeriodFilter value={period} onChange={setPeriod} idPrefix="dash-op" days={SUPERVISION_DAYS} applyCustom />
       </div>
       {error && <Alert>{error}</Alert>}
       {!data && !error && <p className="field-hint" role="status">Cargando el dashboard…</p>}
@@ -300,8 +321,11 @@ export function OperatorWorkCards({ data, institution }) {
 }
 
 /** Vista completa de un operador. Para el propio operador, OperatorOverview arma el mismo contenido intercalando su actividad. */
-export function OperatorDashboardView({ institution, idOperador, handleOperationError }) {
-  const { data, error, period, setPeriod } = useOperatorDashboard(institution, idOperador, handleOperationError);
+export function OperatorDashboardView({ institution, idOperador, handleOperationError, period: sharedPeriod = null, setPeriod: setSharedPeriod }) {
+  const state = useOperatorDashboard(institution, idOperador, handleOperationError, sharedPeriod);
+  const { data, error } = state;
+  const period = sharedPeriod ?? state.period;
+  const setPeriod = setSharedPeriod ?? state.setPeriod;
   return (
     <>
       <OperatorKpiPanel institution={institution} data={data} error={error} period={period} setPeriod={setPeriod} />
@@ -315,12 +339,14 @@ export function OperatorDashboardView({ institution, idOperador, handleOperation
 export function OperatorDashboardPage() {
   const { institution, handleOperationError, personnelTabs } = useOutletContext();
   const { idOperador } = useParams();
+  // Un solo período para toda la vista: el resumen y la actividad consultan exactamente el mismo rango.
+  const [period, setPeriod] = useSharedPeriod();
   return (
     <>
       {personnelTabs}
-      <OperatorDashboardView institution={institution} idOperador={idOperador} handleOperationError={handleOperationError} />
+      <OperatorDashboardView institution={institution} idOperador={idOperador} handleOperationError={handleOperationError} period={period} setPeriod={setPeriod} />
       {/* Actividad laboral del operador, siempre como cantidades: sin pacientes ni valores de salud. */}
-      <ManagementDashboard institution={institution} handleOperationError={handleOperationError} fixedOperator={idOperador} />
+      <ManagementDashboard institution={institution} handleOperationError={handleOperationError} fixedOperator={idOperador} period={period} />
     </>
   );
 }

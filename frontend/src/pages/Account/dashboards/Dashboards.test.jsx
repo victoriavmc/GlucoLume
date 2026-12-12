@@ -814,6 +814,53 @@ describe('Dashboard por operador', () => {
     expect(screen.getByText('En este momento no hay dispositivos disponibles para realizar mediciones.')).toBeInTheDocument();
   });
 
+  it('un único selector de período define el mismo rango para el resumen y la actividad del operador', async () => {
+    const { calls } = instRoutes('PROPIETARIO', {
+      [`GET ${IBASE}/operators/op-1/dashboard`]: jsonResponse(200, { ...OPERATOR_DASHBOARD, pacientes: [], realizadas: [], ultimasDePacientes: [] }),
+      [`GET ${IBASE}/dashboard`]: jsonResponse(200, WITH_ADMIN),
+    });
+    // Rango de la última consulta de cada sección (sin los filtros propios de la actividad).
+    const lastRange = (path) => {
+      const query = new URL(calls.filter((call) => call.key === `GET ${path}`).at(-1).url).searchParams;
+      return ['dias', 'desde', 'hasta'].map((name) => query.get(name));
+    };
+    const bothQueried = (range) => waitFor(() => {
+      expect(lastRange(`${IBASE}/operators/op-1/dashboard`)).toEqual(range);
+      expect(lastRange(`${IBASE}/dashboard`)).toEqual(range);
+    });
+    renderAt(`/app/instituciones/${IID}/personal/operadores/op-1`);
+    expect(await screen.findByRole('heading', { name: 'Operador: Victoria Corti' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Actividad del operador' })).toBeInTheDocument();
+    expect(screen.getAllByRole('form', { name: 'Filtro de período' })).toHaveLength(1); // ya no hay un segundo selector en la actividad
+    expect(screen.getByRole('button', { name: '30 días' })).toHaveAttribute('aria-pressed', 'true');
+    await bothQueried(['30', null, null]);
+    expect(screen.getByText('Actividad de los últimos 30 días')).toBeInTheDocument();
+    for (const label of ['Modo de medición', 'Estado', 'Origen de los datos']) expect(screen.getByLabelText(label)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '7 días' })); // un solo toque actualiza las dos secciones
+    await bothQueried(['7', null, null]);
+    expect(screen.getByText('Actividad de los últimos 7 días')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: '365 días' }));
+    await bothQueried(['365', null, null]);
+
+    // «Personalizado»: las fechas no consultan nada hasta presionar «Aplicar».
+    await userEvent.click(screen.getByRole('button', { name: 'Personalizado' }));
+    const before = calls.length;
+    fireEvent.change(screen.getByLabelText('Desde'), { target: { value: '2026-10-01' } });
+    fireEvent.change(screen.getByLabelText('Hasta'), { target: { value: '2026-10-05' } });
+    expect(calls.length).toBe(before);
+    await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }));
+    await bothQueried([null, '2026-10-01', '2026-10-05']);
+    expect(screen.getByText('Actividad del 01/10/2026 al 05/10/2026')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Aplicar' })).toBeDisabled(); // ya aplicado
+
+    // Los filtros de modo, estado y origen siguen aplicándose a la actividad, con el mismo rango.
+    await userEvent.selectOptions(screen.getByLabelText('Origen de los datos'), 'DEMO');
+    await waitFor(() => expect(new URL(calls.filter((call) => call.key === `GET ${IBASE}/dashboard`).at(-1).url).searchParams.get('origen')).toBe('DEMO'));
+    expect(lastRange(`${IBASE}/dashboard`)).toEqual([null, '2026-10-01', '2026-10-05']);
+  });
+
   it('un operador inexistente o de otra institución se informa como no encontrado', async () => {
     instRoutes('MODERADOR', { [`GET ${IBASE}/operators/op-9/dashboard`]: jsonResponse(404, { codigo: 'MIEMBRO_NO_ENCONTRADO', detail: 'No encontramos a ese operador en la institución.' }) });
     renderAt(`/app/instituciones/${IID}/personal/operadores/op-9`);

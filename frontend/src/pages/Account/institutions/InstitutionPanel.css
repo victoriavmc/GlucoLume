@@ -855,6 +855,8 @@ a.activity-link:focus-visible {
 }
 
 /* Panel del operador: indicadores 4 + 3, fila de gráficos y actividad junto a pacientes asignados. */
+/* Selector de período de la vista de supervisión del operador: debajo del nombre y antes de las tarjetas, a todo el ancho. */
+.op-period { margin: 16px 0; }
 .summary-grid.kpi-grid.op-kpis { margin-top: 0; }
 .summary-grid.kpi-grid.op-kpis.is-three { margin-top: 16px; }
 /* Dos por fila para que cada gráfico se lea bien; los cuatro en una sola fila solo cuando el ancho lo permite. */

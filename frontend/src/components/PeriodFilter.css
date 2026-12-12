@@ -155,12 +155,23 @@
   color: var(--ink-500, #5b6578);
 }
 
+/* «Aplicar» del rango personalizado (applyCustom): a la altura de los campos. */
+.pf-range:has(.pf-apply) {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
+}
+
+.pf-apply {
+  min-height: 44px;
+  white-space: nowrap;
+}
+
 .pf-filter .field-error {
   margin: 0;
 }
 
 @container pf (max-width: 480px) {
-  .pf-range {
+  .pf-range,
+  .pf-range:has(.pf-apply) {
     grid-template-columns: minmax(0, 1fr);
   }
 

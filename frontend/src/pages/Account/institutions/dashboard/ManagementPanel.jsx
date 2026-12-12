@@ -15,7 +15,7 @@ import * as dashboardApi from '../../../../api/dashboardApi.js';
 import { ColumnChart, DonutChart, SeriesChart, StackedColumnChart, TimeSeriesChart } from '../../../../components/AnalyticsCharts.jsx';
 import { Badge } from '../../../../components/Badge.jsx';
 import { Alert, SelectField } from '../../../../components/FormControls.jsx';
-import { ChartCard, Kpi, PeriodFilter, periodLabel } from '../../../../components/dashboard.jsx';
+import { ChartCard, Kpi, PeriodFilter, periodLabel, periodPhrase } from '../../../../components/dashboard.jsx';
 import { MEALS, MODES, STATES } from '../../measurements/measurementFormat.js';
 import { can } from '../institutionFormat.js';
 
@@ -170,11 +170,13 @@ export function ChartBox({ icon: Icon, title, subtitle, wide = false, action, ch
   );
 }
 
-function Filters({ filters, setFilters, operators, fixedOperator }) {
+function Filters({ filters, setFilters, operators, fixedOperator, showPeriod = true }) {
   const set = (field) => (event) => setFilters((current) => ({ ...current, [field]: event.target.value }));
   return (
     <div className="pe-filters mg-filters">
-      <PeriodFilter value={filters.period} onChange={(period) => setFilters((current) => ({ ...current, period }))} idPrefix="mg-periodo" days={[7, 30, 90, 180, 365]} />
+      {showPeriod && (
+        <PeriodFilter value={filters.period} onChange={(period) => setFilters((current) => ({ ...current, period }))} idPrefix="mg-periodo" days={[7, 30, 90, 180, 365]} />
+      )}
       {!fixedOperator && (
         <SelectField label="Operador" value={filters.operador} onChange={set('operador')}
           options={[option('', 'Todos los operadores'), ...operators.map((op) => option(op.idInstitucionUsuario, `${personName(op)}${op.activo ? '' : ' (desvinculado/a)'}`))]} />
@@ -224,16 +226,21 @@ function Indicators({ institution, kpis, period, fixedOperator }) {
   );
 }
 
-export function ManagementDashboard({ institution, handleOperationError, fixedOperator = null }) {
+/**
+ * `period`: período que maneja la vista que contiene el panel (vista de supervisión de un operador). Con él, el panel no muestra su
+ * propio selector: consulta ese mismo rango y lo informa en el subtítulo. Los filtros de modo, estado y origen siguen siendo del panel.
+ */
+export function ManagementDashboard({ institution, handleOperationError, fixedOperator = null, period: sharedPeriod = null }) {
   const id = institution.idInstitucion;
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [granularity, setGranularity] = useState('dia');
   const [state, setState] = useState({ data: null, error: '' });
-  const key = JSON.stringify([filters, fixedOperator]);
+  const period = sharedPeriod ?? filters.period;
+  const key = JSON.stringify([filters, period, fixedOperator]);
 
   useEffect(() => {
     let active = true;
-    dashboardApi.getInstitutionDashboard(id, filters.period, requestFilters(filters, fixedOperator)).then(
+    dashboardApi.getInstitutionDashboard(id, period, requestFilters(filters, fixedOperator)).then(
       (data) => active && setState({ data, error: '' }),
       (error) => active && setState((current) => ({ ...current, error: handleOperationError(error) })),
     );
@@ -266,13 +273,15 @@ export function ManagementDashboard({ institution, handleOperationError, fixedOp
           <span className="panel-icon is-lg" aria-hidden="true"><ChartNoAxesColumn size={26} /></span>
           <div>
             <h2 id="mg-titulo">{fixedOperator ? 'Actividad del operador' : 'Supervisión de la institución'}</h2>
-            <p>{fixedOperator
-              ? 'Cantidades de trabajo de este operador. Sus pacientes y valores de salud los consulta solo él, con autorización vigente.'
-              : 'Actividad administrativa desde el primer registro. Son cantidades, no resultados de salud; los datos DEMO (sintéticos) van aparte.'}</p>
+            <p>{sharedPeriod
+              ? `Actividad ${periodPhrase(sharedPeriod)}`
+              : fixedOperator
+                ? 'Cantidades de trabajo de este operador. Sus pacientes y valores de salud los consulta solo él, con autorización vigente.'
+                : 'Actividad administrativa desde el primer registro. Son cantidades, no resultados de salud; los datos DEMO (sintéticos) van aparte.'}</p>
           </div>
         </div>
       </div>
-      <Filters filters={filters} setFilters={setFilters} operators={stats?.operadores ?? []} fixedOperator={fixedOperator} />
+      <Filters filters={filters} setFilters={setFilters} operators={stats?.operadores ?? []} fixedOperator={fixedOperator} showPeriod={!sharedPeriod} />
       {error && <Alert>{error}</Alert>}
       {!data && !error && <p className="field-hint" role="status">Cargando el panel…</p>}
       {stats && (
