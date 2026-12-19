@@ -1,7 +1,8 @@
 """Genera el DER de GlucoLume a partir de database/reference/GlucoLume_DB_v5.sql.
 
 Salidas (en esta misma carpeta): der.svg, der.png y der.html (página con zoom, desplazamiento y tablas movibles).
-Si existe posiciones.json (se guarda desde der.html con «Guardar posiciones»), se usa en lugar del acomodo automático.
+Si existe posiciones.json (se guarda desde der.html con «Guardar posiciones»), se usa en lugar del acomodo automático;
+las tablas y relaciones eliminadas en der.html quedan ahí en "_eliminadas" y no se dibujan.
 Uso:  python docs/der/generar_der.py
 """
 import html
@@ -320,20 +321,24 @@ svg{overflow:visible}
 #buscar{border:1px solid #d6dbe2;border-radius:6px;padding:4px 8px;font-size:13px;width:150px}
 #msg{color:#16794c;font-weight:600}
 #ayuda{position:fixed;left:12px;bottom:10px;font-size:12px;color:#6b7686;z-index:2}
+#barra button:disabled{opacity:.45;cursor:default;background:#f4f6f8}
+.eliminada{display:none}
 </style></head><body>
 <div id="barra">
  <input id="buscar" placeholder="Buscar tabla…" list="lista">
  <datalist id="lista"></datalist>
  <button id="mas" title="Acercar">+</button><button id="menos" title="Alejar">−</button>
  <button id="ajustar" title="Ver todo">Ver todo</button><button id="uno" title="Tamaño real">100%</button>
- <button id="reset" title="Volver las tablas a su lugar original">Restablecer</button>
+ <button id="eliminar" title="Eliminar la tabla o la relación seleccionada (Supr)" disabled>Eliminar</button>
+ <button id="deshacer" title="Recuperar lo último que se eliminó (Ctrl+Z)" disabled>Deshacer</button>
+ <button id="reset" title="Volver las tablas a su lugar original y recuperar todo lo eliminado">Restablecer</button>
  <button id="guardarPos" title="Guardar la posición de las tablas en posiciones.json">Guardar posiciones</button>
  <button id="png" title="Descargar la imagen con el acomodo actual">PNG</button>
  <button id="svg" title="Descargar el SVG con el acomodo actual">SVG</button>
  <span id="msg"></span>
  <span id="pct">100%</span>
 </div>
-<div id="ayuda">Rueda: zoom · Arrastrar el fondo: mover la vista · Arrastrar una tabla: moverla · Clic en una tabla: resalta sus relaciones · Pasar sobre una línea: nombre de la FK</div>
+<div id="ayuda">Rueda: zoom · Arrastrar el fondo: mover la vista · Arrastrar una tabla: moverla · Clic en una tabla o una línea: seleccionarla · Supr: eliminar lo seleccionado · Ctrl+Z: deshacer · Pasar sobre una línea: nombre de la FK</div>
 <div id="lienzo"><div id="mundo">@@SVG@@</div></div>
 <script>
 const lienzo = document.getElementById('lienzo'), mundo = document.getElementById('mundo');
@@ -342,7 +347,9 @@ let k = 1, tx = 0, ty = 0, sel = null;
 const tablas = [...document.querySelectorAll('.tabla')], rels = [...document.querySelectorAll('.rel')];
 const T = {};
 tablas.forEach(t => { const d = t.dataset; T[d.n] = {n:d.n, el:t, x0:+d.x, y0:+d.y, x:+d.x, y:+d.y, w:+d.w, h:+d.h}; });
-const CLAVE = 'der-glucolume-posiciones';
+const CLAVE = 'der-glucolume-posiciones', CLAVE_ELIM = 'der-glucolume-eliminadas';
+rels.forEach(r => r.dataset.fk = r.querySelector('title').textContent.split(':')[0]);
+const elimT = new Set(), elimR = new Set(); let historial = [], selR = null;
 // --- geometría de las relaciones (misma que genera generar_der.py) ---
 function borde(t, a){ const cx = t.x+t.w/2, cy = t.y+t.h/2, dx = a[0]-cx, dy = a[1]-cy; if(!dx && !dy) return [cx,cy];
   const kk = Math.min(dx ? (t.w/2)/Math.abs(dx) : 1e9, dy ? (t.h/2)/Math.abs(dy) : 1e9); return [cx+dx*kk, cy+dy*kk]; }
@@ -369,14 +376,47 @@ function ubicar(g){ g.el.setAttribute('transform', `translate(${g.x-g.x0},${g.y-
   rels.forEach(r => { if(r.dataset.h===g.n || r.dataset.p===g.n) dibujarRel(r); }); }
 function guardar(){ try{ const o = {}; for(const n in T) if(T[n].x!==T[n].x0 || T[n].y!==T[n].y0) o[n] = [T[n].x, T[n].y]; localStorage.setItem(CLAVE, JSON.stringify(o)); }catch(_){} }
 function restaurar(){ try{ const o = JSON.parse(localStorage.getItem(CLAVE) || '{}'); for(const n in o) if(T[n]){ T[n].x = o[n][0]; T[n].y = o[n][1]; ubicar(T[n]); } }catch(_){} }
-document.getElementById('reset').onclick = () => { for(const n in T){ T[n].x = T[n].x0; T[n].y = T[n].y0; ubicar(T[n]); } guardar(); };
+document.getElementById('reset').onclick = () => { for(const n in T){ T[n].x = T[n].x0; T[n].y = T[n].y0; ubicar(T[n]); } guardar();
+  elimT.clear(); elimR.clear(); historial = []; aplicarEliminadas(); };
+// --- eliminar tablas y relaciones (se recuerdan en este navegador; «Restablecer» las recupera) ---
+const relVisible = r => !elimR.has(r.dataset.fk) && !elimT.has(r.dataset.h) && !elimT.has(r.dataset.p);
+function aplicarEliminadas(){
+  tablas.forEach(t => t.classList.toggle('eliminada', elimT.has(t.dataset.n)));
+  rels.forEach(r => r.classList.toggle('eliminada', !relVisible(r)));
+  document.getElementById('lista').innerHTML = tablas.filter(t => !elimT.has(t.dataset.n)).map(t => `<option value="${t.dataset.n}">`).join('');
+  const sub = mundo.querySelector('.sub');
+  if(sub) sub.textContent = sub.textContent.replace(/^[0-9]+ tablas · [0-9]+ claves foráneas/, `${tablas.length-elimT.size} tablas · ${rels.filter(relVisible).length} claves foráneas`);
+  document.getElementById('deshacer').disabled = !historial.length;
+  try{ localStorage.setItem(CLAVE_ELIM, JSON.stringify({tablas:[...elimT], relaciones:[...elimR]})); }catch(_){}
+}
+function restaurarEliminadas(){ try{ const o = JSON.parse(localStorage.getItem(CLAVE_ELIM) || '{}');
+  (o.tablas || []).forEach(n => { if(T[n]){ elimT.add(n); historial.push({t:n}); } });
+  (o.relaciones || []).forEach(f => { if(rels.some(r => r.dataset.fk === f)){ elimR.add(f); historial.push({r:f}); } }); }catch(_){}
+  aplicarEliminadas(); }
+function seleccionar(n, r){ sel = n || null; selR = r || null; if(selR) resaltarRel(selR); else resaltar(sel);
+  document.getElementById('eliminar').disabled = !sel && !selR; }
+function eliminar(){
+  if(sel){ elimT.add(sel); historial.push({t:sel}); msg(`Tabla ${sel} eliminada · Ctrl+Z para deshacer`); }
+  else if(selR){ elimR.add(selR.dataset.fk); historial.push({r:selR.dataset.fk}); msg(`Relación ${selR.dataset.fk} eliminada · Ctrl+Z para deshacer`); }
+  else return;
+  seleccionar(null, null); aplicarEliminadas();
+}
+function deshacer(){ const u = historial.pop(); if(!u) return; if(u.t) elimT.delete(u.t); else elimR.delete(u.r); aplicarEliminadas(); msg('Recuperado'); }
+document.getElementById('eliminar').onclick = eliminar;
+document.getElementById('deshacer').onclick = deshacer;
+addEventListener('keydown', e => {
+  if(e.target.tagName === 'INPUT') return;
+  if(e.key === 'Delete' || e.key === 'Backspace'){ e.preventDefault(); eliminar(); }
+  else if((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z'){ e.preventDefault(); deshacer(); }
+  else if(e.key === 'Escape') seleccionar(null, null);
+});
 function aplicar(){ mundo.style.transform = `translate(${tx}px,${ty}px) scale(${k})`; document.getElementById('pct').textContent = Math.round(k*100)+'%'; }
 function zoomEn(f, cx, cy){ const n = Math.min(4, Math.max(0.05, k*f)); f = n/k; tx = cx - (cx-tx)*f; ty = cy - (cy-ty)*f; k = n; aplicar(); }
 function ajustar(){ const a = lienzo.clientWidth, b = lienzo.clientHeight; k = Math.min(a/W, b/H); tx = (a-W*k)/2; ty = (b-H*k)/2; aplicar(); }
 lienzo.addEventListener('wheel', e => { e.preventDefault(); zoomEn(e.deltaY < 0 ? 1.15 : 1/1.15, e.clientX, e.clientY); }, {passive:false});
-let arr = null, movido = false, dragT = null, bajoT = null;
+let arr = null, movido = false, dragT = null, bajoT = null, bajoR = null;
 lienzo.addEventListener('pointerdown', e => {
-  movido = false; bajoT = e.target.closest('.tabla');
+  movido = false; bajoT = e.target.closest('.tabla'); bajoR = bajoT ? null : e.target.closest('.rel');
   if(bajoT){ const g = T[bajoT.dataset.n]; dragT = {g, ex:e.clientX, ey:e.clientY, x:g.x, y:g.y}; }
   else { arr = {x:e.clientX, y:e.clientY, tx, ty}; lienzo.classList.add('arrastrando'); }
   lienzo.setPointerCapture(e.pointerId);
@@ -394,9 +434,13 @@ lienzo.addEventListener('pointermove', e => {
 });
 lienzo.addEventListener('pointerup', () => {
   if(dragT && movido){ guardar(); }
-  else if(!movido){ sel = bajoT && sel!==bajoT.dataset.n ? bajoT.dataset.n : null; resaltar(sel); }
+  else if(!movido){
+    if(bajoT) seleccionar(sel!==bajoT.dataset.n ? bajoT.dataset.n : null, null);
+    else if(bajoR) seleccionar(null, selR!==bajoR ? bajoR : null);
+    else seleccionar(null, null);
+  }
   if(bajoT) bajoT.classList.remove('moviendo');
-  arr = null; dragT = null; bajoT = null; lienzo.classList.remove('arrastrando');
+  arr = null; dragT = null; bajoT = null; bajoR = null; lienzo.classList.remove('arrastrando');
 });
 document.getElementById('mas').onclick = () => zoomEn(1.3, lienzo.clientWidth/2, lienzo.clientHeight/2);
 document.getElementById('menos').onclick = () => zoomEn(1/1.3, lienzo.clientWidth/2, lienzo.clientHeight/2);
@@ -410,9 +454,11 @@ function resaltar(n){
   rels.forEach(r => { if(r.dataset.h===n || r.dataset.p===n){ r.classList.add('on'); vec.add(r.dataset.h); vec.add(r.dataset.p); } else r.classList.add('dim'); });
   tablas.forEach(t => { if(!vec.has(t.dataset.n)) t.classList.add('dim'); });
 }
+function resaltarRel(r){ resaltar(null); rels.forEach(x => x.classList.add(x === r ? 'on' : 'dim'));
+  tablas.forEach(t => { if(t.dataset.n !== r.dataset.h && t.dataset.n !== r.dataset.p) t.classList.add('dim'); }); }
 document.getElementById('buscar').addEventListener('change', e => {
-  const t = tablas.find(x => x.dataset.n.toLowerCase() === e.target.value.toLowerCase()); if(!t) return;
-  sel = t.dataset.n; resaltar(sel);
+  const t = tablas.find(x => !elimT.has(x.dataset.n) && x.dataset.n.toLowerCase() === e.target.value.toLowerCase()); if(!t) return;
+  seleccionar(t.dataset.n, null);
   const g = T[t.dataset.n], r = {x:g.x, y:g.y, width:g.w, height:g.h}; k = Math.min(1.6, Math.min(lienzo.clientWidth/(r.width*2.2), lienzo.clientHeight/(r.height*2.2)));
   tx = lienzo.clientWidth/2 - (r.x+r.width/2)*k; ty = lienzo.clientHeight/2 - (r.y+r.height/2)*k; aplicar();
 });
@@ -427,14 +473,16 @@ async function guardarArchivo(nombre, blob, desc, ext){
 }
 document.getElementById('guardarPos').onclick = async () => {
   const o = {}; for(const n in T) o[n] = [Math.round(T[n].x), Math.round(T[n].y)];
+  if(elimT.size || elimR.size) o._eliminadas = {tablas:[...elimT], relaciones:[...elimR]};
   const ok = await guardarArchivo('posiciones.json', new Blob([JSON.stringify(o, null, 1)], {type:'application/json'}), 'Posiciones del DER', '.json');
   if(ok) msg('Guardado. Dejá posiciones.json en docs/der/ y corré generar_der.py para fijarlo.');
 };
 function svgActual(){
   const svg = mundo.querySelector('svg').cloneNode(true);
+  svg.querySelectorAll('.eliminada').forEach(e => e.remove());
   svg.querySelectorAll('.dim,.on,.moviendo').forEach(e => e.classList.remove('dim','on','moviendo'));
   let x0 = 0, y0 = 0, x1 = W, y1 = H;
-  for(const n in T){ const t = T[n]; x0 = Math.min(x0, t.x-60); y0 = Math.min(y0, t.y-60); x1 = Math.max(x1, t.x+t.w+60); y1 = Math.max(y1, t.y+t.h+60); }
+  for(const n in T){ if(elimT.has(n)) continue; const t = T[n]; x0 = Math.min(x0, t.x-60); y0 = Math.min(y0, t.y-60); x1 = Math.max(x1, t.x+t.w+60); y1 = Math.max(y1, t.y+t.h+60); }
   const ancho = Math.ceil(x1-x0), alto = Math.ceil(y1-y0);
   svg.setAttribute('viewBox', `${x0} ${y0} ${ancho} ${alto}`); svg.setAttribute('width', ancho); svg.setAttribute('height', alto);
   const fondo = svg.querySelector('.fondo'); fondo.setAttribute('x', x0); fondo.setAttribute('y', y0); fondo.setAttribute('width', ancho); fondo.setAttribute('height', alto);
@@ -452,7 +500,7 @@ document.getElementById('png').onclick = () => {
   };
   img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(texto);
 };
-addEventListener('resize', ajustar); restaurar(); ajustar();
+addEventListener('resize', ajustar); restaurar(); restaurarEliminadas(); ajustar();
 </script></body></html>"""
 
 
@@ -463,7 +511,10 @@ def aplicar_posiciones(tablas):
         return 0
     guardadas = json.loads(archivo.read_text(encoding="utf-8"))
     usadas = 0
-    for n, (x, y) in guardadas.items():
+    for n, v in guardadas.items():
+        if n.startswith("_"):  # p. ej. "_eliminadas": no es una tabla
+            continue
+        x, y = v
         if n in tablas:
             tablas[n]["x"], tablas[n]["y"] = round(x), round(y)
             usadas += 1
@@ -475,6 +526,19 @@ def aplicar_posiciones(tablas):
             t["x"] += dx
             t["y"] += dy
     return usadas
+
+
+def aplicar_eliminadas(tablas, relaciones):
+    """Quita las tablas y FK que se eliminaron en der.html (quedan en "_eliminadas" de posiciones.json)."""
+    archivo = SALIDA / "posiciones.json"
+    if not archivo.exists():
+        return relaciones
+    elim = json.loads(archivo.read_text(encoding="utf-8")).get("_eliminadas", {})
+    fuera_t, fuera_r = set(elim.get("tablas", [])), set(elim.get("relaciones", []))
+    for n in fuera_t:
+        tablas.pop(n, None)
+    return [r for r in relaciones
+            if r["fk"] not in fuera_r and r["hija"] not in fuera_t and r["padre"] not in fuera_t]
 
 
 def generar_png(ancho, alto):
@@ -494,6 +558,7 @@ def main():
     medir(tablas, relaciones)
     acomodar(tablas, relaciones)
     usadas = aplicar_posiciones(tablas)
+    relaciones = aplicar_eliminadas(tablas, relaciones)
     svg, w, h = dibujar(tablas, relaciones)
     (SALIDA / "der.svg").write_text(svg, encoding="utf-8")
     (SALIDA / "der.html").write_text(
