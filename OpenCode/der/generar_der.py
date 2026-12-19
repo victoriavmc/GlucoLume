@@ -34,6 +34,8 @@ GRUPOS = {
         "TransaccionPago"]),
     "Auditoría": ("#6c7a89", ["Auditoria", "AuditoriaContexto", "AuditoriaRevision", "AuditoriaTecnicaMedicion"]),
 }
+# Grupos que no se dibujan (sus tablas y sus FK quedan fuera del DER; la base de datos no cambia).
+OCULTAR = {"Suscripción y pagos"}
 # Cuánto se separan las tablas al final del acomodo automático (1 = juntas; más grande = más aire entre tablas).
 ABERTURA = 1.3
 # Posición inicial aproximada de cada grupo (sólo semilla del acomodo automático).
@@ -275,7 +277,7 @@ def dibujar(tablas, relaciones):
     s.append(f'<text class="sub" x="60" y="78">{len(tablas)} tablas · {len(relaciones)} claves foráneas · generado desde GlucoLume_DB_v5.sql</text>')
     lx = 60
     s.append('<g class="leyenda">')
-    for g, (color, _) in GRUPOS.items():
+    for g, (color, _) in ((g, v) for g, v in GRUPOS.items() if g not in OCULTAR):
         s.append(f'<rect x="{lx}" y="92" width="14" height="14" rx="3" fill="{color}"/>'
                  f'<text x="{lx + 20}" y="104">{g}</text>')
         lx += 46 + len(g) * 7.2
@@ -563,6 +565,9 @@ def generar_png(ancho, alto):
 def main():
     tablas, relaciones = parsear(leer_sql())
     medir(tablas, relaciones)
+    fuera = {n for n, t in tablas.items() if t.get("grupo") in OCULTAR}
+    tablas = {n: t for n, t in tablas.items() if n not in fuera}
+    relaciones = [r for r in relaciones if r["hija"] not in fuera and r["padre"] not in fuera]
     acomodar(tablas, relaciones)
     usadas = aplicar_posiciones(tablas)
     relaciones = aplicar_eliminadas(tablas, relaciones)
