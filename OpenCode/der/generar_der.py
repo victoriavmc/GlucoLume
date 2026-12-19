@@ -20,7 +20,9 @@ SALIDA = Path(__file__).resolve().parent
 GRUPOS = {
     "Cuenta y seguridad": ("#2f6fed", [
         "Usuario", "CredencialLocal", "IdentidadExterna", "FactorMfa", "CodigoRecuperacionMfa",
-        "SesionUsuario", "TokenCuenta", "ConsentimientoUsuario", "ConfiguracionNotificacion"]),
+        "SesionUsuario", "TokenCuenta", "ConsentimientoUsuario", "ConfiguracionNotificacion",
+        "CredencialLocalHistorial", "AccesoConocido", "PuenteCredencial", "NotificacionUsuario",
+        "PreferenciaNotificacion", "RecordatorioMedicion"]),
     "Instituciones y grupos": ("#16a085", [
         "Institucion", "InstitucionUsuario", "Grupo", "GrupoUsuario", "ReasignacionPaciente",
         "TransferenciaPerfil", "TransferenciaAdministracion"]),
@@ -30,7 +32,7 @@ GRUPOS = {
     "Suscripción y pagos": ("#8e44ad", [
         "PlanSuscripcion", "Suscripcion", "SuscripcionUsuario", "PeriodoPrueba", "ProveedorPago",
         "TransaccionPago"]),
-    "Auditoría": ("#6c7a89", ["Auditoria", "AuditoriaContexto", "AuditoriaTecnicaMedicion"]),
+    "Auditoría": ("#6c7a89", ["Auditoria", "AuditoriaContexto", "AuditoriaRevision", "AuditoriaTecnicaMedicion"]),
 }
 # Posición inicial aproximada de cada grupo (sólo semilla del acomodo automático).
 SEMILLA = {
