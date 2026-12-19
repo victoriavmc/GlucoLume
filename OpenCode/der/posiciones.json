@@ -1,0 +1,138 @@
+{
+ "Auditoria": [
+  1218,
+  1132
+ ],
+ "AuditoriaContexto": [
+  1543,
+  1391
+ ],
+ "AuditoriaRevision": [
+  849,
+  1223
+ ],
+ "AuditoriaTecnicaMedicion": [
+  1563,
+  1583
+ ],
+ "CodigoRecuperacionMfa": [
+  134,
+  125
+ ],
+ "ConfiguracionNotificacion": [
+  -367,
+  725
+ ],
+ "ConsentimientoUsuario": [
+  494,
+  294
+ ],
+ "CredencialLocal": [
+  -319,
+  1280
+ ],
+ "CredencialLocalHistorial": [
+  -336,
+  1746
+ ],
+ "Dispositivo": [
+  2837,
+  128
+ ],
+ "EnvioResultado": [
+  3669,
+  134
+ ],
+ "FactorMfa": [
+  151,
+  293
+ ],
+ "Grupo": [
+  507,
+  1798
+ ],
+ "GrupoUsuario": [
+  512,
+  1401
+ ],
+ "IdentidadExterna": [
+  -370,
+  920
+ ],
+ "Institucion": [
+  3210,
+  1378
+ ],
+ "InstitucionUsuario": [
+  1650,
+  441
+ ],
+ "Matriz": [
+  3657,
+  909
+ ],
+ "Medicion": [
+  3275,
+  363
+ ],
+ "MedicionReferenciaCapilar": [
+  3316,
+  131
+ ],
+ "MuestraSensor": [
+  3687,
+  386
+ ],
+ "PerfilMedicion": [
+  2705,
+  617
+ ],
+ "AccesoConocido": [
+  103,
+  1250
+ ],
+ "NotificacionUsuario": [
+  134,
+  1645
+ ],
+ "PreferenciaNotificacion": [
+  -372,
+  526
+ ],
+ "PuenteCredencial": [
+  932,
+  100
+ ],
+ "ReasignacionPaciente": [
+  2010,
+  967
+ ],
+ "RecordatorioMedicion": [
+  -375,
+  1118
+ ],
+ "ReglaMatriz": [
+  3670,
+  619
+ ],
+ "SesionUsuario": [
+  819,
+  289
+ ],
+ "TokenCuenta": [
+  -183,
+  350
+ ],
+ "TransferenciaAdministracion": [
+  1164,
+  346
+ ],
+ "TransferenciaPerfil": [
+  2292,
+  513
+ ],
+ "Usuario": [
+  451,
+  770
+ ]
+}
