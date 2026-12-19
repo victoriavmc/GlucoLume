@@ -34,6 +34,8 @@ GRUPOS = {
         "TransaccionPago"]),
     "Auditoría": ("#6c7a89", ["Auditoria", "AuditoriaContexto", "AuditoriaRevision", "AuditoriaTecnicaMedicion"]),
 }
+# Cuánto se separan las tablas al final del acomodo automático (1 = juntas; más grande = más aire entre tablas).
+ABERTURA = 1.3
 # Posición inicial aproximada de cada grupo (sólo semilla del acomodo automático).
 SEMILLA = {
     "Cuenta y seguridad": (0, 0), "Instituciones y grupos": (1400, 300), "Mediciones": (2800, 0),
@@ -165,6 +167,9 @@ def acomodar(tablas, relaciones):
                         pos[a][1] -= f * sg; pos[b][1] += f * sg
         if not moved:
             break
+    for n in nombres:  # abrir el diagrama: se alejan los centros, la forma del acomodo se mantiene
+        pos[n][0] *= ABERTURA
+        pos[n][1] *= ABERTURA
     minx = min(pos[n][0] - tablas[n]["w"] / 2 for n in nombres)
     miny = min(pos[n][1] - tablas[n]["h"] / 2 for n in nombres)
     for n in nombres:
